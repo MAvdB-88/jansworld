@@ -20,8 +20,9 @@ const PLATFORM_Y = 520;
  * Because it is the same scene, the player keeps the normal keyboard and touch controls.
  *
  * In the fight the player has FIGHT_LIVES lives of their own; losing them all restarts
- * the fight. Hitting the slime BOSS_MAX_HEALTH times brings the player back to the door,
- * counts the boss as one completed challenge and gives the key if that was the last one.
+ * the fight. Hitting the slime BOSS_MAX_HEALTH times brings the player back to the door
+ * and counts the boss as one completed challenge; as the last one, the key then appears
+ * in the level for the player to pick up.
  *
  * GameScene wiring: challengeCount() in the challenge total, checkUnlock() when a challenge
  * door is completed, update() each frame while the player can move, handlePlayerDamage()
@@ -336,20 +337,12 @@ export class BossEncounter {
     }));
   }
 
-  /** The boss counts as one challenge; the key comes straight away if it was the last one */
+  /**
+   * The boss counts as one completed challenge. As the last one, this makes the key appear
+   * somewhere in the level, like after any other last challenge; the player still has to fetch it.
+   */
   giveReward() {
-    const scene = this.scene;
-    scene.completedChallenges++;
-
-    if (scene.completedChallenges >= scene.totalChallenges && !scene.keySprite && !scene.hasKey) {
-      scene.hasKey = true;
-      scene.updateProgressUI();
-      scene.showKeyObtained();
-    } else {
-      // Stars still missing: the key appears as usual once they are all found
-      scene.updateProgressUI();
-      this.showMessage('👾 De reuzenslijm is verslagen!\nVerzamel alle sterren voor de sleutel!', '#dd88ff', 3000);
-    }
+    this.scene.onChallengeCompleted();
   }
 
   // ---------------------------------------------------------------------------
