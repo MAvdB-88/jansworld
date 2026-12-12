@@ -16,6 +16,7 @@ import { MonsterCannon } from './entities/MonsterCannon.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { showHighscores } from './ui/HighscoreOverlay.js';
+import { addPauseButton } from './ui/PauseMenu.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
@@ -461,10 +462,13 @@ class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
     this.cameras.main.setDeadzone(100, 100);
 
-    // Fullscreen toggle (top left) where the browser supports it
+    // Pause button (top left) with the way back to the level menu, then the fullscreen toggle
+    // where the browser supports it
     const fsSize = this.uiPx(48);
-    const fsButton = addFullscreenButton(this, 12 + fsSize / 2, 12 + fsSize / 2, fsSize);
-    const textX = fsButton ? 12 + fsSize + 14 : 10;
+    addPauseButton(this, 12 + fsSize / 2, 12 + fsSize / 2, fsSize);
+    const fsX = 12 + fsSize + 10;
+    const fsButton = addFullscreenButton(this, fsX + fsSize / 2, 12 + fsSize / 2, fsSize);
+    const textX = (fsButton ? fsX + fsSize : 12 + fsSize) + 14;
 
     // Add level counter and instructional text (the on-screen buttons speak for themselves on touch)
     const helpText = this.isMobile
