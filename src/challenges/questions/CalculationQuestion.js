@@ -28,6 +28,13 @@ export class CalculationQuestion extends Question {
   }
 
   /**
+   * Cijfertoetsenbord op telefoons; dat heeft geen minteken, dus alleen voor positieve antwoorden
+   */
+  getInputMode() {
+    return this.data.answer < 0 ? 'text' : 'numeric';
+  }
+
+  /**
    * Hint voor het invoerveld
    */
   getPlaceholder() {

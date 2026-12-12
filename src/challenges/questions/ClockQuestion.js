@@ -12,7 +12,7 @@ export class ClockQuestion extends Question {
   }
 
   getPrompt() {
-    return 'Hoe laat is het? Geef je antwoord in UU:MM formaat (bijv. 14:30)';
+    return 'Hoe laat is het?';
   }
 
   checkAnswer(answer) {
@@ -42,12 +42,11 @@ export class ClockQuestion extends Question {
     return this.correct;
   }
 
+  /**
+   * 'time': de UI toont een uren- en een minutenveld en geeft "U:MM" door aan checkAnswer
+   */
   getInputType() {
-    return 'text';
-  }
-
-  getPlaceholder() {
-    return 'UU:MM';
+    return 'time';
   }
 
   getRenderData() {
