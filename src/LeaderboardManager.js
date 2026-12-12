@@ -1,3 +1,5 @@
+import { h, openOverlay, focusIfKeyboard } from './ui/dom.js';
+
 const MAX_LEVELS = 2;
 
 /**
@@ -104,46 +106,26 @@ export class LeaderboardManager {
    */
   async showCompletionUI(level = 1) {
     const completionTime = this.completionTime;
-    const formattedTime = this.formatTime(completionTime);
 
     // Get player name from ProgressManager (always logged in at this point)
     const progressManager = this.scene.progressManager;
     const playerName = progressManager ? progressManager.getPlayerName() : 'Anonymous';
 
-    // Pause the scene
+    // Pause the scene; the overlay covers the game
     this.scene.scene.pause();
     this.scene.input.keyboard.enabled = false;
 
-    const canvas = document.querySelector('canvas');
-    if (canvas) canvas.style.pointerEvents = 'none';
-
-    // Overlay
-    const overlay = this.scene.add.rectangle(
-      this.scene.cameras.main.width / 2,
-      this.scene.cameras.main.height / 2,
-      this.scene.cameras.main.width,
-      this.scene.cameras.main.height,
-      0x000000, 0.8
-    ).setScrollFactor(0).setDepth(1000);
-
-    const container = this.scene.add.container(0, 0).setScrollFactor(0).setDepth(1001);
-
-    const centerX = this.scene.cameras.main.width / 2;
-    const centerY = this.scene.cameras.main.height / 2;
-
-    const title = this.scene.add.text(centerX, centerY - 200, `Level ${level} voltooid!`, {
-      fontSize: '48px', fill: '#00ff00', fontStyle: 'bold'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-    const timeText = this.scene.add.text(centerX, centerY - 140, `Tijd: ${formattedTime}`, {
-      fontSize: '32px', fill: '#ffffff'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-    const savingText = this.scene.add.text(centerX, centerY - 80, 'Score opslaan...', {
-      fontSize: '22px', fill: '#aaaaaa'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-    container.add([overlay, title, timeText, savingText]);
+    const overlay = openOverlay(this.scene, { cardClass: 'lb-card', label: `Level ${level} voltooid` });
+    const board = h('div', { class: 'lb-board' }, h('p', { class: 'ui-muted' }, 'Score opslaan...'));
+    const actions = h('div', { class: 'lb-actions ui-row' });
+    overlay.card.append(
+      h('div', { class: 'lb-head' },
+        h('h1', { class: 'ui-title', style: 'color:#44ff44' }, `Level ${level} voltooid!`),
+        h('p', { class: 'lb-time' }, `Tijd: ${this.formatTime(completionTime)}`)
+      ),
+      board,
+      actions
+    );
 
     // Auto-save score then show leaderboard
     try {
@@ -153,140 +135,71 @@ export class LeaderboardManager {
       console.error('Score save failed:', e);
     }
 
-    title.destroy();
-    timeText.destroy();
-    savingText.destroy();
-
     this.scene.input.keyboard.enabled = true;
-    this.showLeaderboard(container, centerX, centerY, level);
+    await this.showLeaderboard(overlay, board, actions, level, playerName);
 
-    return container;
+    return overlay;
   }
 
   /**
    * Display the leaderboard for the given level, with navigation buttons.
-   * @param {Phaser.GameObjects.Container} container
-   * @param {number} centerX
-   * @param {number} centerY
+   * @param {{ close: () => void }} overlay - from openOverlay
+   * @param {HTMLElement} board - element the leaderboard goes in
+   * @param {HTMLElement} actions - element the buttons go in
    * @param {number} level
+   * @param {string} playerName - highlighted in the list
    */
-  async showLeaderboard(container, centerX, centerY, level = 1) {
-    const _cleanup = () => {
-      const canvas = document.querySelector('canvas');
-      if (canvas) canvas.style.pointerEvents = 'auto';
+  async showLeaderboard(overlay, board, actions, level = 1, playerName = '') {
+    let leaving = false;
+    const leave = (sceneKey, data) => {
+      if (leaving) return;
+      leaving = true;
+      overlay.close();
       this.scene.input.keyboard.enabled = true;
       this.scene.scene.resume();
-      container.destroy();
+      this.scene.scene.start(sceneKey, data);
     };
 
+    const button = (text, className, onclick) =>
+      h('button', { class: `ui-btn ${className}`, type: 'button', onclick }, text);
+
+    board.replaceChildren(h('p', { class: 'ui-muted' }, 'Laden...'));
+
+    let leaderboard;
     try {
-      const leaderboard = await this.getLeaderboard(10, level);
-
-      const leaderboardTitle = this.scene.add.text(
-        centerX, centerY - 200,
-        `Top 10 — Level ${level}`,
-        { fontSize: '36px', fill: '#ffff00', fontStyle: 'bold' }
-      ).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-      const entriesText = leaderboard.length > 0
-        ? leaderboard.map((entry, i) =>
-            `${i + 1}. ${entry.player_name || 'Anonymous'} — ${this.formatTime(entry.completion_time)}`
-          ).join('\n')
-        : '(nog geen scores)';
-
-      const leaderboardText = this.scene.add.text(centerX, centerY - 50, entriesText, {
-        fontSize: '20px', fill: '#ffffff', align: 'center', lineSpacing: 10
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-
-      container.add([leaderboardTitle, leaderboardText]);
-
-      // --- Navigation buttons ---
-      const buttonStyle = {
-        padding: '12px 28px',
-        fontSize: '22px',
-        border: 'none',
-        borderRadius: '6px',
-        cursor: 'pointer',
-        fontWeight: 'bold',
-        zIndex: '999999',
-        pointerEvents: 'auto',
-        userSelect: 'none',
-        position: 'fixed',
-        transform: 'translateX(-50%)',
-      };
-      const applyStyle = (el, overrides) => Object.assign(el.style, buttonStyle, overrides);
-
-      const hasNextLevel = level < MAX_LEVELS;
-
-      // "Volgend Level" button (only if there is a next level)
-      if (hasNextLevel) {
-        const nextBtn = document.createElement('button');
-        nextBtn.textContent = `Level ${level + 1} spelen ▶`;
-        applyStyle(nextBtn, {
-          left: '50%',
-          top: 'calc(50% + 200px)',
-          backgroundColor: '#00aa00',
-          color: '#ffffff',
-        });
-        document.body.appendChild(nextBtn);
-
-        nextBtn.onclick = () => {
-          if (document.body.contains(nextBtn)) document.body.removeChild(nextBtn);
-          if (document.body.contains(levelSelectBtn)) document.body.removeChild(levelSelectBtn);
-          _cleanup();
-          this.scene.scene.start('GameScene', { level: level + 1 });
-        };
-
-        // "Level Kiezen" button — offset to leave room for next-level button
-        const levelSelectBtn = document.createElement('button');
-        levelSelectBtn.textContent = 'Level kiezen';
-        applyStyle(levelSelectBtn, {
-          left: '50%',
-          top: 'calc(50% + 260px)',
-          backgroundColor: '#335588',
-          color: '#ffffff',
-        });
-        document.body.appendChild(levelSelectBtn);
-
-        levelSelectBtn.onclick = () => {
-          if (document.body.contains(nextBtn)) document.body.removeChild(nextBtn);
-          if (document.body.contains(levelSelectBtn)) document.body.removeChild(levelSelectBtn);
-          _cleanup();
-          this.scene.scene.start('LevelSelectScene');
-        };
-      } else {
-        // No next level — only level select
-        const levelSelectBtn = document.createElement('button');
-        levelSelectBtn.textContent = 'Level kiezen';
-        applyStyle(levelSelectBtn, {
-          left: '50%',
-          top: 'calc(50% + 200px)',
-          backgroundColor: '#335588',
-          color: '#ffffff',
-        });
-        document.body.appendChild(levelSelectBtn);
-
-        levelSelectBtn.onclick = () => {
-          if (document.body.contains(levelSelectBtn)) document.body.removeChild(levelSelectBtn);
-          _cleanup();
-          this.scene.scene.start('LevelSelectScene');
-        };
-      }
+      leaderboard = await this.getLeaderboard(10, level);
     } catch (error) {
-      const errorText = this.scene.add.text(centerX, centerY, 'Fout bij laden leaderboard', {
-        fontSize: '24px', fill: '#ff0000'
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
-      container.add([errorText]);
-
-      const levelSelectBtn = document.createElement('button');
-      levelSelectBtn.textContent = 'Level kiezen';
-      levelSelectBtn.style.cssText = `position:fixed;left:50%;top:calc(50% + 60px);transform:translateX(-50%);padding:12px 28px;font-size:22px;background:#335588;color:#fff;border:none;border-radius:6px;cursor:pointer;z-index:999999;pointer-events:auto;`;
-      document.body.appendChild(levelSelectBtn);
-      levelSelectBtn.onclick = () => {
-        if (document.body.contains(levelSelectBtn)) document.body.removeChild(levelSelectBtn);
-        _cleanup();
-        this.scene.scene.start('LevelSelectScene');
-      };
+      board.replaceChildren(h('p', { class: 'ui-error' }, 'Fout bij laden leaderboard'));
+      const levelSelectBtn = button('Level kiezen', 'ui-btn-blue', () => leave('LevelSelectScene'));
+      actions.replaceChildren(levelSelectBtn);
+      focusIfKeyboard(levelSelectBtn);
+      return;
     }
+
+    const rows = leaderboard.map((entry, i) => {
+      const name = entry.player_name || 'Anonymous';
+      return h('li', { class: name === playerName ? 'me' : null },
+        h('span', { class: 'lb-rank' }, `${i + 1}.`),
+        h('span', { class: 'lb-name' }, name),
+        h('span', { class: 'lb-score' }, this.formatTime(entry.completion_time))
+      );
+    });
+
+    board.replaceChildren(
+      h('h2', { class: 'ui-heading', style: 'color:#ffff00' }, `Top 10 — Level ${level}`),
+      rows.length > 0
+        ? h('ol', { class: 'lb-list' }, rows)
+        : h('p', { class: 'ui-muted' }, '(nog geen scores)')
+    );
+
+    // --- Navigation buttons ---
+    const buttons = [];
+    if (level < MAX_LEVELS) {
+      buttons.push(button(`Level ${level + 1} spelen ▶`, 'ui-btn-green',
+        () => leave('GameScene', { level: level + 1 })));
+    }
+    buttons.push(button('Level kiezen', 'ui-btn-blue', () => leave('LevelSelectScene')));
+    actions.replaceChildren(...buttons);
+    focusIfKeyboard(buttons[0]);
   }
 }

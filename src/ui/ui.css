@@ -1,0 +1,343 @@
+/* HTML overlays on top of the game: login, quiz and leaderboard. */
+
+.ui-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding:
+    max(12px, env(safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px));
+  background: rgba(0, 0, 0, 0.78);
+  color: #ffffff;
+  /* 16px on phones (also the minimum that stops iOS zooming into inputs), up to 26px on large screens */
+  font-size: clamp(16px, calc(min(2.6vh, 1.6vw) + 6px), 26px);
+  line-height: 1.35;
+  animation: ui-fade-in 0.15s ease-out;
+}
+.ui-overlay.ui-solid {
+  background: #111122;
+}
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+}
+
+/* margin:auto centres the card and, unlike align-items:center, never clips it when it is taller than the screen */
+.ui-card {
+  position: relative;
+  margin: auto;
+  width: min(100%, 36em);
+  padding: 1em 1.25em;
+  background: #333366;
+  border: 2px solid #6666ff;
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.ui-title {
+  margin: 0 0 0.25em;
+  font-size: 2em;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffdd00;
+  text-shadow: 0 3px 0 #000000;
+}
+.ui-heading {
+  margin: 0 0 0.4em;
+  font-size: 1.5em;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ui-subtitle {
+  margin: 0 0 1em;
+  color: #ccccee;
+}
+.ui-muted {
+  color: #aaaacc;
+}
+
+.ui-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6em;
+}
+.ui-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+}
+
+.ui-btn {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0.5em 1.1em;
+  font: inherit;
+  font-weight: 700;
+  color: #ffffff;
+  background: #4444aa;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: filter 0.1s, transform 0.05s;
+}
+.ui-btn:hover { filter: brightness(1.15); }
+.ui-btn:active { filter: brightness(1.25); transform: scale(0.97); }
+.ui-btn:disabled { opacity: 0.6; cursor: default; filter: none; transform: none; }
+.ui-btn-green { background: #2e8b2e; }
+.ui-btn-blue { background: #335588; }
+.ui-btn-red { background: #aa4444; }
+
+.ui-btn:focus-visible,
+.ui-input:focus-visible {
+  outline: 3px solid #ffdd00;
+  outline-offset: 2px;
+}
+
+.ui-close {
+  position: absolute;
+  top: 0.35em;
+  right: 0.35em;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 1.2em;
+  line-height: 1;
+}
+
+.ui-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  text-align: left;
+}
+.ui-label {
+  font-size: 0.85em;
+  color: #ccccee;
+}
+.ui-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.4em 0.7em;
+  font: inherit;
+  font-size: max(16px, 1em);
+  color: #ffffff;
+  background: #222244;
+  border: 2px solid #6666ff;
+  border-radius: 8px;
+  color-scheme: dark;
+  -webkit-appearance: none;
+  appearance: none;
+  /* Inputs must stay selectable or iOS will not let you type in them */
+  -webkit-user-select: text;
+  user-select: text;
+}
+.ui-input::placeholder { color: #9999bb; }
+.ui-input::-webkit-date-and-time-value { text-align: left; }
+
+.ui-error {
+  min-height: 1.35em;
+  color: #ff7777;
+}
+
+.ui-shake { animation: ui-shake 0.3s; }
+@keyframes ui-shake {
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); }
+  75% { transform: translateX(-3px); }
+}
+
+/* --- Login --- */
+.login-card { width: min(100%, 24em); }
+.ui-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: #333355;
+  border: 1px solid #6666ff;
+  border-radius: 0 0 8px 8px;
+}
+.ui-suggestions[hidden] { display: none; }
+.ui-suggestion {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.4em 0.8em;
+  font: inherit;
+  color: #ffffff;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.ui-suggestion:hover,
+.ui-suggestion:focus-visible { background: #444477; outline: none; }
+
+/* --- Quiz --- */
+.quiz-card { width: min(100%, 40em); }
+.quiz-progress {
+  margin: 0.2em 2.6em 0.7em;
+  color: #aaaaff;
+}
+.quiz-progress.retry { color: #ffaa44; }
+.quiz-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8em;
+}
+.quiz-media { flex: none; }
+.quiz-media > * {
+  display: block;
+  width: clamp(110px, 26vh, 180px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.quiz-media img { object-fit: contain; }
+.quiz-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3em;
+  background: #666666;
+  border-radius: 10px;
+}
+.quiz-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8em;
+  width: 100%;
+  min-width: 0;
+}
+.quiz-prompt {
+  margin: 0;
+  font-size: 1.25em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.quiz-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6em;
+}
+.quiz-options .ui-btn {
+  width: 100%;
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.quiz-answer {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0.6em;
+}
+.quiz-answer > .ui-input {
+  flex: 1 1 auto;
+  max-width: 14em;
+  text-align: center;
+}
+.quiz-time {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.quiz-time .ui-input {
+  width: 3.4em;
+  text-align: center;
+}
+.quiz-time-sep {
+  font-size: 1.5em;
+  font-weight: 800;
+}
+.quiz-feedback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 40, 0.55);
+  border-radius: inherit;
+}
+.quiz-feedback span {
+  padding: 0.4em 1.2em;
+  font-size: 1.8em;
+  font-weight: 800;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.quiz-feedback.good span { background: #226622; }
+.quiz-feedback.bad span { background: #662222; }
+
+/* --- Leaderboard --- */
+.lb-card {
+  display: grid;
+  grid-template-areas: "head" "board" "actions";
+  gap: 0.6em;
+  width: min(100%, 30em);
+}
+.lb-head { grid-area: head; }
+.lb-board { grid-area: board; }
+.lb-actions { grid-area: actions; }
+.lb-time {
+  margin: 0;
+  font-size: 1.3em;
+}
+.lb-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.lb-list li {
+  display: flex;
+  gap: 0.6em;
+  padding: 0.15em 0.6em;
+  border-radius: 6px;
+}
+.lb-list li:nth-child(odd) { background: rgba(255, 255, 255, 0.06); }
+.lb-list li.me { background: rgba(255, 221, 0, 0.22); }
+.lb-rank { width: 1.8em; color: #aaaacc; }
+.lb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lb-score { font-variant-numeric: tabular-nums; }
+
+/* Phones held sideways: little height, so put things next to each other */
+@media (orientation: landscape) and (max-height: 560px) {
+  .ui-overlay { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .ui-card { padding: 0.7em 1em; }
+  .ui-title { font-size: 1.7em; }
+
+  .quiz-card { width: min(100%, 48em); }
+  .quiz-body.has-media { flex-direction: row; }
+  .quiz-media > * { width: clamp(100px, 42vh, 170px); }
+
+  .lb-card {
+    grid-template-columns: 1fr 1.2fr;
+    grid-template-areas: "head board" "actions board";
+    align-items: center;
+    width: min(100%, 50em);
+  }
+}
+
+@media (max-width: 420px) {
+  .quiz-options { grid-template-columns: 1fr; }
+}

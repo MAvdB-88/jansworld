@@ -28,7 +28,7 @@ export class Question {
 
   /**
    * Geeft het type input terug dat nodig is
-   * @returns {string} 'buttons' | 'text'
+   * @returns {string} 'buttons' | 'text' | 'time'
    */
   getInputType() {
     throw new Error('getInputType() moet worden geïmplementeerd in subclass');
