@@ -58,11 +58,12 @@ export class BossEncounter {
     if (!this.scene.challengeDoors.every(cd => cd.challenge.isCompleted)) return;
 
     this.door = new BossDoor(this.scene, this.doorData, this.scene.platforms).create();
+    const appeared = this.doorData.appearMessage || '🚪 Er is een nieuwe deur verschenen boven de blokken!';
     if (this.otherChallengesDone()) {
-      this.showMessage('🚪 Er is een nieuwe deur verschenen\nboven de blokken!', '#dd88ff', 2500);
+      this.showMessage(this.doorData.appearMessage || '🚪 Er is een nieuwe deur verschenen\nboven de blokken!', '#dd88ff', 2500);
     } else {
       this.door.setLocked(true);
-      this.showMessage('🚪 Er is een nieuwe deur verschenen boven de blokken!\nVerzamel eerst alle sterren om erin te kunnen.', '#dd88ff', 3500);
+      this.showMessage(`${appeared}\nVerzamel eerst alle sterren om erin te kunnen.`, '#dd88ff', 3500);
     }
   }
 
@@ -76,6 +77,8 @@ export class BossEncounter {
     if (!this.doorData) return;
 
     if (!this.active) {
+      // A level without quiz doors (possible in the level builder) shows the door right away
+      if (!this.door && this.scene.challengeDoors.length === 0) this.checkUnlock();
       if (!this.door) return;
 
       if (this.door.locked && this.otherChallengesDone()) {
@@ -162,6 +165,10 @@ export class BossEncounter {
     this.active = true;
     this.savedCameraBounds = camera.getBounds();
     camera.setBounds(arena.x, arena.y, arena.width, arena.height);
+    // Fireballs disappear outside the physics world: make the arena the world during the fight
+    const world = scene.physics.world.bounds;
+    this.savedWorldBounds = { x: world.x, y: world.y, width: world.width, height: world.height };
+    scene.physics.world.setBounds(arena.x, arena.y, arena.width, arena.height);
     camera.centerOn(arena.x + arena.width / 2, arena.y + arena.height / 2);
 
     // Background: dark sky with faint stars and a glowing pit
@@ -237,6 +244,8 @@ export class BossEncounter {
 
     const b = this.savedCameraBounds;
     scene.cameras.main.setBounds(b.x, b.y, b.width, b.height);
+    const w = this.savedWorldBounds;
+    if (w) scene.physics.world.setBounds(w.x, w.y, w.width, w.height);
 
     if (this.returnPosition) {
       scene.player.setPosition(this.returnPosition.x, this.returnPosition.y);

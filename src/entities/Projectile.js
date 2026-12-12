@@ -40,9 +40,9 @@ export class Projectile {
     }
 
     // Check if out of world bounds
+    // (the boss arena of a custom level lies above the level, at negative y)
     const worldBounds = this.scene.physics.world.bounds;
-    if (this.sprite.x < 0 || this.sprite.x > worldBounds.width ||
-        this.sprite.y < 0 || this.sprite.y > worldBounds.height) {
+    if (!worldBounds.contains(this.sprite.x, this.sprite.y)) {
       this.destroy();
     }
   }

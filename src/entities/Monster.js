@@ -18,6 +18,23 @@ export class Monster {
   }
 
   /**
+   * Walk between these world x positions instead of platformWidth around the spawn point
+   * (used by levels from the level builder, where a monster can stand anywhere on its blocks)
+   */
+  setPatrol(minX, maxX) {
+    this.platformStartX = minX;
+    this.platformEndX = maxX;
+  }
+
+  /** Turn around when walking into a wall, e.g. a block on the floor */
+  turnAtWalls() {
+    const blocked = this.sprite.body.blocked;
+    if ((this.direction === 1 && blocked.right) || (this.direction === -1 && blocked.left)) {
+      this.reverseDirection();
+    }
+  }
+
+  /**
    * Create the sprite and setup physics
    */
   create() {
@@ -29,6 +46,8 @@ export class Monster {
    */
   update() {
     if (!this.sprite || !this.isAlive) return;
+
+    this.turnAtWalls();
 
     // Move in current direction
     this.sprite.body.setVelocityX(this.direction * this.speed);
@@ -173,6 +192,8 @@ export class SpiderMonster extends Monster {
    */
   update() {
     if (!this.sprite || !this.isAlive) return;
+
+    this.turnAtWalls();
 
     // Move in current direction
     this.sprite.body.setVelocityX(this.direction * this.speed);
