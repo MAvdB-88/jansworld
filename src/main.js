@@ -4,6 +4,7 @@ import { FirstLevel } from './FirstLevel.js';
 import { SecondLevel } from './SecondLevel.js';
 import { RandomLevelBuilder } from './RandomLevelBuilder.js';
 import { ChallengeDoor } from './entities/ChallengeDoor.js';
+import { BossEncounter } from './BossEncounter.js';
 import { QuizChallenge } from './challenges/QuizChallenge.js';
 import { MultipleChoiceQuestion } from './challenges/questions/MultipleChoiceQuestion.js';
 import { CalculationQuestion } from './challenges/questions/CalculationQuestion.js';
@@ -366,6 +367,7 @@ class GameScene extends Phaser.Scene {
     this.completedChallenges = 0;
     this.totalChallenges = 0;
     this.keySprite = null;  // Physical key sprite in the level
+    this.bossEncounter = new BossEncounter(this, this.levelGeometry.getBossDoor());
     
     // Player lives system
     this.playerLives = 3;
@@ -789,6 +791,9 @@ class GameScene extends Phaser.Scene {
       }
     }
 
+    // Boss door and boss fight
+    this.bossEncounter.update();
+
     // Check for teleporter collision - one-way only from 'from' to 'to'
     if (this.teleporters && this.teleporters.length >= 2) {
       const fromTeleporter = this.teleporters.find(t => t.teleporterType === 'from');
@@ -834,7 +839,7 @@ class GameScene extends Phaser.Scene {
     const challengeDoorData = this.levelGeometry.getChallengeDoors();
     const tokenData = this.levelGeometry.getTokens ? this.levelGeometry.getTokens() : [];
     
-    this.totalChallenges = challengeDoorData.length + tokenData.length;
+    this.totalChallenges = challengeDoorData.length + tokenData.length + this.bossEncounter.challengeCount();
     this.completedChallenges = 0;
     this.hasKey = false;
     
@@ -884,6 +889,7 @@ class GameScene extends Phaser.Scene {
         challenge.onCompleteCallback = () => {
           if (originalCallback) originalCallback();
           this.onChallengeCompleted();
+          this.bossEncounter.checkUnlock();
         };
         
         challengeDoor.create();
@@ -1357,6 +1363,8 @@ class GameScene extends Phaser.Scene {
    * Player takes damage
    */
   damagePlayer() {
+    // In the boss fight the fight has lives of its own
+    if (this.bossEncounter.handlePlayerDamage()) return;
     if (this.invulnerable) return;
     
     this.playerLives--;
@@ -1452,6 +1460,9 @@ class GameScene extends Phaser.Scene {
     this.player.clearTint();
     this.player.alpha = 1;
     
+    // Remove the boss door; it appears again after the challenge doors
+    this.bossEncounter.reset();
+
     // Recreate challenge doors (fresh Challenge instances)
     this.createChallengeDoors();
     

@@ -163,5 +163,18 @@ export class SecondLevel extends LevelBuilder {
       }
     ];
 
+    // Once both quiz doors are done, a door to the giant slime boss fight appears
+    // above the block grid, on its own one-tile platform. It continues the grid's
+    // pattern (150 up, 100 across), so it is reached from the grid platform at
+    // x: 600 or x: 800 (y: 1450) like any other step of the grid.
+    levelGeometry.bossDoor = {
+      x: 700,
+      y: 1200,
+      label: '👾 BAAS',
+      platform: { x: 700, y: 1300, width: 70 },
+      // The boss fight takes place in this screen-sized part of the level world. Nothing of
+      // the level is there and the player cannot reach it, so it works as a separate sub level.
+      arena: { x: 1600, y: 0, width: 1600, height: 800 }
+    };
   }
 }

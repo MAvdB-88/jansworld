@@ -200,3 +200,109 @@ export class SpiderMonster extends Monster {
     return false; // Not killed
   }
 }
+
+/**
+ * BossSlime - A giant slime that slides from one edge of its platform to the other.
+ * It takes many hits to kill and gets faster as it loses health.
+ */
+export class BossSlime extends SlimeMonster {
+  constructor(scene, x, y, platformWidth, config = {}) {
+    super(scene, x, y, platformWidth, config);
+    this.maxHealth = config.maxHealth ?? 30;
+    this.health = this.maxHealth;
+    this.minSpeed = config.minSpeed ?? 140;
+    this.maxSpeed = config.maxSpeed ?? 260;
+    this.bossScale = config.scale ?? 3.2;
+  }
+
+  create() {
+    super.create();
+    // Anchor at the feet: the two walk frames differ in height, and at this scale a
+    // centred sprite would shift its hitbox several pixels into the platform on every
+    // frame change and sink through it.
+    this.sprite.setOrigin(0.5, 1);
+    this.sprite.setScale(this.bossScale);
+    this.sprite.setDepth(20);
+
+    // Slightly smaller hitbox than the picture so touching the edge feels fair.
+    // Keep it bottom-centred on whatever frame is showing.
+    const bodyWidth = this.sprite.width * 0.85;
+    const bodyHeight = this.sprite.height * 0.8;
+    this.sprite.body.setSize(bodyWidth, bodyHeight, false);
+    const alignBody = () => {
+      if (!this.sprite || !this.sprite.body) return;
+      this.sprite.body.setOffset((this.sprite.width - bodyWidth) / 2, this.sprite.height - bodyHeight);
+    };
+    alignBody();
+    this.sprite.on('animationupdate', alignBody);
+
+    this.speed = this.minSpeed;
+  }
+
+  update() {
+    if (!this.sprite || !this.isAlive) return;
+
+    // Faster when hurt
+    const damageFraction = 1 - this.health / this.maxHealth;
+    this.speed = this.minSpeed + (this.maxSpeed - this.minSpeed) * damageFraction;
+
+    this.sprite.body.setVelocityX(this.direction * this.speed);
+
+    // Slide all the way to the platform edge, so the player has to jump over it
+    const edgeMargin = this.sprite.displayWidth / 2;
+    if (this.direction === 1 && this.sprite.x > this.platformEndX - edgeMargin) {
+      this.reverseDirection();
+    } else if (this.direction === -1 && this.sprite.x < this.platformStartX + edgeMargin) {
+      this.reverseDirection();
+    }
+
+    this.sprite.flipX = this.direction === -1;
+  }
+
+  /**
+   * @returns {boolean} true if this hit killed the boss
+   */
+  takeDamage() {
+    if (!this.isAlive) return false;
+
+    this.health = Math.max(0, this.health - 1);
+
+    if (this.health === 0) {
+      this.die();
+      return true;
+    }
+
+    // Flash white
+    this.sprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(70, () => {
+      if (this.sprite && this.isAlive) this.sprite.clearTint();
+    });
+    return false;
+  }
+
+  die() {
+    if (!this.isAlive) return;
+
+    this.isAlive = false;
+    this.sprite.body.setVelocity(0, 0);
+    this.sprite.body.enable = false;
+    this.sprite.anims.stop();
+    this.sprite.setTint(0xff4444);
+
+    // Squash flat onto the platform (origin is at the feet) and fade away
+    this.scene.tweens.add({
+      targets: this.sprite,
+      scaleX: this.bossScale * 1.4,
+      scaleY: this.bossScale * 0.15,
+      alpha: 0,
+      duration: 900,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        if (this.sprite) {
+          this.sprite.destroy();
+          this.sprite = null;
+        }
+      }
+    });
+  }
+}

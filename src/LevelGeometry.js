@@ -16,6 +16,9 @@ export class LevelGeometry {
     this.challengeDoors = [];  // Array van {x, y, challengeType, challengeData}
     this.monsters = [];  // Array van {x, y, type: 'spider'|'slime', platformWidth}
     this.tokens = []; // Array of tokens to collect
+    // Optional door to a boss fight that appears once all challenge doors are done:
+    // {x, y, label, platform: {x, y, width}, arena: {x, y, width, height}}
+    this.bossDoor = null;
   }
 
   addToken(x, y) {
@@ -52,5 +55,9 @@ export class LevelGeometry {
 
   getMonsters() {
     return this.monsters;
+  }
+
+  getBossDoor() {
+    return this.bossDoor;
   }
 }
