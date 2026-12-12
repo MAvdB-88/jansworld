@@ -13,8 +13,9 @@ const PLATFORM_Y = 520;
 /**
  * The boss door of a level and the boss fight behind it.
  *
- * The door appears once every challenge door of the level is completed. Walking into it
- * moves the player to the arena: a screen-sized part of the same level world that the
+ * The door appears once every challenge door of the level is completed, and stays locked
+ * until every star is collected as well, so the boss is always the last challenge.
+ * Walking into the open door moves the player to the arena: a screen-sized part of the same level world that the
  * player cannot reach otherwise, with one platform above a pit and a giant slime on it.
  * Because it is the same scene, the player keeps the normal keyboard and touch controls.
  *
@@ -56,7 +57,17 @@ export class BossEncounter {
     if (!this.scene.challengeDoors.every(cd => cd.challenge.isCompleted)) return;
 
     this.door = new BossDoor(this.scene, this.doorData, this.scene.platforms).create();
-    this.showMessage('🚪 Er is een nieuwe deur verschenen\nboven de blokken!', '#dd88ff', 2500);
+    if (this.otherChallengesDone()) {
+      this.showMessage('🚪 Er is een nieuwe deur verschenen\nboven de blokken!', '#dd88ff', 2500);
+    } else {
+      this.door.setLocked(true);
+      this.showMessage('🚪 Er is een nieuwe deur verschenen boven de blokken!\nVerzamel eerst alle sterren om erin te kunnen.', '#dd88ff', 3500);
+    }
+  }
+
+  /** Every challenge of the level except the boss itself is completed (all quizzes and stars) */
+  otherChallengesDone() {
+    return this.scene.completedChallenges >= this.scene.totalChallenges - this.challengeCount();
   }
 
   /** Each frame while the player can move */
@@ -64,8 +75,20 @@ export class BossEncounter {
     if (!this.doorData) return;
 
     if (!this.active) {
-      if (this.door && this.door.checkOverlap(this.scene.player)) {
-        this.enter();
+      if (!this.door) return;
+
+      if (this.door.locked && this.otherChallengesDone()) {
+        this.door.setLocked(false);
+        this.showMessage('🔓 De deur naar de reuzenslijm is open!', '#dd88ff', 2500);
+      }
+
+      if (this.door.checkOverlap(this.scene.player)) {
+        if (this.door.locked) {
+          const missing = this.scene.totalChallenges - this.challengeCount() - this.scene.completedChallenges;
+          this.showMessage(`🔒 Verzamel eerst alle sterren!\nNog ${missing} ⭐ te gaan.`, '#ffdd00', 2000);
+        } else {
+          this.enter();
+        }
       }
       return;
     }

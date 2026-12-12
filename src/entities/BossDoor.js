@@ -18,6 +18,7 @@ export class BossDoor {
     this.platforms = platforms;
 
     this.isCompleted = false;
+    this.locked = false;
     this.playerWasOverlapping = false;
     this.platformTiles = [];
     this.sprite = null;
@@ -79,6 +80,20 @@ export class BossDoor {
     }
 
     return this;
+  }
+
+  /**
+   * A locked door is grey with a lock; the player cannot go through it.
+   */
+  setLocked(locked) {
+    this.locked = locked;
+    const tint = locked ? 0x777777 : 0xcc44ff;
+    if (this.sprite) this.sprite.setTint(tint);
+    if (this.topSprite) this.topSprite.setTint(tint);
+    if (this.label) {
+      this.label.setText(locked ? '🔒 ' + this.labelText : this.labelText);
+      this.label.setColor(locked ? '#aaaaaa' : '#dd88ff');
+    }
   }
 
   /**

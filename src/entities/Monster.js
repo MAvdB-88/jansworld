@@ -210,8 +210,8 @@ export class BossSlime extends SlimeMonster {
     super(scene, x, y, platformWidth, config);
     this.maxHealth = config.maxHealth ?? 30;
     this.health = this.maxHealth;
-    this.minSpeed = config.minSpeed ?? 140;
-    this.maxSpeed = config.maxSpeed ?? 260;
+    this.minSpeed = config.minSpeed ?? 90;    // A normal slime walks at 150
+    this.maxSpeed = config.maxSpeed ?? 170;
     this.bossScale = config.scale ?? 3.2;
   }
 
