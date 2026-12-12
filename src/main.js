@@ -13,6 +13,7 @@ import { SpellingQuestion } from './challenges/questions/SpellingQuestion.js';
 import { SlimeMonster, SpiderMonster } from './entities/Monster.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
+import { showHighscores } from './ui/HighscoreOverlay.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
@@ -274,6 +275,13 @@ class LevelSelectScene extends Phaser.Scene {
         btn.on('pointerout', () => btn.setFillStyle(0x226622));
         btn.on('pointerdown', () => this.scene.start('GameScene', { level: lvl }));
       }
+
+      // Top scores of this level, also for levels that are still locked
+      const hsH = Math.round(56 * s);
+      const hs = addTextButton(this, bx, buttonY + buttonSize / 2 + 20 + hsH / 2, buttonSize, hsH, '🏆 Topscores', {
+        fontSize: px(22), fill: 0x554411, hover: 0x776622
+      });
+      hs.on('pointerdown', () => showHighscores(this, { level: lvl, maxLevels: MAX_LEVELS, playerName: name }));
     }
 
     // Logout button (bottom right), big enough to hit with a thumb
