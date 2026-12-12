@@ -13,6 +13,7 @@ import { SlimeMonster, SpiderMonster } from './entities/Monster.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { ProgressManager } from './ProgressManager.js';
+import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
 
 // Shared ProgressManager instance
@@ -333,6 +334,17 @@ class GameScene extends Phaser.Scene {
     // Read the level to play from scene start data
     this.currentLevel = this.scene.settings.data?.level ?? 1;
 
+    // The scene object is reused when the level starts again: clear flags that timers would have
+    // reset, because the timers of the previous run are gone
+    this.teleportCooldown = false;
+    this.doorHintActive = false;
+    this.finishedShowing = false;
+    this.levelFinished = false;
+    this.isDying = false;
+    this.hitFlashEvent = null;
+    this.tokensGroup = null;
+    this.tokensOverlap = null;
+
     // Attach shared ProgressManager so LeaderboardManager can access it
     this.progressManager = progressManager;
 
@@ -377,7 +389,7 @@ class GameScene extends Phaser.Scene {
     this.monsters = [];
     this.projectiles = [];
 
-    // Create challenge doors
+    // Create challenge doors and stars
     this.createChallengeDoors();
 
     // Create progress UI (after challenge doors are created so we know total)
@@ -421,10 +433,8 @@ class GameScene extends Phaser.Scene {
     // Add collision between player and platforms
     this.physics.add.collider(this.player, this.platforms);
 
-    // Overlap tokens
-    if (this.tokensGroup) {
-      this.physics.add.overlap(this.player, this.tokensGroup, this.collectToken, null, this);
-    }
+    // Pick up stars
+    this.watchTokens();
 
     // Expand world bounds to allow camera scrolling
     const worldWidth = 3200;
@@ -461,12 +471,16 @@ class GameScene extends Phaser.Scene {
     this.moveSpeed = 200;
     this.jumpVelocity = -600;
 
+    // Jump presses from the keyboard and the jump button. The keydown event also catches taps that
+    // are released before the next frame, which polling spaceKey.isDown would miss.
+    this.jumpInput = new JumpInput(this);
+    this.input.keyboard.on('keydown-SPACE', () => this.jumpInput.press());
+
     // Mobile touch controls
     this.mobileControls = {
       left: false,
       right: false,
       jump: false,
-      jumpRequested: false,  // Persists until jump is executed
       shoot: false
     };
 
@@ -480,9 +494,6 @@ class GameScene extends Phaser.Scene {
 
     // On-screen buttons by name, filled in by createTouchButton (the scene object is reused on restart)
     this.touchButtons = {};
-
-    // Track if space was pressed (for edge-triggered jump)
-    this.spaceWasPressed = false;
 
     if (this.isMobile) {
       this.createMobileButtons();
@@ -500,6 +511,12 @@ class GameScene extends Phaser.Scene {
   }
 
   nextLevel() {
+    // Only once, even if the player stays in the door
+    if (this.levelFinished) return;
+    this.levelFinished = true;
+    this.challengeActive = true;  // Disable controls
+    this.player.body.setVelocity(0, 0);
+
     // Unlock the next level in the player's progress
     progressManager.unlockLevel(this.currentLevel + 1);
 
@@ -715,49 +732,38 @@ class GameScene extends Phaser.Scene {
       return;
     }
 
+    // Standing on a platform. Not touching.down: the overlap checks above (monsters) set that too.
+    const onGround = this.player.body.blocked.down;
+
     // Horizontal movement - keyboard or mobile
     if (this.cursors.left.isDown || this.mobileControls.left) {
       this.player.body.setVelocityX(-this.moveSpeed);
       this.player.setFlipX(true); // Face left
-      if (this.player.body.touching.down) {
+      if (onGround) {
         this.player.anims.play('walk', true);
       }
     } else if (this.cursors.right.isDown || this.mobileControls.right) {
       this.player.body.setVelocityX(this.moveSpeed);
       this.player.setFlipX(false); // Face right
-      if (this.player.body.touching.down) {
+      if (onGround) {
         this.player.anims.play('walk', true);
       }
     } else {
       this.player.body.setVelocityX(0);
-      if (this.player.body.touching.down) {
+      if (onGround) {
         this.player.anims.play('idle', true);
       }
     }
 
-    // Handle keyboard jump - track edge trigger manually for reliability
-    const spaceIsDown = this.spaceKey.isDown;
-    const spaceJustPressed = spaceIsDown && !this.spaceWasPressed;
-    this.spaceWasPressed = spaceIsDown;
-
-    // Request jump on button press (will be consumed when grounded)
-    if (spaceJustPressed || this.mobileControls.jumpRequested) {
-      if (this.player.body.touching.down) {
-        // Execute jump
-        this.player.body.setVelocityY(this.jumpVelocity);
-        this.player.anims.play('jump', true);
-        this.mobileControls.jumpRequested = false;  // Consume the request
-      }
-      // If not grounded, jumpRequested stays true until we land and jump
-    }
-
-    // Clear jump request if button/key released while still in air
-    if (!spaceIsDown && !this.mobileControls.jump) {
-      this.mobileControls.jumpRequested = false;
+    // Jump - a press just before landing or just after leaving an edge still counts
+    const jumpHeld = this.spaceKey.isDown || this.mobileControls.jump;
+    if (this.jumpInput.update(this.player.body, jumpHeld)) {
+      this.player.body.setVelocityY(this.jumpVelocity);
+      this.player.anims.play('jump', true);
     }
 
     // Play jump animation when in air
-    if (!this.player.body.touching.down && this.player.anims.currentAnim?.key !== 'jump') {
+    if (!onGround && this.player.anims.currentAnim?.key !== 'jump') {
       this.player.anims.play('jump', true);
     }
     
@@ -891,10 +897,11 @@ class GameScene extends Phaser.Scene {
       }
     }
     
-    // Create tokens
+    // Create tokens (stars), replacing those of a previous try
+    this.destroyTokens();
     this.tokensGroup = this.physics.add.group({ allowGravity: false, immovable: true });
-    for (const tokenData of (this.levelGeometry.getTokens ? this.levelGeometry.getTokens() : [])) {
-      const token = this.tokensGroup.create(tokenData.x, tokenData.y, 'star');
+    for (const star of tokenData) {
+      const token = this.tokensGroup.create(star.x, star.y, 'star');
       this.tweens.add({
         targets: token,
         y: token.y - 15,
@@ -908,6 +915,27 @@ class GameScene extends Phaser.Scene {
     // If no challenges and no tokens, player starts with key
     if (this.totalChallenges === 0) {
       this.hasKey = true;
+    }
+  }
+
+  /**
+   * Let the player pick up the stars in tokensGroup. Call again whenever the group is replaced:
+   * an overlap only watches the group it was made with.
+   */
+  watchTokens() {
+    if (this.tokensOverlap) this.tokensOverlap.destroy();
+    this.tokensOverlap = this.physics.add.overlap(this.player, this.tokensGroup, this.collectToken, null, this);
+  }
+
+  destroyTokens() {
+    if (this.tokensOverlap) {
+      this.tokensOverlap.destroy();
+      this.tokensOverlap = null;
+    }
+    if (this.tokensGroup) {
+      this.tweens.killTweensOf(this.tokensGroup.getChildren());
+      this.tokensGroup.destroy(true);
+      this.tokensGroup = null;
     }
   }
 
@@ -968,6 +996,8 @@ class GameScene extends Phaser.Scene {
   }
   
   collectToken(player, token) {
+    if (!token.active) return;  // already picked up
+    this.tweens.killTweensOf(token);
     token.disableBody(true, true);
     
     // Add small visual effect
@@ -1238,7 +1268,7 @@ class GameScene extends Phaser.Scene {
       pointers.add(pointer.id);
       if (name === 'jump') {
         controls.jump = true;
-        controls.jumpRequested = true;  // Request jump (persists until executed)
+        this.jumpInput.press();
       } else {
         controls[name] = true;           // shoot is reset once a projectile is fired
       }
@@ -1358,38 +1388,54 @@ class GameScene extends Phaser.Scene {
    * Player takes damage
    */
   damagePlayer() {
-    if (this.invulnerable) return;
-    
+    if (this.invulnerable || this.isDying) return;
+
     this.playerLives--;
     this.updateHealthUI();
-    
+
     // Flash red
     this.player.setTint(0xff0000);
-    
+
     if (this.playerLives <= 0) {
-      // Game over - restart level
+      // Game over - freeze the player so no second monster or quiz door can get in the way, then
+      // restart the level
+      this.isDying = true;
+      this.challengeActive = true;
+      this.player.body.setVelocity(0, 0);
+      this.player.anims.play('idle', true);
       this.time.delayedCall(500, () => {
         this.restartLevel();
       });
     } else {
       // Invulnerability frames
       this.invulnerable = true;
-      
+
       // Flash effect
-      this.time.addEvent({
+      this.stopHitFlash();
+      this.hitFlashEvent = this.time.addEvent({
         delay: 100,
         repeat: 15,
         callback: () => {
           this.player.alpha = this.player.alpha === 1 ? 0.5 : 1;
         }
       });
-      
+
       this.time.delayedCall(1500, () => {
+        if (this.isDying) return;  // restartLevel resets the player
         this.invulnerable = false;
+        // Stop the flashing first: a flash after this point left the player half transparent
+        this.stopHitFlash();
         this.player.clearTint();
         this.player.alpha = 1;
         // Don't reset lastHitMonster here - it will reset when player stops touching the monster
       });
+    }
+  }
+
+  stopHitFlash() {
+    if (this.hitFlashEvent) {
+      this.hitFlashEvent.remove(false);
+      this.hitFlashEvent = null;
     }
   }
   
@@ -1423,11 +1469,6 @@ class GameScene extends Phaser.Scene {
       this.challengeDoors = [];
     }
 
-    // Clean up tokens
-    if (this.tokensGroup) {
-      this.tokensGroup.clear(true, true);
-    }
-    
     // Destroy key sprite if it exists
     if (this.keySprite) {
       this.keySprite.destroy();
@@ -1449,13 +1490,19 @@ class GameScene extends Phaser.Scene {
     // Reset player state
     this.playerLives = this.playerMaxLives;
     this.invulnerable = false;
+    this.isDying = false;
     this.lastHitMonster = null;
+    this.stopHitFlash();
     this.player.clearTint();
     this.player.alpha = 1;
-    
-    // Recreate challenge doors (fresh Challenge instances)
+    // A quiz turns gravity off while it is open; without it the player floats and cannot jump
+    this.player.body.setAllowGravity(true);
+    this.jumpInput.reset();
+
+    // Recreate challenge doors (fresh Challenge instances) and stars
     this.createChallengeDoors();
-    
+    this.watchTokens();
+
     // Recreate monsters
     this.createMonsters();
     
