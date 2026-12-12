@@ -13,6 +13,7 @@ import { SlimeMonster, SpiderMonster } from './entities/Monster.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { ProgressManager } from './ProgressManager.js';
+import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
 
 // Shared ProgressManager instance
 const progressManager = new ProgressManager();
@@ -26,17 +27,8 @@ class LoginScene extends Phaser.Scene {
   }
 
   create() {
-    const centerX = this.cameras.main.width / 2;
-    const centerY = this.cameras.main.height / 2;
-
-    this.add.text(centerX, centerY - 240, "Jan's World", {
-      fontSize: '56px', fill: '#ffdd00', fontStyle: 'bold',
-      stroke: '#000000', strokeThickness: 5
-    }).setOrigin(0.5);
-
-    this.add.text(centerX, centerY - 170, 'Inloggen of registreren', {
-      fontSize: '28px', fill: '#ffffff'
-    }).setOrigin(0.5);
+    // The login form is HTML and works upright too
+    setLandscapeOnly(false);
 
     // If already logged in, skip straight to level select
     if (progressManager.isLoggedIn()) {
@@ -48,105 +40,69 @@ class LoginScene extends Phaser.Scene {
   }
 
   _buildLoginUI() {
-    const canvas = this.game.canvas;
-    const canvasRect = canvas.getBoundingClientRect();
-    const scaleX = canvasRect.width / this.cameras.main.width;
-    const scaleY = canvasRect.height / this.cameras.main.height;
-    const centerX = this.cameras.main.width / 2;
-    const centerY = this.cameras.main.height / 2;
+    // Removed automatically when this scene shuts down
+    const overlay = openOverlay(this, { className: 'ui-solid', cardClass: 'login-card', label: 'Inloggen' });
 
-    // Container for all DOM elements so we can clean them up easily
-    this._domElements = [];
-
-    const mk = (tag, css, attrs = {}) => {
-      const el = document.createElement(tag);
-      el.style.cssText = css;
-      Object.assign(el, attrs);
-      document.body.appendChild(el);
-      this._domElements.push(el);
-      return el;
-    };
-
-    const toScreen = (gx, gy) => ({
-      left: `${canvasRect.left + gx * scaleX}px`,
-      top:  `${canvasRect.top  + gy * scaleY}px`,
+    const nameInput = h('input', {
+      class: 'ui-input', id: 'login-name', type: 'text', maxlength: '30',
+      autocomplete: 'off', autocorrect: 'off',
+      autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'next'
     });
+    const dobInput = h('input', { class: 'ui-input', id: 'login-dob', type: 'date', enterkeyhint: 'go' });
 
-    const inputBase = `position:fixed;font-size:${Math.round(20 * scaleX)}px;` +
-      `padding:8px 10px;border:2px solid #6666ff;border-radius:5px;` +
-      `background:#222244;color:#ffffff;z-index:10000;box-sizing:border-box;` +
-      `width:${Math.round(320 * scaleX)}px;transform:translate(-50%,0);`;
+    // Autocomplete dropdown; mousedown keeps the focus in the name field on desktop
+    const dropdown = h('div', { class: 'ui-suggestions', role: 'listbox', hidden: true,
+      onmousedown: (e) => e.preventDefault() });
 
-    // Username field
-    const namePos = toScreen(centerX, centerY - 90);
-    const nameInput = mk('input', inputBase + `left:${namePos.left};top:${namePos.top};`, {
-      type: 'text', placeholder: 'Gebruikersnaam', maxLength: 30
-    });
+    const errText = h('div', { class: 'ui-error', role: 'alert' });
+    const loginBtn = h('button', { class: 'ui-btn ui-btn-green', type: 'submit' }, 'Inloggen');
+    const regBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button' }, 'Nieuw account');
 
-    // Autocomplete dropdown
-    const dropPos = toScreen(centerX, centerY - 90 + Math.round(48 * scaleY));
-    const dropdown = mk('div',
-      `position:fixed;left:${dropPos.left};top:${dropPos.top};` +
-      `width:${Math.round(320 * scaleX)}px;transform:translateX(-50%);` +
-      `background:#333355;border:1px solid #6666ff;border-radius:0 0 5px 5px;` +
-      `z-index:10001;display:none;max-height:${Math.round(160 * scaleY)}px;overflow-y:auto;`
+    const form = h('form', { class: 'ui-stack', novalidate: true },
+      h('div', { class: 'ui-field' },
+        h('label', { class: 'ui-label', for: 'login-name' }, 'Gebruikersnaam'), nameInput, dropdown),
+      h('div', { class: 'ui-field' },
+        h('label', { class: 'ui-label', for: 'login-dob' }, 'Geboortedatum'), dobInput),
+      errText,
+      h('div', { class: 'ui-row' }, loginBtn, regBtn)
     );
+
+    overlay.card.append(
+      h('h1', { class: 'ui-title' }, "Jan's World"),
+      h('p', { class: 'ui-subtitle' }, 'Inloggen of registreren'),
+      form
+    );
+    keepVisibleOnFocus(nameInput);
+    keepVisibleOnFocus(dobInput);
+    focusIfKeyboard(nameInput);
 
     let searchTimeout = null;
     nameInput.addEventListener('input', () => {
       clearTimeout(searchTimeout);
       const q = nameInput.value.trim();
-      if (!q) { dropdown.style.display = 'none'; return; }
+      if (!q) { dropdown.hidden = true; return; }
       searchTimeout = setTimeout(async () => {
         const names = await progressManager.searchPlayers(q);
-        dropdown.innerHTML = '';
-        if (names.length === 0) { dropdown.style.display = 'none'; return; }
-        names.forEach(name => {
-          const item = document.createElement('div');
-          item.textContent = name;
-          item.style.cssText = `padding:8px 12px;cursor:pointer;color:#ffffff;font-size:${Math.round(18 * scaleX)}px;`;
-          item.addEventListener('mouseenter', () => item.style.background = '#444477');
-          item.addEventListener('mouseleave', () => item.style.background = '');
-          item.addEventListener('mousedown', () => {
+        if (nameInput.value.trim() !== q) return; // the player kept typing
+        dropdown.replaceChildren(...names.map(name => h('button', {
+          class: 'ui-suggestion', type: 'button', role: 'option',
+          onclick: () => {
             nameInput.value = name;
-            dropdown.style.display = 'none';
-          });
-          dropdown.appendChild(item);
-        });
-        dropdown.style.display = 'block';
+            dropdown.hidden = true;
+            focusIfKeyboard(dobInput);
+          }
+        }, name)));
+        dropdown.hidden = names.length === 0;
       }, 250);
     });
-    nameInput.addEventListener('blur', () => setTimeout(() => { dropdown.style.display = 'none'; }, 150));
-
-    // Date of birth field
-    const dobPos = toScreen(centerX, centerY - 30);
-    const dobInput = mk('input', inputBase + `left:${dobPos.left};top:${dobPos.top};`, {
-      type: 'date'
-    });
-
-    // Error message
-    const errPos = toScreen(centerX, centerY + 30);
-    const errText = mk('div',
-      `position:fixed;left:${errPos.left};top:${errPos.top};transform:translateX(-50%);` +
-      `color:#ff6666;font-size:${Math.round(18 * scaleX)}px;text-align:center;z-index:10000;` +
-      `width:${Math.round(360 * scaleX)}px;min-height:${Math.round(28 * scaleY)}px;`
-    );
-
-    const btnBase = (bg) =>
-      `position:fixed;font-size:${Math.round(20 * scaleX)}px;padding:${Math.round(10 * scaleY)}px ${Math.round(24 * scaleX)}px;` +
-      `background:${bg};color:#ffffff;border:none;border-radius:6px;cursor:pointer;` +
-      `font-weight:bold;z-index:10000;transform:translateX(-50%);`;
-
-    // Login button
-    const loginPos = toScreen(centerX - 90, centerY + 80);
-    const loginBtn = mk('button', btnBase('#005500') + `left:${loginPos.left};top:${loginPos.top};`, {
-      textContent: 'Inloggen'
-    });
-
-    // Register button
-    const regPos = toScreen(centerX + 90, centerY + 80);
-    const regBtn = mk('button', btnBase('#335588') + `left:${regPos.left};top:${regPos.top};`, {
-      textContent: 'Nieuw account'
+    nameInput.addEventListener('blur', () => setTimeout(() => { dropdown.hidden = true; }, 200));
+    // Enter in the name field moves on to the date when that is still empty
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !dobInput.value) {
+        e.preventDefault();
+        dropdown.hidden = true;
+        dobInput.focus();
+      }
     });
 
     const getFields = () => ({
@@ -157,51 +113,92 @@ class LoginScene extends Phaser.Scene {
     const validate = ({ name, dob }) => {
       if (!name) { errText.textContent = 'Vul een gebruikersnaam in.'; return false; }
       if (!dob)  { errText.textContent = 'Vul je geboortedatum in.'; return false; }
+      errText.textContent = '';
       return true;
     };
 
-    const proceed = () => {
-      this._removeDom();
-      this.scene.start('LevelSelectScene');
-    };
-
-    loginBtn.onclick = async () => {
+    const submit = async (button, action, busyText, failText) => {
       const fields = getFields();
       if (!validate(fields)) return;
-      loginBtn.disabled = true; loginBtn.textContent = 'Bezig...';
-      const result = await progressManager.login(fields.name, fields.dob);
+      const label = button.textContent;
+      loginBtn.disabled = regBtn.disabled = true;
+      button.textContent = busyText;
+      const result = await action(fields.name, fields.dob);
       if (result.success) {
-        proceed();
+        overlay.close();
+        this.scene.start('LevelSelectScene');
       } else {
-        errText.textContent = result.error || 'Inloggen mislukt.';
-        loginBtn.disabled = false; loginBtn.textContent = 'Inloggen';
+        errText.textContent = result.error || failText;
+        loginBtn.disabled = regBtn.disabled = false;
+        button.textContent = label;
       }
     };
 
-    regBtn.onclick = async () => {
-      const fields = getFields();
-      if (!validate(fields)) return;
-      regBtn.disabled = true; regBtn.textContent = 'Bezig...';
-      const result = await progressManager.register(fields.name, fields.dob);
-      if (result.success) {
-        proceed();
-      } else {
-        errText.textContent = result.error || 'Registratie mislukt.';
-        regBtn.disabled = false; regBtn.textContent = 'Nieuw account';
-      }
-    };
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit(loginBtn, (n, d) => progressManager.login(n, d), 'Bezig...', 'Inloggen mislukt.');
+    });
+    regBtn.addEventListener('click', () => {
+      submit(regBtn, (n, d) => progressManager.register(n, d), 'Bezig...', 'Registratie mislukt.');
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Shared UI helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Fullscreen toggle for devices that support it (Android, iPad, desktop; iPhone Safari does not
+ * allow fullscreen for web pages). x/y is the centre of the button in screen (camera) coordinates.
+ * @returns {Phaser.GameObjects.Rectangle|null}
+ */
+function addFullscreenButton(scene, x, y, size) {
+  if (!scene.sys.game.device.fullscreen.available) return null;
+
+  const bg = scene.add.rectangle(x, y, size, size, 0x000000, 0.45)
+    .setStrokeStyle(2, 0xffffff, 0.5)
+    .setScrollFactor(0)
+    .setDepth(400)
+    .setInteractive({ useHandCursor: true });
+
+  // Four corner brackets
+  const icon = scene.add.graphics().setScrollFactor(0).setDepth(401);
+  const a = size * 0.27;   // distance from centre to the corners
+  const l = size * 0.15;   // length of each bracket arm
+  icon.lineStyle(Math.max(3, Math.round(size * 0.07)), 0xffffff, 1);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    icon.strokePoints([
+      { x: x + sx * a, y: y + sy * (a - l) },
+      { x: x + sx * a, y: y + sy * a },
+      { x: x + sx * (a - l), y: y + sy * a }
+    ]);
   }
 
-  _removeDom() {
-    if (this._domElements) {
-      this._domElements.forEach(el => { if (document.body.contains(el)) document.body.removeChild(el); });
-      this._domElements = [];
+  bg.on('pointerover', () => bg.setFillStyle(0x000000, 0.7));
+  bg.on('pointerout', () => bg.setFillStyle(0x000000, 0.45));
+  // Browsers only allow fullscreen from a user gesture; Phaser handles pointerup inside the DOM event
+  bg.on('pointerup', () => {
+    if (scene.scale.isFullscreen) {
+      scene.scale.stopFullscreen();
+    } else {
+      scene.scale.startFullscreen({ navigationUI: 'hide' });
     }
-  }
+  });
+  return bg;
+}
 
-  shutdown() {
-    this._removeDom();
-  }
+/**
+ * A rectangle button with a label. Returns the rectangle (interactive).
+ */
+function addTextButton(scene, x, y, width, height, label, { fontSize, fill = 0x335588, hover = 0x4477aa } = {}) {
+  const bg = scene.add.rectangle(x, y, width, height, fill)
+    .setStrokeStyle(2, 0xffffff, 0.35)
+    .setInteractive({ useHandCursor: true });
+  scene.add.text(x, y, label, { fontSize, fill: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+  bg.on('pointerover', () => bg.setFillStyle(hover));
+  bg.on('pointerout', () => bg.setFillStyle(fill));
+  return bg;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,9 +217,14 @@ class LevelSelectScene extends Phaser.Scene {
       return;
     }
 
+    setLandscapeOnly(true);
+
     const w = this.cameras.main.width;
     const h = this.cameras.main.height;
     const cx = w / 2;
+    // Text is drawn at game size and shrinks with the canvas: make it bigger on phones
+    const s = isTouchDevice() ? 1.35 : 1;
+    const px = (size) => `${Math.round(size * s)}px`;
 
     const name = progressManager.getPlayerName();
     const highestLevel = progressManager.getHighestUnlockedLevel();
@@ -231,36 +233,37 @@ class LevelSelectScene extends Phaser.Scene {
     this.add.rectangle(cx, h / 2, w, h, 0x111122);
 
     this.add.text(cx, 80, "Jan's World", {
-      fontSize: '56px', fill: '#ffdd00', fontStyle: 'bold',
+      fontSize: px(56), fill: '#ffdd00', fontStyle: 'bold',
       stroke: '#000000', strokeThickness: 5
     }).setOrigin(0.5);
 
-    this.add.text(cx, 155, `Welkom, ${name}!`, {
-      fontSize: '30px', fill: '#aaddff'
+    this.add.text(cx, 80 + 85 * s, `Welkom, ${name}!`, {
+      fontSize: px(30), fill: '#aaddff'
     }).setOrigin(0.5);
 
-    this.add.text(cx, 220, 'Kies een level', {
-      fontSize: '26px', fill: '#ffffff'
+    this.add.text(cx, 80 + 145 * s, 'Kies een level', {
+      fontSize: px(26), fill: '#ffffff'
     }).setOrigin(0.5);
 
     // Level buttons
-    const buttonY = 350;
-    const buttonSpacing = 220;
+    const buttonSize = Math.round(190 * s);
+    const buttonY = 80 + 145 * s + 40 + buttonSize / 2;
+    const buttonSpacing = buttonSize + 40;
     for (let lvl = 1; lvl <= MAX_LEVELS; lvl++) {
       const bx = cx + (lvl - 1 - (MAX_LEVELS - 1) / 2) * buttonSpacing;
       const unlocked = lvl <= highestLevel;
       const color = unlocked ? 0x226622 : 0x333333;
       const textColor = unlocked ? '#ffffff' : '#666666';
 
-      const btn = this.add.rectangle(bx, buttonY, 180, 180, color)
+      const btn = this.add.rectangle(bx, buttonY, buttonSize, buttonSize, color)
         .setStrokeStyle(3, unlocked ? 0x44ff44 : 0x444444);
 
-      this.add.text(bx, buttonY - 30, `Level ${lvl}`, {
-        fontSize: '26px', fill: textColor, fontStyle: 'bold'
+      this.add.text(bx, buttonY - buttonSize * 0.17, `Level ${lvl}`, {
+        fontSize: px(28), fill: textColor, fontStyle: 'bold'
       }).setOrigin(0.5);
 
-      this.add.text(bx, buttonY + 30, unlocked ? '▶ Spelen' : '🔒', {
-        fontSize: '22px', fill: textColor
+      this.add.text(bx, buttonY + buttonSize * 0.17, unlocked ? '▶ Spelen' : '🔒', {
+        fontSize: px(24), fill: textColor
       }).setOrigin(0.5);
 
       if (unlocked) {
@@ -271,16 +274,19 @@ class LevelSelectScene extends Phaser.Scene {
       }
     }
 
-    // Logout link
-    const logoutText = this.add.text(w - 20, h - 20, 'Uitloggen', {
-      fontSize: '18px', fill: '#888888'
-    }).setOrigin(1, 1).setInteractive({ useHandCursor: true });
-    logoutText.on('pointerover', () => logoutText.setFill('#ffffff'));
-    logoutText.on('pointerout', () => logoutText.setFill('#888888'));
-    logoutText.on('pointerdown', () => {
+    // Logout button (bottom right), big enough to hit with a thumb
+    const logoutW = Math.round(170 * s);
+    const logoutH = Math.round(56 * s);
+    const logout = addTextButton(this, w - 20 - logoutW / 2, h - 20 - logoutH / 2, logoutW, logoutH, 'Uitloggen', {
+      fontSize: px(22), fill: 0x333344, hover: 0x555566
+    });
+    logout.on('pointerdown', () => {
       progressManager.logout();
       this.scene.start('LoginScene');
     });
+
+    const fsSize = Math.round(56 * s);
+    addFullscreenButton(this, 20 + fsSize / 2, 20 + fsSize / 2, fsSize);
   }
 }
 
@@ -330,12 +336,11 @@ class GameScene extends Phaser.Scene {
     // Attach shared ProgressManager so LeaderboardManager can access it
     this.progressManager = progressManager;
 
-    // Detect if mobile device
-    this.isMobile = this.sys.game.device.os.android || 
-                    this.sys.game.device.os.iOS || 
-                    this.sys.game.device.os.iPad || 
-                    this.sys.game.device.os.iPhone ||
-                    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    // Detect touch devices (phones and tablets, including iPads that report themselves as a Mac)
+    this.isMobile = isTouchDevice();
+    // The game is drawn at 1600x800 and shrinks to about half that on a phone: enlarge HUD text there
+    this.uiScale = this.isMobile ? 1.5 : 1;
+    setLandscapeOnly(true);
 
     // Generate level
     this.levelGeometry = new LevelGeometry();
@@ -431,20 +436,22 @@ class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
     this.cameras.main.setDeadzone(100, 100);
 
-    // Add level counter and instructional text
-    if (this.isMobile) {
-      this.text = this.add.text(10, 10, `Level ${this.currentLevel}\nGebruik de knoppen om te spelen`, {
-        fontSize: '24px',
-        fill: '#ffffff'
-      });
-      this.text.setScrollFactor(0); // Keep text fixed to camera
-    } else {
-      this.text = this.add.text(10, 10, `Level ${this.currentLevel}\nPijltjestoetsen = bewegen, Spatie = springen, X = schieten`, {
-        fontSize: '24px',
-        fill: '#ffffff'
-      });
-      this.text.setScrollFactor(0); // Keep text fixed to camera
-    }
+    // Fullscreen toggle (top left) where the browser supports it
+    const fsSize = this.uiPx(48);
+    const fsButton = addFullscreenButton(this, 12 + fsSize / 2, 12 + fsSize / 2, fsSize);
+    const textX = fsButton ? 12 + fsSize + 14 : 10;
+
+    // Add level counter and instructional text (the on-screen buttons speak for themselves on touch)
+    const helpText = this.isMobile
+      ? `Level ${this.currentLevel}`
+      : `Level ${this.currentLevel}\nPijltjestoetsen = bewegen, Spatie = springen, X = schieten`;
+    this.text = this.add.text(textX, 12, helpText, {
+      fontSize: this.fontPx(24),
+      fill: '#ffffff',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    this.text.setScrollFactor(0).setDepth(101); // Keep text fixed to camera
 
     // Setup keyboard controls
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -470,6 +477,9 @@ class GameScene extends Phaser.Scene {
       jump: new Set(),
       shoot: new Set()
     };
+
+    // On-screen buttons by name, filled in by createTouchButton (the scene object is reused on restart)
+    this.touchButtons = {};
 
     // Track if space was pressed (for edge-triggered jump)
     this.spaceWasPressed = false;
@@ -667,6 +677,8 @@ class GameScene extends Phaser.Scene {
   }
 
   update() {
+    this.releaseStuckTouchButtons();
+
     // Update monsters (always, even during challenges)
     for (const monster of this.monsters) {
       monster.update();
@@ -805,6 +817,17 @@ class GameScene extends Phaser.Scene {
   }
 
   /**
+   * HUD size in game pixels, enlarged on touch devices where the canvas is shown at about half size
+   */
+  uiPx(size) {
+    return Math.round(size * this.uiScale);
+  }
+
+  fontPx(size) {
+    return `${this.uiPx(size)}px`;
+  }
+
+  /**
    * Maakt challenge deuren aan op basis van level geometry
    */
   createChallengeDoors() {
@@ -898,7 +921,7 @@ class GameScene extends Phaser.Scene {
     
     // Challenge progress text (right-aligned)
     this.progressText = this.add.text(x, y, '', {
-      fontSize: '20px',
+      fontSize: this.fontPx(20),
       fill: '#ffffff',
       align: 'right',
       stroke: '#000000',
@@ -906,8 +929,8 @@ class GameScene extends Phaser.Scene {
     }).setScrollFactor(0).setDepth(101).setOrigin(1, 0);
     
     // Key status text (right-aligned, below progress)
-    this.keyStatusText = this.add.text(x, y + 28, '', {
-      fontSize: '22px',
+    this.keyStatusText = this.add.text(x, y + this.uiPx(28), '', {
+      fontSize: this.fontPx(22),
       fill: '#ffdd00',
       align: 'right',
       stroke: '#000000',
@@ -1043,7 +1066,7 @@ class GameScene extends Phaser.Scene {
     const centerY = this.cameras.main.centerY - 100;
     
     const text = this.add.text(centerX, centerY, '🔑 Een sleutel is verschenen!\nZoek en pak de sleutel!', {
-      fontSize: '26px',
+      fontSize: this.fontPx(26),
       fill: '#ffdd00',
       backgroundColor: '#000000aa',
       padding: { x: 20, y: 15 },
@@ -1070,20 +1093,20 @@ class GameScene extends Phaser.Scene {
     const centerY = this.cameras.main.centerY;
     
     // Key obtained popup
-    const popup = this.add.rectangle(centerX, centerY, 350, 150, 0x225522, 0.95)
+    const popup = this.add.rectangle(centerX, centerY, this.uiPx(350), this.uiPx(150), 0x225522, 0.95)
       .setScrollFactor(0)
       .setDepth(600);
     
-    const border = this.add.rectangle(centerX, centerY, 354, 154, 0x44ff44, 1)
+    const border = this.add.rectangle(centerX, centerY, this.uiPx(350) + 4, this.uiPx(150) + 4, 0x44ff44, 1)
       .setScrollFactor(0)
       .setDepth(599);
     
-    const keyIcon = this.add.text(centerX, centerY - 25, '🔑', {
-      fontSize: '48px'
+    const keyIcon = this.add.text(centerX, centerY - this.uiPx(25), '🔑', {
+      fontSize: this.fontPx(48)
     }).setOrigin(0.5).setScrollFactor(0).setDepth(601);
     
-    const text = this.add.text(centerX, centerY + 30, 'Sleutel verkregen!\nGa naar de deur!', {
-      fontSize: '24px',
+    const text = this.add.text(centerX, centerY + this.uiPx(30), 'Sleutel verkregen!\nGa naar de deur!', {
+      fontSize: this.fontPx(24),
       fill: '#ffffff',
       align: 'center'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(601);
@@ -1109,7 +1132,9 @@ class GameScene extends Phaser.Scene {
     const centerY = this.cameras.main.centerY - 100;
     
     const hint = this.add.text(centerX, centerY, '🔒 Voltooi alle uitdagingen voor de sleutel!', {
-      fontSize: '24px',
+      fontSize: this.fontPx(24),
+      align: 'center',
+      wordWrap: { width: this.cameras.main.width - 100 },
       fill: '#ff6666',
       backgroundColor: '#000000aa',
       padding: { x: 15, y: 10 }
@@ -1128,176 +1153,131 @@ class GameScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * On-screen controls: move with the left thumb, jump and shoot with the right thumb.
+   */
   createMobileButtons() {
-    const buttonSize = 120;
-    const buttonMargin = 30;
-    const gameHeight = this.scale.height;
     const gameWidth = this.scale.width;
-    const buttonY = gameHeight - buttonMargin - buttonSize / 2;
-    
-    // Left button (lower left corner)
-    const leftButtonX = buttonMargin + buttonSize / 2;
-    this.leftButton = this.add.rectangle(leftButtonX, buttonY, buttonSize, buttonSize, 0x444444, 0.7);
-    this.leftButton.setScrollFactor(0);
-    this.leftButton.setInteractive();
-    this.leftButton.setDepth(100);
-    
-    const leftText = this.add.text(leftButtonX, buttonY, '←', {
-      fontSize: '64px',
-      fill: '#ffffff'
-    }).setOrigin(0.5);
-    leftText.setScrollFactor(0);
-    leftText.setDepth(101);
+    const gameHeight = this.scale.height;
+    const margin = 28;
+    const gap = 24;
+    const moveSize = 150;
+    const jumpSize = 170;
+    const shootSize = 140;
 
-    this.leftButton.on('pointerdown', (pointer) => {
-      this.activePointers.left.add(pointer.id);
-      this.mobileControls.left = true;
-      this.leftButton.setFillStyle(0x666666, 0.9);
-    });
-    this.leftButton.on('pointerup', (pointer) => {
-      this.activePointers.left.delete(pointer.id);
-      if (this.activePointers.left.size === 0) {
-        this.mobileControls.left = false;
-        this.leftButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.leftButton.on('pointerout', (pointer) => {
-      this.activePointers.left.delete(pointer.id);
-      if (this.activePointers.left.size === 0) {
-        this.mobileControls.left = false;
-        this.leftButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.leftButton.on('pointerupoutside', (pointer) => {
-      this.activePointers.left.delete(pointer.id);
-      if (this.activePointers.left.size === 0) {
-        this.mobileControls.left = false;
-        this.leftButton.setFillStyle(0x444444, 0.7);
-      }
-    });
+    // Left thumb: left and right next to each other, bottom left
+    const moveY = gameHeight - margin - moveSize / 2;
+    const leftX = margin + moveSize / 2;
+    const rightX = leftX + moveSize + gap;
+    this.createTouchButton('left', leftX, moveY, moveSize, 0x444444, (g, r) => this.drawArrow(g, r, -1, 0));
+    this.createTouchButton('right', rightX, moveY, moveSize, 0x444444, (g, r) => this.drawArrow(g, r, 1, 0));
 
-    // Right button (lower left corner, next to left button)
-    const rightButtonX = leftButtonX + buttonSize + 20;
-    this.rightButton = this.add.rectangle(rightButtonX, buttonY, buttonSize, buttonSize, 0x444444, 0.7);
-    this.rightButton.setScrollFactor(0);
-    this.rightButton.setInteractive();
-    this.rightButton.setDepth(100);
-    
-    const rightText = this.add.text(rightButtonX, buttonY, '→', {
-      fontSize: '64px',
-      fill: '#ffffff'
-    }).setOrigin(0.5);
-    rightText.setScrollFactor(0);
-    rightText.setDepth(101);
-
-    this.rightButton.on('pointerdown', (pointer) => {
-      this.activePointers.right.add(pointer.id);
-      this.mobileControls.right = true;
-      this.rightButton.setFillStyle(0x666666, 0.9);
-    });
-    this.rightButton.on('pointerup', (pointer) => {
-      this.activePointers.right.delete(pointer.id);
-      if (this.activePointers.right.size === 0) {
-        this.mobileControls.right = false;
-        this.rightButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.rightButton.on('pointerout', (pointer) => {
-      this.activePointers.right.delete(pointer.id);
-      if (this.activePointers.right.size === 0) {
-        this.mobileControls.right = false;
-        this.rightButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.rightButton.on('pointerupoutside', (pointer) => {
-      this.activePointers.right.delete(pointer.id);
-      if (this.activePointers.right.size === 0) {
-        this.mobileControls.right = false;
-        this.rightButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-
-    // Shoot button (lower left corner, next to right button)
-    const shootButtonX = rightButtonX + buttonSize + 20;
-    this.shootButton = this.add.rectangle(shootButtonX, buttonY, buttonSize, buttonSize, 0xff4444, 0.7);
-    this.shootButton.setScrollFactor(0);
-    this.shootButton.setInteractive();
-    this.shootButton.setDepth(100);
-    
-    const shootText = this.add.text(shootButtonX, buttonY, '🔫', {
-      fontSize: '48px',
-      fill: '#ffffff'
-    }).setOrigin(0.5);
-    shootText.setScrollFactor(0);
-    shootText.setDepth(101);
-
-    this.shootButton.on('pointerdown', (pointer) => {
-      this.activePointers.shoot.add(pointer.id);
-      this.mobileControls.shoot = true;
-      this.shootButton.setFillStyle(0xff6666, 0.9);
-    });
-    this.shootButton.on('pointerup', (pointer) => {
-      this.activePointers.shoot.delete(pointer.id);
-      if (this.activePointers.shoot.size === 0) {
-        this.shootButton.setFillStyle(0xff4444, 0.7);
-      }
-    });
-    this.shootButton.on('pointerout', (pointer) => {
-      this.activePointers.shoot.delete(pointer.id);
-      if (this.activePointers.shoot.size === 0) {
-        this.shootButton.setFillStyle(0xff4444, 0.7);
-      }
-    });
-    this.shootButton.on('pointerupoutside', (pointer) => {
-      this.activePointers.shoot.delete(pointer.id);
-      if (this.activePointers.shoot.size === 0) {
-        this.shootButton.setFillStyle(0xff4444, 0.7);
-      }
-    });
-
-    // Jump button (lower right corner)
-    const jumpButtonX = gameWidth - buttonMargin - buttonSize / 2;
-    this.jumpButton = this.add.rectangle(jumpButtonX, buttonY, buttonSize, buttonSize, 0x444444, 0.7);
-    this.jumpButton.setScrollFactor(0);
-    this.jumpButton.setInteractive();
-    this.jumpButton.setDepth(100);
-    
-    const jumpText = this.add.text(jumpButtonX, buttonY, '↑', {
-      fontSize: '64px',
-      fill: '#ffffff'
-    }).setOrigin(0.5);
-    jumpText.setScrollFactor(0);
-    jumpText.setDepth(101);
-
-    this.jumpButton.on('pointerdown', (pointer) => {
-      this.activePointers.jump.add(pointer.id);
-      this.mobileControls.jump = true;
-      this.mobileControls.jumpRequested = true;  // Request jump (persists until executed)
-      this.jumpButton.setFillStyle(0x666666, 0.9);
-    });
-    this.jumpButton.on('pointerup', (pointer) => {
-      this.activePointers.jump.delete(pointer.id);
-      if (this.activePointers.jump.size === 0) {
-        this.mobileControls.jump = false;
-        this.jumpButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.jumpButton.on('pointerout', (pointer) => {
-      this.activePointers.jump.delete(pointer.id);
-      if (this.activePointers.jump.size === 0) {
-        this.mobileControls.jump = false;
-        this.jumpButton.setFillStyle(0x444444, 0.7);
-      }
-    });
-    this.jumpButton.on('pointerupoutside', (pointer) => {
-      this.activePointers.jump.delete(pointer.id);
-      if (this.activePointers.jump.size === 0) {
-        this.mobileControls.jump = false;
-        this.jumpButton.setFillStyle(0x444444, 0.7);
-      }
-    });
+    // Right thumb: big jump button in the corner, shoot button to its upper left
+    const jumpX = gameWidth - margin - jumpSize / 2;
+    const jumpY = gameHeight - margin - jumpSize / 2;
+    this.createTouchButton('jump', jumpX, jumpY, jumpSize, 0x2266aa, (g, r) => this.drawArrow(g, r, 0, -1));
+    this.createTouchButton('shoot', jumpX - jumpSize / 2 - gap - shootSize / 2, jumpY - jumpSize * 0.3, shootSize, 0xcc4422,
+      null, 'projectile');
   }
-  
+
+  /** Filled triangle pointing in direction (dx, dy), centred on the button. */
+  drawArrow(graphics, radius, dx, dy) {
+    const tip = radius * 0.45;
+    const back = radius * 0.25;
+    const half = radius * 0.38;
+    graphics.fillStyle(0xffffff, 0.95);
+    graphics.fillTriangle(
+      dx * tip, dy * tip,
+      -dx * back - dy * half, -dy * back - dx * half,
+      -dx * back + dy * half, -dy * back + dx * half
+    );
+  }
+
+  /**
+   * A round touch button. The hit area is larger than the circle so near misses still count,
+   * and left/right react when a thumb slides onto them.
+   * @param {'left'|'right'|'jump'|'shoot'} name
+   * @param {function|null} drawIcon - (graphics, radius) => void, drawn around (0, 0)
+   * @param {string} [iconTexture] - texture key to use as icon instead
+   */
+  createTouchButton(name, x, y, size, color, drawIcon, iconTexture) {
+    const radius = size / 2;
+    const idleAlpha = 0.45;
+    const pressedAlpha = 0.85;
+
+    const bg = this.add.circle(x, y, radius, color, idleAlpha)
+      .setStrokeStyle(4, 0xffffff, 0.6)
+      .setScrollFactor(0)
+      .setDepth(300);
+
+    let icon;
+    if (iconTexture) {
+      icon = this.add.image(x, y, iconTexture).setScrollFactor(0).setDepth(301);
+      icon.setScale((size * 0.55) / Math.max(icon.width, icon.height));
+    } else {
+      icon = this.add.graphics({ x, y }).setScrollFactor(0).setDepth(301);
+      drawIcon(icon, radius);
+    }
+    const iconScale = icon.scale;
+
+    const hitArea = this.add.zone(x, y, size * 1.15, size * 1.3)
+      .setScrollFactor(0)
+      .setDepth(302)
+      .setInteractive();
+
+    const pointers = this.activePointers[name];
+    const controls = this.mobileControls;
+    const setPressed = (pressed) => {
+      bg.setFillStyle(color, pressed ? pressedAlpha : idleAlpha);
+      bg.setScale(pressed ? 0.93 : 1);
+      icon.setScale(iconScale * (pressed ? 0.93 : 1));
+    };
+
+    const press = (pointer) => {
+      if (pointers.has(pointer.id)) return;
+      pointers.add(pointer.id);
+      if (name === 'jump') {
+        controls.jump = true;
+        controls.jumpRequested = true;  // Request jump (persists until executed)
+      } else {
+        controls[name] = true;           // shoot is reset once a projectile is fired
+      }
+      setPressed(true);
+    };
+    const release = (pointer) => {
+      if (!pointers.delete(pointer.id)) return;
+      if (pointers.size === 0) {
+        if (name !== 'shoot') controls[name] = false;
+        setPressed(false);
+      }
+    };
+
+    hitArea.on('pointerdown', press);
+    // Sliding a thumb from one arrow to the other switches direction without lifting it
+    if (name === 'left' || name === 'right') {
+      hitArea.on('pointerover', (pointer) => { if (pointer.isDown) press(pointer); });
+    }
+    hitArea.on('pointerup', release);
+    hitArea.on('pointerout', release);
+    hitArea.on('pointerupoutside', release);
+
+    this.touchButtons[name] = { release };
+  }
+
+  /**
+   * Release touch buttons whose finger is gone without Phaser telling the button, e.g. when the
+   * finger was lifted on top of the quiz overlay. Prevents the player from walking on by itself.
+   */
+  releaseStuckTouchButtons() {
+    const pointers = this.input.manager.pointers;
+    for (const [name, button] of Object.entries(this.touchButtons)) {
+      for (const id of [...this.activePointers[name]]) {
+        const pointer = pointers.find(p => p.id === id);
+        if (!pointer || !pointer.isDown) button.release(pointer || { id });
+      }
+    }
+  }
+
   /**
    * Create monsters from level geometry
    */
@@ -1328,14 +1308,13 @@ class GameScene extends Phaser.Scene {
    */
   createHealthUI() {
     this.heartIcons = [];
-    const heartSize = 40;
-    const spacing = 45;
+    const spacing = this.uiPx(45);
     const startX = this.cameras.main.width - (this.playerMaxLives * spacing) - 10;
-    const startY = 100;
+    const startY = 25 + this.uiPx(28) + this.uiPx(40);  // below the key status
     
     for (let i = 0; i < this.playerMaxLives; i++) {
       const heart = this.add.text(startX + (i * spacing), startY, '❤️', {
-        fontSize: '32px'
+        fontSize: this.fontPx(32)
       });
       heart.setScrollFactor(0);
       heart.setDepth(200);
@@ -1512,34 +1491,35 @@ const config = {
     autoCenter: Phaser.Scale.CENTER_BOTH,
     width: 1600,
     height: 800,
-    // Use window.innerHeight which accounts for mobile browser UI (nav bar)
-    parent: document.body,
-    expandParent: false
+    // #game fills the screen inside the safe area (notch, home indicator), see index.html
+    parent: 'game',
+    expandParent: false,
+    // Fullscreen the whole page so the HTML overlays (quiz, leaderboard) stay visible
+    fullscreenTarget: document.documentElement
   },
   input: {
-    activePointers: 3 // Enable up to 3 simultaneous touch points
+    activePointers: 4 // Up to 4 simultaneous touch points (move, jump and shoot at once)
   }
 };
 
-// Function to resize game to fit actual viewport (important for mobile browsers)
-function resizeGame() {
-  const canvas = document.querySelector('canvas');
-  if (canvas) {
-    // window.innerHeight accounts for mobile browser chrome/navigation bars
-    const windowHeight = window.innerHeight;
-    const windowWidth = window.innerWidth;
-    document.body.style.height = windowHeight + 'px';
-  }
+const game = new Phaser.Game(config);
+
+// Phaser handles the orientation event before the page has its new size, which can leave the
+// canvas sized for the previous orientation. Refresh once the new layout has settled.
+const refreshScale = () => requestAnimationFrame(() => {
+  game.scale.getParentBounds();
+  game.scale.refresh();
+});
+window.addEventListener('resize', refreshScale);
+window.addEventListener('orientationchange', refreshScale);
+if (screen.orientation && screen.orientation.addEventListener) {
+  screen.orientation.addEventListener('change', refreshScale);
 }
 
-// Handle resize and orientation change
-window.addEventListener('resize', resizeGame);
-window.addEventListener('orientationchange', () => {
-  // Delay to allow browser to finish orientation change
-  setTimeout(resizeGame, 100);
+// Keep the phone in landscape while in fullscreen (Android; ignored where not supported)
+game.scale.on(Phaser.Scale.Events.ENTER_FULLSCREEN, () => {
+  if (screen.orientation && screen.orientation.lock) {
+    screen.orientation.lock('landscape').catch(() => {});
+  }
 });
 
-// Initial resize
-resizeGame();
-
-const game = new Phaser.Game(config);

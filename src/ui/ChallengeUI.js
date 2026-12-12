@@ -1,620 +1,306 @@
+import { h, openOverlay, focusIfKeyboard, keepVisibleOnFocus, nudge } from './dom.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
 /**
- * UI voor quiz uitdagingen
+ * UI voor quiz uitdagingen.
+ *
+ * Een HTML-overlay boven het spel: leesbare tekst, grote knoppen en invoervelden die op een
+ * telefoon zichtbaar blijven als het toetsenbord opent.
  */
 export class ChallengeUI {
   constructor(scene, challenge) {
     this.scene = scene;
     this.challenge = challenge;
-    this.elements = [];
-    this.inputElement = null;
+    this.overlay = null;
+    this.content = null;
+    this.busy = false;          // true terwijl een antwoord wordt verwerkt (geen dubbele invoer)
+    this.pendingTimer = null;   // feedback timer, geannuleerd bij sluiten
   }
 
   create() {
-    // Donkere overlay
-    this.overlay = this.scene.add.rectangle(
-      this.scene.cameras.main.centerX,
-      this.scene.cameras.main.centerY,
-      this.scene.cameras.main.width,
-      this.scene.cameras.main.height,
-      0x000000,
-      0.8
-    ).setScrollFactor(0).setDepth(500);
-    this.elements.push(this.overlay);
+    this.overlay = openOverlay(this.scene, { cardClass: 'quiz-card', label: 'Quiz' });
 
-    // Quiz container achtergrond
-    this.container = this.scene.add.rectangle(
-      this.scene.cameras.main.centerX,
-      this.scene.cameras.main.centerY,
-      800,
-      500,
-      0x333366,
-      1
-    ).setScrollFactor(0).setDepth(501);
-    this.elements.push(this.container);
+    const closeButton = h('button', {
+      class: 'ui-btn ui-btn-red ui-close',
+      type: 'button',
+      'aria-label': 'Quiz sluiten',
+      onclick: () => this.challenge.cancel()
+    }, '✕');
 
-    // Rand
-    this.border = this.scene.add.rectangle(
-      this.scene.cameras.main.centerX,
-      this.scene.cameras.main.centerY,
-      804,
-      504,
-      0x6666ff,
-      1
-    ).setScrollFactor(0).setDepth(500);
-    this.elements.push(this.border);
-
-    // X knop om te sluiten
-    const closeButtonX = this.scene.cameras.main.centerX + 380;
-    const closeButtonY = this.scene.cameras.main.centerY - 230;
-    
-    this.closeButton = this.scene.add.rectangle(
-      closeButtonX, closeButtonY, 40, 40, 0xaa4444, 1
-    ).setScrollFactor(0).setDepth(502).setInteractive({ useHandCursor: true });
-    
-    this.closeButton.on('pointerover', () => this.closeButton.setFillStyle(0xcc5555));
-    this.closeButton.on('pointerout', () => this.closeButton.setFillStyle(0xaa4444));
-    this.closeButton.on('pointerdown', () => {
-      this.challenge.cancel();
-    });
-    this.elements.push(this.closeButton);
-
-    this.closeButtonText = this.scene.add.text(closeButtonX, closeButtonY, '✕', {
-      fontSize: '28px',
-      fill: '#ffffff',
-      fontStyle: 'bold'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-    this.elements.push(this.closeButtonText);
+    this.content = h('div', { class: 'quiz-content' });
+    this.overlay.card.append(closeButton, this.content);
   }
 
   showQuestion(question, questionNum, totalQuestions, prefix = '') {
-    // Verwijder vorige vraag elementen
-    this.clearQuestionElements();
+    this.busy = false;
 
-    const centerX = this.scene.cameras.main.centerX;
-    const centerY = this.scene.cameras.main.centerY;
-    
-    // Layout configuratie - alle posities relatief aan elkaar
-    const layout = {
-      topY: centerY - 210,           // Vraagnummer
-      spacing: 20,                    // Ruimte tussen elementen
-      inputHeight: 50,                // Hoogte van input element
-      buttonHeight: 50,               // Hoogte van buttons
-      submitButtonHeight: 45          // Hoogte van submit knop
-    };
+    const progress = h('p', { class: prefix ? 'quiz-progress retry' : 'quiz-progress' },
+      `${prefix}Vraag ${questionNum} van ${totalQuestions}`);
 
-    // Vraagnummer (bovenaan)
-    let currentY = layout.topY;
-    const progressText = this.scene.add.text(
-      centerX,
-      currentY,
-      `${prefix}Vraag ${questionNum} van ${totalQuestions}`,
-      {
-        fontSize: '24px',
-        fill: prefix ? '#ffaa44' : '#aaaaff'  // Oranje voor herkansing
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(progressText);
-    currentY += 30 + layout.spacing;
-
-    // Render extra data (klok of afbeelding)
     const renderData = question.getRenderData();
-    if (renderData) {
-      if (renderData.type === 'clock') {
-        this.renderClock(centerX, currentY + 60, renderData.hours, renderData.minutes);
-        currentY += 140 + layout.spacing;  // Klok is ~140px hoog
-      } else if (renderData.type === 'image') {
-        this.renderImage(centerX, currentY + 60, renderData.image);
-        currentY += 140 + layout.spacing;  // Afbeelding is ~140px hoog
-      }
-    }
+    const media = renderData ? this.renderMedia(renderData) : null;
 
-    // Vraag tekst
-    const promptText = this.scene.add.text(
-      centerX,
-      currentY,
-      question.getPrompt(),
-      {
-        fontSize: '28px',
-        fill: '#ffffff',
-        wordWrap: { width: 700 },
-        align: 'center'
-      }
-    ).setOrigin(0.5, 0).setScrollFactor(0).setDepth(502);
-    this.elements.push(promptText);
-    
-    // Bereken hoogte van vraagtekst (geschatte hoogte op basis van tekst)
-    const promptHeight = promptText.height;
-    currentY += promptHeight + layout.spacing + 10;
+    const main = h('div', { class: 'quiz-main' },
+      h('p', { class: 'quiz-prompt' }, question.getPrompt()));
 
-    // Input type
     const inputType = question.getInputType();
-    
     if (inputType === 'buttons') {
-      this.renderButtons(question.getOptions(), centerX, currentY);
+      main.append(this.renderButtons(question.getOptions()));
+    } else if (inputType === 'time') {
+      main.append(this.renderTimeInput());
     } else {
-      this.renderTextInput(centerX, currentY, question.getPlaceholder ? question.getPlaceholder() : '');
+      main.append(this.renderTextInput(question));
     }
+
+    const body = h('div', { class: media ? 'quiz-body has-media' : 'quiz-body' }, media, main);
+    this.content.replaceChildren(progress, body);
+    this.overlay.root.scrollTop = 0;
   }
 
-  renderButtons(options, centerX, startY) {
-    const buttonWidth = 340;
-    const buttonHeight = 50;
-    const gap = 15;
-
-    options.forEach((option, index) => {
-      const col = index % 2;
-      const row = Math.floor(index / 2);
-      const x = centerX + (col === 0 ? -buttonWidth/2 - gap/2 : buttonWidth/2 + gap/2);
-      const y = startY + row * (buttonHeight + gap);
-
-      // Button achtergrond
-      const button = this.scene.add.rectangle(
-        x, y, buttonWidth, buttonHeight, 0x4444aa, 1
-      ).setScrollFactor(0).setDepth(502).setInteractive({ useHandCursor: true });
-      
-      button.on('pointerover', () => button.setFillStyle(0x5555cc));
-      button.on('pointerout', () => button.setFillStyle(0x4444aa));
-      button.on('pointerdown', () => {
-        this.challenge.submitAnswer(index);
-      });
-      
-      this.elements.push(button);
-
-      // Button tekst
-      const buttonText = this.scene.add.text(x, y, option, {
-        fontSize: '20px',
-        fill: '#ffffff',
-        wordWrap: { width: buttonWidth - 20 }
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-      this.elements.push(buttonText);
-    });
+  submit(answer) {
+    if (this.busy) return;
+    this.busy = true;
+    this.challenge.submitAnswer(answer);
   }
 
-  renderTextInput(centerX, startY, placeholder) {
-    // Maak HTML input element voor tekst invoer
-    const inputWidth = 300;
-    const inputHeight = 50;
-    const gap = 20;  // Ruimte tussen input en button
-    const submitButtonHeight = 45;
-    
-    // Store layout values for repositioning
-    this.inputLayoutData = {
-      centerX,
-      startY,
-      inputWidth,
-      inputHeight
-    };
+  renderButtons(options) {
+    const buttons = options.map((option, index) => h('button', {
+      class: 'ui-btn',
+      type: 'button',
+      onclick: () => this.submit(index)
+    }, option));
+    return h('div', { class: 'quiz-options' }, buttons);
+  }
 
-    // Maak input element
-    this.inputElement = document.createElement('input');
-    this.inputElement.type = 'text';
-    this.inputElement.placeholder = placeholder;
-    this.inputElement.style.cssText = `
-      position: fixed;
-      font-size: 20px;
-      padding: 5px 10px;
-      border: 2px solid #6666ff;
-      border-radius: 5px;
-      background: #222244;
-      color: #ffffff;
-      text-align: center;
-      z-index: 1000;
-      box-sizing: border-box;
-      -webkit-appearance: none;
-      -webkit-transform: translateZ(0);
-      transform: translateZ(0);
-    `;
-    document.body.appendChild(this.inputElement);
-    
-    // Position the input element with a small delay for Safari/iPad
-    // Use requestAnimationFrame to ensure layout is settled
-    const positionInput = () => {
-      if (!this.inputElement) return;
-      
-      const canvas = this.scene.game.canvas;
-      const canvasRect = canvas.getBoundingClientRect();
-      const scaleX = canvasRect.width / this.scene.cameras.main.width;
-      const scaleY = canvasRect.height / this.scene.cameras.main.height;
-      
-      const screenX = canvasRect.left + centerX * scaleX;
-      const screenY = canvasRect.top + startY * scaleY;
-      
-      this.inputElement.style.left = `${screenX - (inputWidth * scaleX) / 2}px`;
-      this.inputElement.style.top = `${screenY}px`;
-      this.inputElement.style.width = `${inputWidth * scaleX}px`;
-      this.inputElement.style.height = `${inputHeight * scaleY}px`;
-      // Min 16px to prevent iOS zoom, max 24px to prevent huge text on PC
-      this.inputElement.style.fontSize = `${Math.min(24, Math.max(16, 20 * scaleY))}px`;
-    };
-    
-    // Initial positioning with double RAF for Safari reliability
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        positionInput();
-        // Additional delayed repositioning for Safari layout settling
-        setTimeout(positionInput, 50);
-        setTimeout(positionInput, 150);
-      });
+  renderTextInput(question) {
+    const input = h('input', {
+      class: 'ui-input',
+      type: 'text',
+      placeholder: question.getPlaceholder ? question.getPlaceholder() : '',
+      inputmode: question.getInputMode ? question.getInputMode() : 'text',
+      // Geen autocorrectie: dat zou spellingvragen voorzeggen
+      autocomplete: 'off',
+      autocorrect: 'off',
+      autocapitalize: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'done',
+      'aria-label': 'Antwoord'
     });
-    
-    // Store position function for resize handling
-    this.repositionInput = positionInput;
-    
-    // Add resize listener to reposition on orientation change or resize
-    this.resizeHandler = () => {
-      // Multiple repositioning attempts for Android orientation change
-      // Android needs more time for the viewport to fully settle
-      requestAnimationFrame(positionInput);
-      setTimeout(positionInput, 100);
-      setTimeout(positionInput, 300);
-      setTimeout(positionInput, 500);
-    };
-    
-    // Orientation change handler with longer delays for Android
-    this.orientationHandler = () => {
-      // Android orientation change needs significant delay
-      setTimeout(() => {
-        requestAnimationFrame(() => {
-          positionInput();
-          setTimeout(positionInput, 100);
-          setTimeout(positionInput, 300);
-          setTimeout(positionInput, 600);
-        });
-      }, 100);
-    };
-    
-    window.addEventListener('resize', this.resizeHandler);
-    window.addEventListener('orientationchange', this.orientationHandler);
-    
-    // Also listen for visual viewport changes (modern browsers, especially Chrome on Android)
-    if (window.visualViewport) {
-      this.viewportHandler = () => {
-        requestAnimationFrame(positionInput);
-      };
-      window.visualViewport.addEventListener('resize', this.viewportHandler);
-      window.visualViewport.addEventListener('scroll', this.viewportHandler);
+    keepVisibleOnFocus(input);
+    focusIfKeyboard(input);
+
+    return h('form', {
+      class: 'quiz-answer',
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (!input.value.trim()) { nudge(input); return; }
+        this.submit(input.value);
+      }
+    }, input, h('button', { class: 'ui-btn ui-btn-green', type: 'submit' }, 'Bevestig'));
+  }
+
+  /**
+   * Twee cijfervelden (uren : minuten), zodat telefoons het cijfertoetsenbord tonen.
+   * Het antwoord wordt doorgegeven als "U:MM".
+   */
+  renderTimeInput() {
+    const field = (placeholder, label, enterkeyhint) => h('input', {
+      class: 'ui-input',
+      type: 'text',
+      inputmode: 'numeric',
+      maxlength: '2',
+      placeholder,
+      autocomplete: 'off',
+      enterkeyhint,
+      'aria-label': label
+    });
+    const hours = field('UU', 'Uren', 'next');
+    const minutes = field('MM', 'Minuten', 'done');
+
+    hours.addEventListener('input', () => {
+      hours.value = hours.value.replace(/\D/g, '');
+      // Door naar de minuten zodra het uur niet langer kan worden (bijv. "14" of "7")
+      if (hours.value.length === 2 || (hours.value.length === 1 && Number(hours.value) > 2)) {
+        minutes.focus();
+      }
+    });
+    hours.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !minutes.value) {
+        e.preventDefault();
+        minutes.focus();
+      }
+    });
+    minutes.addEventListener('input', () => {
+      minutes.value = minutes.value.replace(/\D/g, '');
+    });
+    minutes.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !minutes.value) hours.focus();
+    });
+    keepVisibleOnFocus(hours);
+    keepVisibleOnFocus(minutes);
+    focusIfKeyboard(hours);
+
+    return h('form', {
+      class: 'quiz-answer',
+      onsubmit: (e) => {
+        e.preventDefault();
+        if (!hours.value) { nudge(hours); return; }
+        if (!minutes.value) { nudge(minutes); return; }
+        this.submit(`${Number(hours.value)}:${minutes.value.padStart(2, '0')}`);
+      }
+    },
+    h('div', { class: 'quiz-time' }, hours, h('span', { class: 'quiz-time-sep' }, ':'), minutes),
+    h('button', { class: 'ui-btn ui-btn-green', type: 'submit' }, 'Bevestig'));
+  }
+
+  renderMedia(renderData) {
+    let element = null;
+    if (renderData.type === 'clock') {
+      element = this.renderClock(renderData.hours, renderData.minutes);
+    } else if (renderData.type === 'image') {
+      element = this.renderImage(renderData.image);
     }
-    
-    // Focus with delay for Safari
-    setTimeout(() => {
-      if (this.inputElement) {
-        this.inputElement.focus();
-      }
-    }, 100);
-
-    // Submit knop positie is relatief aan input: input hoogte + gap
-    const submitButtonY = startY + inputHeight + gap + submitButtonHeight / 2;
-    
-    const submitButton = this.scene.add.rectangle(
-      centerX,
-      submitButtonY,
-      150,
-      submitButtonHeight,
-      0x44aa44,
-      1
-    ).setScrollFactor(0).setDepth(502).setInteractive({ useHandCursor: true });
-
-    submitButton.on('pointerover', () => submitButton.setFillStyle(0x55cc55));
-    submitButton.on('pointerout', () => submitButton.setFillStyle(0x44aa44));
-    submitButton.on('pointerdown', () => {
-      if (this.inputElement) {
-        this.challenge.submitAnswer(this.inputElement.value);
-      }
-    });
-    this.elements.push(submitButton);
-
-    const submitText = this.scene.add.text(centerX, submitButtonY, 'Bevestig', {
-      fontSize: '22px',
-      fill: '#ffffff'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-    this.elements.push(submitText);
-
-    // Enter toets support
-    this.inputElement.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        this.challenge.submitAnswer(this.inputElement.value);
-      }
-    });
+    return element ? h('div', { class: 'quiz-media' }, element) : null;
   }
 
-  renderClock(centerX, centerY, hours, minutes) {
+  renderClock(hours, minutes) {
     const radius = 70;
-    
-    // Klok achtergrond
-    const clockBg = this.scene.add.circle(centerX, centerY, radius, 0xffffff, 1)
-      .setScrollFactor(0).setDepth(502);
-    this.elements.push(clockBg);
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '-76 -76 152 152');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Klok');
 
-    // Klok rand
-    const clockBorder = this.scene.add.circle(centerX, centerY, radius + 3, 0x333333, 1)
-      .setScrollFactor(0).setDepth(501);
-    this.elements.push(clockBorder);
+    const add = (tag, attrs) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+      svg.appendChild(el);
+      return el;
+    };
+    const line = (angle, from, to, width) => add('line', {
+      x1: Math.cos(angle) * from, y1: Math.sin(angle) * from,
+      x2: Math.cos(angle) * to, y2: Math.sin(angle) * to,
+      stroke: '#333333', 'stroke-width': width, 'stroke-linecap': 'round'
+    });
+
+    // Wijzerplaat met rand
+    add('circle', { r: radius + 3, fill: '#333333' });
+    add('circle', { r: radius, fill: '#ffffff' });
 
     // Uur markeringen
     for (let i = 0; i < 12; i++) {
       const angle = (i * 30 - 90) * Math.PI / 180;
-      const innerR = i % 3 === 0 ? radius - 15 : radius - 10;
-      const outerR = radius - 5;
-      
-      const line = this.scene.add.line(
-        centerX, centerY,
-        Math.cos(angle) * innerR,
-        Math.sin(angle) * innerR,
-        Math.cos(angle) * outerR,
-        Math.sin(angle) * outerR,
-        0x333333
-      ).setLineWidth(i % 3 === 0 ? 3 : 1).setScrollFactor(0).setDepth(503);
-      this.elements.push(line);
+      const isQuarter = i % 3 === 0;
+      line(angle, isQuarter ? radius - 15 : radius - 10, radius - 5, isQuarter ? 3 : 1);
     }
 
-    // Urenwijzer
+    // Urenwijzer met bolletje
     const hourAngle = ((hours % 12) * 30 + minutes * 0.5 - 90) * Math.PI / 180;
-    const hourHandLength = radius * 0.5;
-    const hourHand = this.scene.add.line(
-      centerX, centerY,
-      0, 0,
-      Math.cos(hourAngle) * hourHandLength,
-      Math.sin(hourAngle) * hourHandLength,
-      0x333333
-    ).setLineWidth(4).setScrollFactor(0).setDepth(504);
-    this.elements.push(hourHand);
-    
-    // Bolletje aan het einde van de urenwijzer
-    const hourTip = this.scene.add.circle(
-      centerX + Math.cos(hourAngle) * hourHandLength,
-      centerY + Math.sin(hourAngle) * hourHandLength,
-      6, 0x333333, 1
-    ).setScrollFactor(0).setDepth(504);
-    this.elements.push(hourTip);
+    const hourLength = radius * 0.5;
+    line(hourAngle, 0, hourLength, 4);
+    add('circle', { cx: Math.cos(hourAngle) * hourLength, cy: Math.sin(hourAngle) * hourLength, r: 6, fill: '#333333' });
 
-    // Minutenwijzer
+    // Minutenwijzer met bolletje
     const minuteAngle = (minutes * 6 - 90) * Math.PI / 180;
-    const minuteHandLength = radius * 0.75;
-    const minuteHand = this.scene.add.line(
-      centerX, centerY,
-      0, 0,
-      Math.cos(minuteAngle) * minuteHandLength,
-      Math.sin(minuteAngle) * minuteHandLength,
-      0x333333
-    ).setLineWidth(2).setScrollFactor(0).setDepth(504);
-    this.elements.push(minuteHand);
-    
-    // Bolletje aan het einde van de minutenwijzer
-    const minuteTip = this.scene.add.circle(
-      centerX + Math.cos(minuteAngle) * minuteHandLength,
-      centerY + Math.sin(minuteAngle) * minuteHandLength,
-      4, 0x333333, 1
-    ).setScrollFactor(0).setDepth(504);
-    this.elements.push(minuteTip);
+    const minuteLength = radius * 0.75;
+    line(minuteAngle, 0, minuteLength, 2);
+    add('circle', { cx: Math.cos(minuteAngle) * minuteLength, cy: Math.sin(minuteAngle) * minuteLength, r: 4, fill: '#333333' });
 
     // Centrum punt
-    const centerDot = this.scene.add.circle(centerX, centerY, 5, 0x333333, 1)
-      .setScrollFactor(0).setDepth(505);
-    this.elements.push(centerDot);
+    add('circle', { r: 5, fill: '#333333' });
+    return svg;
   }
 
-  renderImage(centerX, centerY, imageKey) {
-    // Placeholder voor afbeelding - gebruik een tekst als de afbeelding niet bestaat
-    if (this.scene.textures.exists(imageKey)) {
-      const image = this.scene.add.image(centerX, centerY, imageKey)
-        .setScrollFactor(0).setDepth(502);
-      // Schaal naar max 150x150
-      const maxSize = 150;
-      const scale = Math.min(maxSize / image.width, maxSize / image.height);
-      image.setScale(scale);
-      this.elements.push(image);
-    } else {
-      // Fallback: toon placeholder
-      const placeholder = this.scene.add.rectangle(centerX, centerY, 150, 150, 0x666666, 1)
-        .setScrollFactor(0).setDepth(502);
-      this.elements.push(placeholder);
-      
-      const placeholderText = this.scene.add.text(centerX, centerY, '🖼️', {
-        fontSize: '64px'
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-      this.elements.push(placeholderText);
+  renderImage(imageKey) {
+    // Phaser laadt afbeeldingen via blob-URL's die na het laden vervallen: kopieer de texture
+    const src = imageKey && this.scene.textures.exists(imageKey)
+      ? this.scene.textures.getBase64(imageKey)
+      : '';
+    if (src) {
+      return h('img', { src, alt: 'Afbeelding', draggable: 'false' });
     }
+    // Fallback: placeholder als de afbeelding niet bestaat
+    return h('div', { class: 'quiz-placeholder', 'aria-hidden': 'true' }, '🖼️');
   }
 
   showFeedback(isCorrect, callback) {
-    const centerX = this.scene.cameras.main.centerX;
-    const centerY = this.scene.cameras.main.centerY;
+    this.busy = true;
+    // Blokkeer invoer (en sluit het schermtoetsenbord) tijdens de feedback
+    this.content.inert = true;
 
-    // Verwijder input element
-    if (this.inputElement) {
-      this.inputElement.remove();
-      this.inputElement = null;
-    }
-
-    // Feedback overlay
-    const feedbackBg = this.scene.add.rectangle(
-      centerX, centerY, 300, 100,
-      isCorrect ? 0x226622 : 0x662222, 1
-    ).setScrollFactor(0).setDepth(510);
-    this.elements.push(feedbackBg);
-
-    const feedbackText = this.scene.add.text(
-      centerX, centerY,
-      isCorrect ? '✓ Goed!' : '✗ Fout!',
-      {
-        fontSize: '36px',
-        fill: '#ffffff'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(511);
-    this.elements.push(feedbackText);
+    const feedback = h('div', { class: isCorrect ? 'quiz-feedback good' : 'quiz-feedback bad', role: 'status' },
+      h('span', {}, isCorrect ? '✓ Goed!' : '✗ Fout!'));
+    this.overlay.card.append(feedback);
 
     // Na korte delay, ga verder
-    this.scene.time.delayedCall(1000, () => {
-      feedbackBg.destroy();
-      feedbackText.destroy();
+    this.pendingTimer = this.scene.time.delayedCall(1000, () => {
+      this.pendingTimer = null;
+      feedback.remove();
+      this.content.inert = false;
       callback();
     });
   }
 
   showResults(correct, total, passed, callback) {
-    this.clearQuestionElements();
-
-    const centerX = this.scene.cameras.main.centerX;
-    const centerY = this.scene.cameras.main.centerY;
-
-    // Resultaat tekst
-    const resultTitle = this.scene.add.text(
-      centerX, centerY - 80,
-      passed ? '🎉 Gefeliciteerd!' : '😢 Helaas...',
-      {
-        fontSize: '42px',
-        fill: passed ? '#44ff44' : '#ff4444'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(resultTitle);
-
-    const scoreText = this.scene.add.text(
-      centerX, centerY,
-      `Je had ${correct} van de ${total} vragen goed.`,
-      {
-        fontSize: '28px',
-        fill: '#ffffff'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(scoreText);
-
-    const statusText = this.scene.add.text(
-      centerX, centerY + 50,
-      passed ? 'Je hebt de uitdaging gehaald!' : 'Probeer het later nog eens.',
-      {
-        fontSize: '24px',
-        fill: '#aaaaaa'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(statusText);
-
-    // Sluit knop
-    const closeButton = this.scene.add.rectangle(
-      centerX, centerY + 130, 150, 50, 0x4444aa, 1
-    ).setScrollFactor(0).setDepth(502).setInteractive({ useHandCursor: true });
-
-    closeButton.on('pointerover', () => closeButton.setFillStyle(0x5555cc));
-    closeButton.on('pointerout', () => closeButton.setFillStyle(0x4444aa));
-    closeButton.on('pointerdown', callback);
-    this.elements.push(closeButton);
-
-    const closeText = this.scene.add.text(centerX, centerY + 130, 'Sluiten', {
-      fontSize: '24px',
-      fill: '#ffffff'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-    this.elements.push(closeText);
+    this.showMessage({
+      title: passed ? '🎉 Gefeliciteerd!' : '😢 Helaas...',
+      titleColor: passed ? '#44ff44' : '#ff4444',
+      lines: [
+        `Je had ${correct} van de ${total} vragen goed.`,
+        passed ? 'Je hebt de uitdaging gehaald!' : 'Probeer het later nog eens.'
+      ],
+      buttonText: 'Sluiten',
+      buttonClass: 'ui-btn',
+      callback
+    });
   }
 
   /**
    * Toon bericht dat er vragen opnieuw moeten worden geprobeerd
    */
   showRetryMessage(incorrectCount, callback) {
-    this.clearQuestionElements();
-
-    const centerX = this.scene.cameras.main.centerX;
-    const centerY = this.scene.cameras.main.centerY;
-
-    // Titel
-    const title = this.scene.add.text(
-      centerX, centerY - 60,
-      '🔄 Herkansing',
-      {
-        fontSize: '36px',
-        fill: '#ffaa44'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(title);
-
-    // Uitleg
-    const explanation = this.scene.add.text(
-      centerX, centerY + 10,
-      `Je hebt ${incorrectCount} ${incorrectCount === 1 ? 'vraag' : 'vragen'} fout beantwoord.\nProbeer ${incorrectCount === 1 ? 'deze' : 'deze'} opnieuw!`,
-      {
-        fontSize: '24px',
-        fill: '#ffffff',
-        align: 'center'
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(502);
-    this.elements.push(explanation);
-
-    // Doorgaan knop
-    const continueButton = this.scene.add.rectangle(
-      centerX, centerY + 100, 180, 50, 0x44aa44, 1
-    ).setScrollFactor(0).setDepth(502).setInteractive({ useHandCursor: true });
-
-    continueButton.on('pointerover', () => continueButton.setFillStyle(0x55cc55));
-    continueButton.on('pointerout', () => continueButton.setFillStyle(0x44aa44));
-    continueButton.on('pointerdown', callback);
-    this.elements.push(continueButton);
-
-    const continueText = this.scene.add.text(centerX, centerY + 100, 'Doorgaan', {
-      fontSize: '24px',
-      fill: '#ffffff'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(503);
-    this.elements.push(continueText);
+    this.showMessage({
+      title: '🔄 Herkansing',
+      titleColor: '#ffaa44',
+      lines: [
+        `Je hebt ${incorrectCount} ${incorrectCount === 1 ? 'vraag' : 'vragen'} fout beantwoord.`,
+        'Probeer deze opnieuw!'
+      ],
+      buttonText: 'Doorgaan',
+      buttonClass: 'ui-btn ui-btn-green',
+      callback
+    });
   }
 
-  clearQuestionElements() {
-    // Verwijder alles behalve overlay, container en X knop
-    if (this.inputElement) {
-      this.inputElement.remove();
-      this.inputElement = null;
-    }
-    
-    // Clean up resize handlers
-    if (this.resizeHandler) {
-      window.removeEventListener('resize', this.resizeHandler);
-      this.resizeHandler = null;
-    }
-    if (this.orientationHandler) {
-      window.removeEventListener('orientationchange', this.orientationHandler);
-      this.orientationHandler = null;
-    }
-    if (this.viewportHandler && window.visualViewport) {
-      window.visualViewport.removeEventListener('resize', this.viewportHandler);
-      window.visualViewport.removeEventListener('scroll', this.viewportHandler);
-      this.viewportHandler = null;
-    }
-    this.repositionInput = null;
-    this.inputLayoutData = null;
-    
-    // Bewaar alleen de eerste 5 elementen (overlay, container, border, closeButton, closeButtonText)
-    while (this.elements.length > 5) {
-      const element = this.elements.pop();
-      if (element && element.destroy) {
-        element.destroy();
+  showMessage({ title, titleColor, lines, buttonText, buttonClass, callback }) {
+    this.busy = false;
+    const button = h('button', {
+      class: buttonClass,
+      type: 'button',
+      onclick: () => {
+        button.disabled = true;  // voorkom dubbel klikken
+        callback();
       }
-    }
+    }, buttonText);
+
+    this.content.replaceChildren(
+      h('h2', { class: 'ui-heading', style: `color:${titleColor};margin-top:0.6em` }, title),
+      ...lines.map((line, i) => h('p', { class: i === 0 ? '' : 'ui-muted', style: 'margin:0 0 0.5em' }, line)),
+      h('div', { class: 'ui-row', style: 'margin-top:0.8em' }, button)
+    );
+    this.overlay.root.scrollTop = 0;
+    focusIfKeyboard(button);
   }
 
   destroy() {
-    if (this.inputElement) {
-      this.inputElement.remove();
-      this.inputElement = null;
+    if (this.pendingTimer) {
+      this.pendingTimer.remove(false);
+      this.pendingTimer = null;
     }
-    
-    // Clean up resize handlers
-    if (this.resizeHandler) {
-      window.removeEventListener('resize', this.resizeHandler);
-      this.resizeHandler = null;
+    if (this.overlay) {
+      this.overlay.close();
+      this.overlay = null;
     }
-    if (this.orientationHandler) {
-      window.removeEventListener('orientationchange', this.orientationHandler);
-      this.orientationHandler = null;
-    }
-    if (this.viewportHandler && window.visualViewport) {
-      window.visualViewport.removeEventListener('resize', this.viewportHandler);
-      window.visualViewport.removeEventListener('scroll', this.viewportHandler);
-      this.viewportHandler = null;
-    }
-    this.repositionInput = null;
-    this.inputLayoutData = null;
-    
-    this.elements.forEach(element => {
-      if (element && element.destroy) {
-        element.destroy();
-      }
-    });
-    this.elements = [];
+    this.content = null;
   }
 }
