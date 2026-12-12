@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LevelGeometry } from './LevelGeometry.js';
 import { FirstLevel } from './FirstLevel.js';
 import { SecondLevel } from './SecondLevel.js';
+import { ThirdLevel } from './ThirdLevel.js';
 import { RandomLevelBuilder } from './RandomLevelBuilder.js';
 import { ChallengeDoor } from './entities/ChallengeDoor.js';
 import { BossEncounter } from './BossEncounter.js';
@@ -11,8 +12,11 @@ import { CalculationQuestion } from './challenges/questions/CalculationQuestion.
 import { ClockQuestion } from './challenges/questions/ClockQuestion.js';
 import { SpellingQuestion } from './challenges/questions/SpellingQuestion.js';
 import { SlimeMonster, SpiderMonster } from './entities/Monster.js';
+import { MonsterCannon } from './entities/MonsterCannon.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
+import { showHighscores } from './ui/HighscoreOverlay.js';
+import { addPauseButton } from './ui/PauseMenu.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
@@ -210,7 +214,7 @@ function addTextButton(scene, x, y, width, height, label, { fontSize, fill = 0x3
 // ---------------------------------------------------------------------------
 // LevelSelectScene
 // ---------------------------------------------------------------------------
-const MAX_LEVELS = 2;
+const MAX_LEVELS = 3;
 
 class LevelSelectScene extends Phaser.Scene {
   constructor() {
@@ -278,6 +282,13 @@ class LevelSelectScene extends Phaser.Scene {
         btn.on('pointerout', () => btn.setFillStyle(0x226622));
         btn.on('pointerdown', () => this.scene.start('GameScene', { level: lvl }));
       }
+
+      // Top scores of this level, also for levels that are still locked
+      const hsH = Math.round(56 * s);
+      const hs = addTextButton(this, bx, buttonY + buttonSize / 2 + 20 + hsH / 2, buttonSize, hsH, '🏆 Topscores', {
+        fontSize: px(22), fill: 0x554411, hover: 0x776622
+      });
+      hs.on('pointerdown', () => showHighscores(this, { level: lvl, maxLevels: MAX_LEVELS, playerName: name }));
     }
 
     // Level builder: build and play your own levels
@@ -378,6 +389,8 @@ class GameScene extends Phaser.Scene {
       this.levelBuilder = new FirstLevel(this);
     } else if (this.currentLevel === 2) {
       this.levelBuilder = new SecondLevel(this);
+    } else if (this.currentLevel === 3) {
+      this.levelBuilder = new ThirdLevel(this);
     } else {
       this.levelBuilder = new RandomLevelBuilder(this);
     }
@@ -406,6 +419,7 @@ class GameScene extends Phaser.Scene {
     // Monsters and projectiles
     this.monsters = [];
     this.projectiles = [];
+    this.monsterCannons = [];
 
     // Create challenge doors and stars
     this.createChallengeDoors();
@@ -464,10 +478,13 @@ class GameScene extends Phaser.Scene {
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
     this.cameras.main.setDeadzone(100, 100);
 
-    // Fullscreen toggle (top left) where the browser supports it
+    // Pause button (top left) with the way back to the level menu, then the fullscreen toggle
+    // where the browser supports it
     const fsSize = this.uiPx(48);
-    const fsButton = addFullscreenButton(this, 12 + fsSize / 2, 12 + fsSize / 2, fsSize);
-    const textX = fsButton ? 12 + fsSize + 14 : 10;
+    addPauseButton(this, 12 + fsSize / 2, 12 + fsSize / 2, fsSize);
+    const fsX = 12 + fsSize + 10;
+    const fsButton = addFullscreenButton(this, fsX + fsSize / 2, 12 + fsSize / 2, fsSize);
+    const textX = (fsButton ? fsX + fsSize : 12 + fsSize) + 14;
 
     // Add level counter and instructional text (the on-screen buttons speak for themselves on touch)
     const levelTitle = this.customLevel ? `🛠️ ${this.customLevel.name}` : `Level ${this.currentLevel}`;
@@ -1363,6 +1380,11 @@ class GameScene extends Phaser.Scene {
         this.physics.add.collider(monster.sprite, this.platforms);
       }
     }
+
+    // Cannons that fire more monsters into the level (also restarts them on a level restart)
+    this.monsterCannons.forEach(c => c.destroy());
+    this.monsterCannons = this.levelGeometry.getMonsterCannons()
+      .map(data => new MonsterCannon(this, data).create());
   }
   
   /**

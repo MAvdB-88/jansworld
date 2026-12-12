@@ -1,6 +1,6 @@
 import { h, openOverlay, focusIfKeyboard } from './ui/dom.js';
 
-const MAX_LEVELS = 2;
+const MAX_LEVELS = 3;
 
 /**
  * LeaderboardManager handles timer, score submission, and leaderboard display
@@ -142,6 +142,31 @@ export class LeaderboardManager {
   }
 
   /**
+   * Build the heading and the list of scores for one level.
+   * @param {Array<{ player_name: string, completion_time: number }>} leaderboard
+   * @param {number} level
+   * @param {string} playerName - highlighted in the list
+   * @returns {HTMLElement[]}
+   */
+  renderLeaderboard(leaderboard, level, playerName = '') {
+    const rows = leaderboard.map((entry, i) => {
+      const name = entry.player_name || 'Anonymous';
+      return h('li', { class: name === playerName ? 'me' : null },
+        h('span', { class: 'lb-rank' }, `${i + 1}.`),
+        h('span', { class: 'lb-name' }, name),
+        h('span', { class: 'lb-score' }, this.formatTime(entry.completion_time))
+      );
+    });
+
+    return [
+      h('h2', { class: 'ui-heading', style: 'color:#ffff00' }, `Top 10 — Level ${level}`),
+      rows.length > 0
+        ? h('ol', { class: 'lb-list' }, rows)
+        : h('p', { class: 'ui-muted' }, '(nog geen scores)')
+    ];
+  }
+
+  /**
    * Display the leaderboard for the given level, with navigation buttons.
    * @param {{ close: () => void }} overlay - from openOverlay
    * @param {HTMLElement} board - element the leaderboard goes in
@@ -176,21 +201,7 @@ export class LeaderboardManager {
       return;
     }
 
-    const rows = leaderboard.map((entry, i) => {
-      const name = entry.player_name || 'Anonymous';
-      return h('li', { class: name === playerName ? 'me' : null },
-        h('span', { class: 'lb-rank' }, `${i + 1}.`),
-        h('span', { class: 'lb-name' }, name),
-        h('span', { class: 'lb-score' }, this.formatTime(entry.completion_time))
-      );
-    });
-
-    board.replaceChildren(
-      h('h2', { class: 'ui-heading', style: 'color:#ffff00' }, `Top 10 — Level ${level}`),
-      rows.length > 0
-        ? h('ol', { class: 'lb-list' }, rows)
-        : h('p', { class: 'ui-muted' }, '(nog geen scores)')
-    );
+    board.replaceChildren(...this.renderLeaderboard(leaderboard, level, playerName));
 
     // --- Navigation buttons ---
     const buttons = [];

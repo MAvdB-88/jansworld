@@ -320,6 +320,14 @@
 }
 .lb-score { font-variant-numeric: tabular-nums; }
 
+/* Top scores from the level menu: one tab per level */
+.hs-tabs { margin-top: 0.4em; }
+.hs-tab { background: #444477; }
+.hs-tab.ui-btn-green { background: #2e8b2e; outline: 2px solid #44ff44; }
+
+/* --- Pause menu --- */
+.pause-card { width: min(100%, 18em); }
+
 /* Phones held sideways: little height, so put things next to each other */
 @media (orientation: landscape) and (max-height: 560px) {
   .ui-overlay { padding-top: max(8px, env(safe-area-inset-top, 0px)); padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
