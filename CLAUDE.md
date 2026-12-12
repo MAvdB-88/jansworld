@@ -37,29 +37,48 @@ way:
 - Change `package.json` / `package-lock.json` only on a dedicated `deps/...` branch, never as a side effect of
   a feature.
 
-### Pushing and pull requests
+### Pushing, pull requests and merging
 
-- Never push to `main` and never merge into it locally. Push the task branch and open a pull request into
-  `main`. Only the owner reviews and merges pull requests. Merging into `main` is what deploys the game.
-- Before you push, and before you report the work as ready:
+- Never push to `main` and never merge into it locally. Every change goes into `main` through a pull request.
+- **In this repository you merge your own pull request, without waiting for a human review.** The owner has
+  allowed this for this repository only. It replaces the general rule that the owner merges pull requests.
+  Merging into `main` deploys the game.
+- Steps for every change:
   1. Bring the branch up to date: `git fetch origin && git merge origin/main`, and resolve any conflicts.
-  2. Check that `npm run build` succeeds.
-- After a pull request is open, update it by merging `origin/main` again. Do not rebase or force-push a
-  branch that is already pushed.
-- In the pull request description and in your summary, state in plain words what to try in the game and
-  what to look for, so it can be tested on the iPad straight away.
+  2. Check that `npm run build` succeeds. If it fails, fix it; never merge a broken build.
+  3. Push the branch and open a pull request into `main`. In its description, state in plain words what to
+     try in the game and what to look for, so it can be tested on the iPad straight away.
+  4. Merge the pull request with a squash merge (see below), passing the commit you built in step 2.
+  5. If the merge is refused because `main` moved on (HTTP 405 or 409), go back to step 1.
+- Do not rebase or force-push a branch that is already pushed; update it by merging `origin/main`.
+- `gh` is not installed. Use the GitHub REST API from Git Bash, with the token from `git credential fill`
+  (never print it; in Windows PowerShell 5.1 the pipe into git adds a byte order mark that git rejects).
+  `jq` may not be installed, so write the request body to a file instead of building it in the shell:
+
+  ```sh
+  TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill | sed -n 's/^password=//p')
+  API=https://api.github.com/repos/MAvdB-88/jansworld
+
+  # Open the pull request (pr.json holds title, head, base "main" and body)
+  curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+    "$API/pulls" --data-binary @pr.json
+
+  # Squash-merge it; "sha" makes sure the commit you built is the one that is merged
+  curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+    "$API/pulls/<number>/merge" -d "{\"merge_method\":\"squash\",\"sha\":\"$(git rev-parse HEAD)\"}"
+  ```
+
+  A successful merge answers with `"merged": true`.
 - If Cloudflare Pages preview deployments are on, a pushed branch can be played before the merge at
   `https://<branch-name-with-slashes-as-dashes>.jansworld.pages.dev`.
 
 ### Cleaning up
 
-After the pull request has been merged, remove the worktree and the branch:
+After the pull request has been merged, remove the worktree and the branch. Because of the squash merge,
+`git branch -d` refuses; use `-D` once the merge has succeeded:
 
 ```sh
 git worktree remove ../GameJan-<short-task-name>
-git branch -d <type>/<short-task-name>
+git branch -D <type>/<short-task-name>
 git push origin --delete <type>/<short-task-name>
 ```
-
-If the pull request was squash-merged, `git branch -d` refuses because the commits are not in `main` as they
-are. First check that the pull request really was merged, then use `git branch -D`.
