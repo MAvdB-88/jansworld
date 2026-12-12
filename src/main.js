@@ -1154,7 +1154,7 @@ class GameScene extends Phaser.Scene {
   }
 
   /**
-   * On-screen controls: move with the left thumb, jump and shoot with the right thumb.
+   * On-screen controls: left, right and shoot in a row bottom left, jump bottom right.
    */
   createMobileButtons() {
     const gameWidth = this.scale.width;
@@ -1163,21 +1163,20 @@ class GameScene extends Phaser.Scene {
     const gap = 24;
     const moveSize = 150;
     const jumpSize = 170;
-    const shootSize = 140;
 
-    // Left thumb: left and right next to each other, bottom left
+    // Bottom left: left, right and shoot next to each other
     const moveY = gameHeight - margin - moveSize / 2;
     const leftX = margin + moveSize / 2;
     const rightX = leftX + moveSize + gap;
+    const shootX = rightX + moveSize + gap;
     this.createTouchButton('left', leftX, moveY, moveSize, 0x444444, (g, r) => this.drawArrow(g, r, -1, 0));
     this.createTouchButton('right', rightX, moveY, moveSize, 0x444444, (g, r) => this.drawArrow(g, r, 1, 0));
+    this.createTouchButton('shoot', shootX, moveY, moveSize, 0xcc4422, null, 'projectile');
 
-    // Right thumb: big jump button in the corner, shoot button to its upper left
+    // Bottom right: big jump button in the corner
     const jumpX = gameWidth - margin - jumpSize / 2;
     const jumpY = gameHeight - margin - jumpSize / 2;
     this.createTouchButton('jump', jumpX, jumpY, jumpSize, 0x2266aa, (g, r) => this.drawArrow(g, r, 0, -1));
-    this.createTouchButton('shoot', jumpX - jumpSize / 2 - gap - shootSize / 2, jumpY - jumpSize * 0.3, shootSize, 0xcc4422,
-      null, 'projectile');
   }
 
   /** Filled triangle pointing in direction (dx, dy), centred on the button. */
