@@ -62,10 +62,14 @@ function openPauseMenu(scene) {
     // Fingers lifted on top of the menu never reached the touch buttons
     scene.releaseStuckTouchButtons();
   });
-  const toLevels = () => leave(() => scene.scene.start('LevelSelectScene'));
+  // A level from the level builder goes back to the builder or to the player's own levels
+  const custom = scene.customLevel;
+  const target = custom ? (custom.fromEditor ? 'EditorScene' : 'MyLevelsScene') : 'LevelSelectScene';
+  const toLevels = () => leave(() => scene.scene.start(target));
 
   const resumeBtn = h('button', { class: 'ui-btn ui-btn-green', type: 'button', onclick: resume }, '▶ Verder spelen');
-  const levelsBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: toLevels }, '🏠 Naar levels');
+  const levelsBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: toLevels },
+    custom ? (custom.fromEditor ? '🛠️ Verder bouwen' : '📋 Mijn levels') : '🏠 Naar levels');
 
   overlay.card.append(
     h('h1', { class: 'ui-title' }, '⏸ Pauze'),

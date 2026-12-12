@@ -291,10 +291,11 @@ class LevelSelectScene extends Phaser.Scene {
       hs.on('pointerdown', () => showHighscores(this, { level: lvl, maxLevels: MAX_LEVELS, playerName: name }));
     }
 
-    // Level builder: build and play your own levels
+    // Level builder: build and play your own levels (below the top scores buttons)
     const buildW = Math.round(380 * s);
-    const buildH = Math.round(64 * s);
-    const build = addTextButton(this, cx, buttonY + buttonSize / 2 + 30 + buildH / 2, buildW, buildH, '🛠️ Bouw je eigen level', {
+    const buildH = Math.round(56 * s);
+    const buildY = buttonY + buttonSize / 2 + 20 + Math.round(56 * s) + 20 + buildH / 2;
+    const build = addTextButton(this, cx, buildY, buildW, buildH, '🛠️ Bouw je eigen level', {
       fontSize: px(26), fill: 0xb35c00, hover: 0xd97000
     });
     build.on('pointerdown', () => this.scene.start('MyLevelsScene'));
