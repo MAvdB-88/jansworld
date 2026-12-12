@@ -19,6 +19,8 @@ export class LevelGeometry {
     // Optional door to a boss fight that appears once all challenge doors are done:
     // {x, y, label, platform: {x, y, width}, arena: {x, y, width, height}}
     this.bossDoor = null;
+    // Cannons that fire slimes into the level: {x, y, interval, maxMonsters, firstShotDelay}
+    this.monsterCannons = [];
   }
 
   addToken(x, y) {
@@ -55,6 +57,10 @@ export class LevelGeometry {
 
   getMonsters() {
     return this.monsters;
+  }
+
+  getMonsterCannons() {
+    return this.monsterCannons;
   }
 
   getBossDoor() {
