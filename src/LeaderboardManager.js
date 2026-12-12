@@ -1,6 +1,6 @@
 import { h, openOverlay, focusIfKeyboard } from './ui/dom.js';
 
-const MAX_LEVELS = 2;
+const MAX_LEVELS = 3;
 
 /**
  * LeaderboardManager handles timer, score submission, and leaderboard display

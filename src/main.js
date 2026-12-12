@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LevelGeometry } from './LevelGeometry.js';
 import { FirstLevel } from './FirstLevel.js';
 import { SecondLevel } from './SecondLevel.js';
+import { ThirdLevel } from './ThirdLevel.js';
 import { RandomLevelBuilder } from './RandomLevelBuilder.js';
 import { ChallengeDoor } from './entities/ChallengeDoor.js';
 import { BossEncounter } from './BossEncounter.js';
@@ -11,6 +12,7 @@ import { CalculationQuestion } from './challenges/questions/CalculationQuestion.
 import { ClockQuestion } from './challenges/questions/ClockQuestion.js';
 import { SpellingQuestion } from './challenges/questions/SpellingQuestion.js';
 import { SlimeMonster, SpiderMonster } from './entities/Monster.js';
+import { MonsterCannon } from './entities/MonsterCannon.js';
 import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { ProgressManager } from './ProgressManager.js';
@@ -206,7 +208,7 @@ function addTextButton(scene, x, y, width, height, label, { fontSize, fill = 0x3
 // ---------------------------------------------------------------------------
 // LevelSelectScene
 // ---------------------------------------------------------------------------
-const MAX_LEVELS = 2;
+const MAX_LEVELS = 3;
 
 class LevelSelectScene extends Phaser.Scene {
   constructor() {
@@ -362,6 +364,8 @@ class GameScene extends Phaser.Scene {
       this.levelBuilder = new FirstLevel(this);
     } else if (this.currentLevel === 2) {
       this.levelBuilder = new SecondLevel(this);
+    } else if (this.currentLevel === 3) {
+      this.levelBuilder = new ThirdLevel(this);
     } else {
       this.levelBuilder = new RandomLevelBuilder(this);
     }
@@ -390,6 +394,7 @@ class GameScene extends Phaser.Scene {
     // Monsters and projectiles
     this.monsters = [];
     this.projectiles = [];
+    this.monsterCannons = [];
 
     // Create challenge doors and stars
     this.createChallengeDoors();
@@ -1336,6 +1341,11 @@ class GameScene extends Phaser.Scene {
         this.physics.add.collider(monster.sprite, this.platforms);
       }
     }
+
+    // Cannons that fire more monsters into the level (also restarts them on a level restart)
+    this.monsterCannons.forEach(c => c.destroy());
+    this.monsterCannons = this.levelGeometry.getMonsterCannons()
+      .map(data => new MonsterCannon(this, data).create());
   }
   
   /**
