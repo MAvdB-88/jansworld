@@ -17,6 +17,7 @@ import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { showHighscores } from './ui/HighscoreOverlay.js';
 import { addPauseButton } from './ui/PauseMenu.js';
+import { requestFullscreen } from './ui/fullscreen.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
@@ -188,7 +189,8 @@ function addFullscreenButton(scene, x, y, size) {
     if (scene.scale.isFullscreen) {
       scene.scale.stopFullscreen();
     } else {
-      scene.scale.startFullscreen({ navigationUI: 'hide' });
+      // Not scene.scale.startFullscreen(): that fails in Safari, see ui/fullscreen.js
+      requestFullscreen(scene.scale.fullscreenTarget || document.documentElement);
     }
   });
   return bg;
