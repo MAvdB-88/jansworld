@@ -21,3 +21,16 @@ CREATE TABLE IF NOT EXISTS player_progress (
 );
 
 CREATE INDEX IF NOT EXISTS idx_player_name ON player_progress(player_name);
+
+-- Levels that players build in the level builder. Only the player who made a level can see it.
+-- The API (functions/api/customLevels.js) also creates this table on first use.
+CREATE TABLE IF NOT EXISTS custom_levels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  player_name TEXT NOT NULL,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_custom_levels_player ON custom_levels(player_name);

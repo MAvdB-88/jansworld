@@ -16,6 +16,10 @@ import { LeaderboardManager } from './LeaderboardManager.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
+import { CustomLevel } from './editor/CustomLevel.js';
+import { EditorScene } from './editor/EditorScene.js';
+import { MyLevelsScene } from './editor/MyLevelsScene.js';
+import { addCustomLevelHud, showCustomLevelComplete } from './editor/customPlay.js';
 
 // Shared ProgressManager instance
 const progressManager = new ProgressManager();
@@ -276,6 +280,14 @@ class LevelSelectScene extends Phaser.Scene {
       }
     }
 
+    // Level builder: build and play your own levels
+    const buildW = Math.round(380 * s);
+    const buildH = Math.round(64 * s);
+    const build = addTextButton(this, cx, buttonY + buttonSize / 2 + 30 + buildH / 2, buildW, buildH, '🛠️ Bouw je eigen level', {
+      fontSize: px(26), fill: 0xb35c00, hover: 0xd97000
+    });
+    build.on('pointerdown', () => this.scene.start('MyLevelsScene'));
+
     // Logout button (bottom right), big enough to hit with a thumb
     const logoutW = Math.round(170 * s);
     const logoutH = Math.round(56 * s);
@@ -334,6 +346,8 @@ class GameScene extends Phaser.Scene {
   create() {
     // Read the level to play from scene start data
     this.currentLevel = this.scene.settings.data?.level ?? 1;
+    // A level from the level builder: { id, name, data, fromEditor }
+    this.customLevel = this.scene.settings.data?.customLevel ?? null;
 
     // The scene object is reused when the level starts again: clear flags that timers would have
     // reset, because the timers of the previous run are gone
@@ -358,7 +372,9 @@ class GameScene extends Phaser.Scene {
     // Generate level
     this.levelGeometry = new LevelGeometry();
     
-    if (this.currentLevel === 1) {
+    if (this.customLevel) {
+      this.levelBuilder = new CustomLevel(this, this.customLevel.data);
+    } else if (this.currentLevel === 1) {
       this.levelBuilder = new FirstLevel(this);
     } else if (this.currentLevel === 2) {
       this.levelBuilder = new SecondLevel(this);
@@ -454,9 +470,10 @@ class GameScene extends Phaser.Scene {
     const textX = fsButton ? 12 + fsSize + 14 : 10;
 
     // Add level counter and instructional text (the on-screen buttons speak for themselves on touch)
+    const levelTitle = this.customLevel ? `🛠️ ${this.customLevel.name}` : `Level ${this.currentLevel}`;
     const helpText = this.isMobile
-      ? `Level ${this.currentLevel}`
-      : `Level ${this.currentLevel}\nPijltjestoetsen = bewegen, Spatie = springen, X = schieten`;
+      ? levelTitle
+      : `${levelTitle}\nPijltjestoetsen = bewegen, Spatie = springen, X = schieten`;
     this.text = this.add.text(textX, 12, helpText, {
       fontSize: this.fontPx(24),
       fill: '#ffffff',
@@ -507,6 +524,8 @@ class GameScene extends Phaser.Scene {
     // Create health UI
     this.createHealthUI();
     
+    if (this.customLevel) addCustomLevelHud(this);
+
     // Initialize leaderboard manager and start timer
     this.leaderboardManager = new LeaderboardManager(this);
     this.leaderboardManager.startTimer();
@@ -518,6 +537,12 @@ class GameScene extends Phaser.Scene {
     this.levelFinished = true;
     this.challengeActive = true;  // Disable controls
     this.player.body.setVelocity(0, 0);
+
+    // A self-built level unlocks nothing and has no leaderboard
+    if (this.customLevel) {
+      showCustomLevelComplete(this);
+      return;
+    }
 
     // Unlock the next level in the player's progress
     progressManager.unlockLevel(this.currentLevel + 1);
@@ -1329,6 +1354,8 @@ class GameScene extends Phaser.Scene {
       }
       
       if (monster) {
+        // Custom levels say exactly which blocks a monster walks on
+        if (data.patrol) monster.setPatrol(data.patrol.minX, data.patrol.maxX);
         monster.create();
         this.monsters.push(monster);
         
@@ -1535,7 +1562,7 @@ class GameScene extends Phaser.Scene {
 const config = {
   type: Phaser.AUTO,
   backgroundColor: '#222222',
-  scene: [LoginScene, LevelSelectScene, GameScene],
+  scene: [LoginScene, LevelSelectScene, GameScene, MyLevelsScene, EditorScene],
   physics: {
     default: 'arcade',
     arcade: {
