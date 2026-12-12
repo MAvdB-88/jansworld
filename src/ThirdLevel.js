@@ -3,7 +3,8 @@ import { LevelBuilder } from './LevelBuilder.js';
 /**
  * Third level: the monster fort. A zigzag of platforms climbs up on both sides of a
  * monster cannon in the middle, which fires a slime into the level every 10 seconds
- * (10 in total). The key appears top right, the exit is top left.
+ * until 10 of its slimes are in the level, and fires again when the player kills
+ * one. The key appears top right, the exit is top left.
  *
  * Platform rows are 150 pixels apart, and neighbouring platforms leave a gap of about
  * 115 pixels: a jump reaches 225 high and about 230 across when going 150 up.

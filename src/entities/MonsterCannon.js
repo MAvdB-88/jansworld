@@ -23,6 +23,13 @@ export class CannonSlime extends SlimeMonster {
     this.flying = true;
     this.launchedAt = 0;
     this.groundedSince = null;  // When it first touched ground it could not land on
+    this.onDeath = null;        // Called once when it is killed
+  }
+
+  die() {
+    const wasAlive = this.isAlive;
+    super.die();
+    if (wasAlive && this.onDeath) this.onDeath(this);
   }
 
   create() {
@@ -111,9 +118,11 @@ function findSurfaceRange(scene, x, bottomY) {
 }
 
 /**
- * A cannon that fires a slime into the level every few seconds, until it has fired
- * its maximum. It aims left and right in turn, with a little randomness, so the
- * slimes land all over the level. The cannon itself cannot be hurt or touched.
+ * A cannon that fires a slime into the level every few seconds, until maxMonsters of
+ * its slimes are alive in the level. Then it rests; as soon as the player kills one,
+ * it starts again and fires the next slime one interval later. It aims left and right
+ * in turn, with a little randomness, so the slimes land all over the level. The cannon
+ * itself cannot be hurt or touched.
  *
  * Level data (levelGeometry.monsterCannons):
  *   { x, y, interval: ms between shots, maxMonsters, firstShotDelay: ms }
@@ -131,7 +140,8 @@ export class MonsterCannon {
     this.interval = data.interval ?? 10000;
     this.maxMonsters = data.maxMonsters ?? 10;
     this.firstShotDelay = data.firstShotDelay ?? this.interval;
-    this.fired = 0;
+    this.slimes = [];    // Every slime it fired, dead ones too
+    this.resting = false; // maxMonsters of its slimes are alive
     this.nextSide = 1;   // 1 = fire to the right, -1 = to the left
     this.objects = [];
     this.timers = [];
@@ -143,8 +153,8 @@ export class MonsterCannon {
     createTextures(this.scene);
 
     // Barrel pivots around its back end, which sits on top of the carriage
-    const pivotY = this.y - 46;
-    this.barrel = this.scene.add.image(this.x, pivotY, 'cannonBarrel')
+    this.pivotY = this.y - 46;
+    this.barrel = this.scene.add.image(this.x, this.pivotY, 'cannonBarrel')
       .setOrigin(0.2, 0.5)
       .setDepth(11)
       .setAngle(-90);
@@ -165,9 +175,14 @@ export class MonsterCannon {
     return this;
   }
 
+  /** Number of its slimes alive in the level, including ones still flying */
+  aliveCount() {
+    return this.slimes.filter(s => s.isAlive).length;
+  }
+
   /** Aim, warn, then fire, `delay` ms from now */
   schedule(delay) {
-    if (this.fired >= this.maxMonsters) return;
+    if (this.resting) return;
     const aimTime = 1400;
     const warnTime = 600;
     this.timers.push(
@@ -201,8 +216,12 @@ export class MonsterCannon {
   }
 
   fire() {
-    if (!this.barrel || this.fired >= this.maxMonsters) return;
+    if (!this.barrel || this.resting) return;
     if (this.scene.levelFinished) return;
+    if (this.aliveCount() >= this.maxMonsters) {
+      this.rest();
+      return;
+    }
 
     if (!this.shot) this.aim();
     const { vx, vy } = this.shot;
@@ -215,8 +234,9 @@ export class MonsterCannon {
 
     const slime = new CannonSlime(this.scene, muzzleX, muzzleY, vx, vy);
     slime.create();
+    slime.onDeath = () => this.onSlimeDied();
     this.scene.monsters.push(slime);
-    this.fired++;
+    this.slimes.push(slime);
     this.updateCounter();
 
     this.barrel.clearTint();
@@ -234,15 +254,17 @@ export class MonsterCannon {
       this.scene.cameras.main.shake(150, 0.004);
     }
 
-    if (this.fired >= this.maxMonsters) {
-      this.empty();
+    if (this.aliveCount() >= this.maxMonsters) {
+      this.rest();
     } else {
       this.schedule(this.interval);
     }
   }
 
-  /** All slimes fired: the barrel droops */
-  empty() {
+  /** Enough slimes in the level: the barrel droops until one is killed */
+  rest() {
+    this.resting = true;
+    this.updateCounter();
     this.scene.tweens.add({
       targets: this.barrel,
       // Droop down on the side it last fired to. -195 is 165 degrees, reached without
@@ -255,11 +277,37 @@ export class MonsterCannon {
     this.barrel.setTint(0x777777);
   }
 
+  /** One of its slimes was killed: start firing again if it was resting */
+  onSlimeDied() {
+    if (!this.barrel) return;   // The level restarted
+    this.updateCounter();
+    if (!this.resting || this.aliveCount() >= this.maxMonsters) return;
+
+    this.resting = false;
+    this.updateCounter();
+    // Raise the barrel again. A barrel drooped to the left reads as 165 degrees:
+    // turn it on to 270 (straight up) instead of back through the carriage.
+    this.scene.tweens.killTweensOf(this.barrel);
+    this.barrel.setPosition(this.x, this.pivotY).setScale(1).clearTint();
+    this.scene.tweens.add({
+      targets: this.barrel,
+      angle: this.barrel.angle > 90 ? 270 : -90,
+      duration: 600,
+      ease: 'Back.easeOut'
+    });
+    this.schedule(this.interval);
+  }
+
   updateCounter() {
     if (!this.counter) return;
-    const left = this.maxMonsters - this.fired;
-    this.counter.setText(left > 0 ? `👾 nog ${left}` : 'LEEG!');
-    this.counter.setColor(left > 0 ? '#ffdd00' : '#88ff88');
+    const alive = this.aliveCount();
+    if (this.resting) {
+      this.counter.setText(`👾 ${alive}/${this.maxMonsters} VOL!`);
+      this.counter.setColor('#88ff88');
+    } else {
+      this.counter.setText(`👾 ${alive}/${this.maxMonsters}`);
+      this.counter.setColor('#ffdd00');
+    }
   }
 
   /** A puff of smoke at the muzzle */
