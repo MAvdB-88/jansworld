@@ -25,6 +25,7 @@ import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
 import * as sound from './audio.js';
+import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -38,9 +39,11 @@ const ARRIVE_DIST = 10;
 let width = 0;
 let height = 0;
 let dpr = 1;
+let ui = 1; // size of the HUD: --u in goudaracer/index.html, smaller on phones
 
 function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1);
+  ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
   width = window.innerWidth;
   height = window.innerHeight;
   canvas.width = Math.round(width * dpr);
@@ -601,6 +604,16 @@ function pause() {
 }
 
 $('menu-btn').addEventListener('click', pause);
+// Fullscreen where the browser allows it (not on iPhone, nor when started from the home screen).
+// A click listener: iPad Safari accepts the fullscreen request from it.
+if (fullscreenEnabled()) {
+  const fsBtn = $('fullscreen-btn');
+  fsBtn.classList.remove('hidden');
+  fsBtn.addEventListener('click', (e) => {
+    e.currentTarget.blur(); // so the space bar brakes instead of pressing this button again
+    toggleFullscreen();
+  });
+}
 function showRotation() {
   $('view-btn').classList.toggle('on', rotation.enabled);
 }
@@ -753,7 +766,8 @@ function update(dt) {
 // ---------- Drawing ----------
 
 function viewScale() {
-  const base = Math.max(5, Math.min(13, Math.min(width, height) / 72));
+  // Pixels per metre. Small screens show a smaller part of town, so that roads and cars are not tiny
+  const base = Math.max(8, Math.min(14, Math.min(width, height) / 40));
   return base * cam.zoom;
 }
 
@@ -809,17 +823,22 @@ function drawRouteOnRoad(view) {
   ctx.setLineDash([]);
 }
 
+/** Drawn in HUD units: the context is scaled by `ui` */
 function drawTargetArrow(scale) {
   if (!target) return;
-  const [sx, sy] = rotation.toScreen(target.x, target.y, width, height, cam, scale);
+  const [px, py] = rotation.toScreen(target.x, target.y, width, height, cam, scale);
+  const sx = px / ui;
+  const sy = py / ui;
+  const w = width / ui;
+  const h = height / ui;
   const margin = 70;
-  if (sx > margin && sx < width - margin && sy > margin && sy < height - margin) return;
-  const a = Math.atan2(sy - height / 2, sx - width / 2);
-  const rx = width / 2 - margin;
-  const ry = height / 2 - margin;
+  if (sx > margin && sx < w - margin && sy > margin && sy < h - margin) return;
+  const a = Math.atan2(sy - h / 2, sx - w / 2);
+  const rx = w / 2 - margin;
+  const ry = h / 2 - margin;
   const k = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
-  const x = width / 2 + Math.cos(a) * k;
-  const y = height / 2 + Math.sin(a) * k;
+  const x = w / 2 + Math.cos(a) * k;
+  const y = h / 2 + Math.sin(a) * k;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
@@ -849,8 +868,9 @@ function drawTargetArrow(scale) {
   ctx.fillText(label, lx, ly);
 }
 
+/** Drawn in HUD units: the context is scaled by `ui` */
 function drawMinimap() {
-  const cx = width - MINI_RADIUS - 14;
+  const cx = width / ui - MINI_RADIUS - 14;
   const cy = MINI_RADIUS + 14;
   const b = map.bounds;
   ctx.save();
@@ -979,8 +999,10 @@ function draw(dt) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cameras.drawScreenFlash(ctx, width, height);
   if (playing) {
+    ctx.setTransform(dpr * ui, 0, 0, dpr * ui, 0, 0);
     drawTargetArrow(scale);
     drawMinimap();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     input.draw(ctx);
   }
 }

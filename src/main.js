@@ -18,7 +18,7 @@ import { LeaderboardManager } from './LeaderboardManager.js';
 import { showHighscores } from './ui/HighscoreOverlay.js';
 import { addPauseButton } from './ui/PauseMenu.js';
 import { goToOtherGames, otherGamesLink, OTHER_GAMES_LABEL } from './ui/otherGames.js';
-import { requestFullscreen } from './ui/fullscreen.js';
+import { fullscreenEnabled, onFullscreenTap } from './ui/fullscreen.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
 import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
@@ -167,7 +167,7 @@ class LoginScene extends Phaser.Scene {
  * @returns {Phaser.GameObjects.Rectangle|null}
  */
 function addFullscreenButton(scene, x, y, size) {
-  if (!scene.sys.game.device.fullscreen.available) return null;
+  if (!fullscreenEnabled()) return null;
 
   const bg = scene.add.rectangle(x, y, size, size, 0x000000, 0.45)
     .setStrokeStyle(2, 0xffffff, 0.5)
@@ -190,15 +190,10 @@ function addFullscreenButton(scene, x, y, size) {
 
   bg.on('pointerover', () => bg.setFillStyle(0x000000, 0.7));
   bg.on('pointerout', () => bg.setFillStyle(0x000000, 0.45));
-  // Browsers only allow fullscreen from a user gesture; Phaser handles pointerup inside the DOM event
-  bg.on('pointerup', () => {
-    if (scene.scale.isFullscreen) {
-      scene.scale.stopFullscreen();
-    } else {
-      // Not scene.scale.startFullscreen(): that fails in Safari, see ui/fullscreen.js
-      requestFullscreen(scene.scale.fullscreenTarget || document.documentElement);
-    }
-  });
+  // Not Phaser's pointerup: on the iPad that did nothing, see ui/fullscreen.js
+  const off = onFullscreenTap(scene.game.canvas, (event) => bg.active && bg.visible
+    && bg.getBounds().contains(scene.scale.transformX(event.pageX), scene.scale.transformY(event.pageY)));
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   return bg;
 }
 
