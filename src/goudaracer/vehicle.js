@@ -24,6 +24,8 @@ export class Vehicle {
     this.speed = 0;
     this.reversing = false;
     this.bumped = 0; // seconds since the last bump into something
+    this.pressing = 0; // seconds spent pushing against something without getting anywhere
+    this.backUp = 0; // seconds left of backing up on its own, to get away from a wall
   }
 
   get isBike() {
@@ -53,19 +55,99 @@ export class Vehicle {
     return false;
   }
 
+  /** Smallest nudge (up to maxDist metres) that puts the vehicle at angle a somewhere free, or null */
+  findFree(world, x, y, a, maxDist) {
+    for (let r = 0.12; r <= maxDist + 1e-6; r += 0.12) {
+      const steps = Math.max(8, Math.round(r * 16));
+      for (let i = 0; i < steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const ox = Math.cos(t) * r;
+        const oy = Math.sin(t) * r;
+        if (!this.blocked(world, x + ox, y + oy, a)) return { x: ox, y: oy };
+      }
+    }
+    return null;
+  }
+
+  /** Turn by `turn` radians; when a corner would hit a wall, shift a little away from it so you can pivot */
+  tryTurn(world, turn) {
+    const a = wrapAngle(this.angle + turn);
+    if (!this.blocked(world, this.x, this.y, a)) {
+      this.angle = a;
+      return;
+    }
+    const nudge = this.findFree(world, this.x, this.y, a, 0.36);
+    if (nudge) {
+      this.x += nudge.x;
+      this.y += nudge.y;
+      this.angle = a;
+    }
+  }
+
+  /**
+   * Move by (dx, dy). When something is in the way, slide along it at whatever angle it has, and turn the
+   * vehicle a little to follow the wall. Returns 'free', 'slid', or false when it could not move at all.
+   */
+  tryMove(world, dx, dy, dt) {
+    const len = Math.hypot(dx, dy);
+    if (!this.blocked(world, this.x + dx, this.y + dy, this.angle)) {
+      this.x += dx;
+      this.y += dy;
+      return 'free';
+    }
+    if (len < 1e-4) return false;
+    const dir = Math.atan2(dy, dx);
+    // Try the side the vehicle is already turning to first
+    const first = this.lastTurn < 0 ? -1 : 1;
+    for (let deg = 15; deg <= 80; deg += 13) {
+      for (const side of [first, -first]) {
+        const off = side * deg * Math.PI / 180;
+        const step = len * Math.cos(off);
+        const mx = Math.cos(dir + off) * step;
+        const my = Math.sin(dir + off) * step;
+        if (this.blocked(world, this.x + mx, this.y + my, this.angle)) continue;
+        this.x += mx;
+        this.y += my;
+        // Slow down the more head-on the hit, and swing round to run along the wall
+        this.speed *= 1 - Math.min(0.9, (deg / 90) * 3 * dt);
+        // (backwards too: the heading turns by the same angle as the direction of travel)
+        const swing = off * Math.min(1, 4 * dt);
+        if (!this.blocked(world, this.x, this.y, this.angle + swing)) this.angle = wrapAngle(this.angle + swing);
+        return 'slid';
+      }
+    }
+    return false;
+  }
+
   /**
    * ctrl: { targetAngle (radians) and throttle 0..1 for touch steering, or steer -1..1, gas and back for
-   * keys; brake: boolean }
+   * keys; brake: boolean; reverse: boolean (the reverse button: back up, turning the front towards
+   * targetAngle when given) }
    */
   update(dt, ctrl, world) {
     const spec = this.spec;
     this.bumped += dt;
     const onRoad = world.terrainAt(this.x, this.y) === TERRAIN.ROAD;
     const top = spec.maxSpeed * (onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
+    if (this.backUp > 0) this.backUp -= dt;
 
     let steer = 0;
     let wantSpeed = 0;
-    if (ctrl.targetAngle !== undefined && ctrl.throttle > 0.05) {
+    const touch = ctrl.targetAngle !== undefined && ctrl.throttle > 0.05;
+    if (this.reverseButton && !ctrl.reverse) this.reversing = false; // let go of the reverse button: drive on
+    this.reverseButton = !!ctrl.reverse;
+    if (ctrl.reverse) {
+      // Reverse button: back up; with a finger on the map, swing the front round towards it
+      this.reversing = true;
+      this.backUp = 0;
+      steer = touch ? -Math.max(-1, Math.min(1, wrapAngle(ctrl.targetAngle - this.angle) * 2.2)) : -(ctrl.steer || 0);
+      wantSpeed = -spec.reverse;
+    } else if (this.backUp > 0 && (touch || ctrl.gas)) {
+      // Pushed into a wall while steering away from it: back up on your own for a moment, turning the front
+      // the way you want to go (like a three-point turn)
+      steer = touch ? -Math.sign(wrapAngle(ctrl.targetAngle - this.angle)) : -(ctrl.steer || 0);
+      wantSpeed = -spec.reverse * (touch ? Math.max(0.6, ctrl.throttle) : 1);
+    } else if (touch) {
       const diff = wrapAngle(ctrl.targetAngle - this.angle);
       if (!this.isBike) {
         // Back up when the target is behind you and you are (nearly) standing still
@@ -103,24 +185,43 @@ export class Vehicle {
     const grip = this.isBike ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
     const highSpeed = this.isBike ? 1 : 1 - 0.45 * Math.min(1, Math.max(0, (Math.abs(this.speed) - 10) / 14));
     const turn = steer * spec.turnRate * grip * highSpeed * dt * (this.speed < -0.05 ? -1 : 1);
-    const stuck = this.blocked(world, this.x, this.y, this.angle);
-    if (turn && (stuck || !this.blocked(world, this.x, this.y, this.angle + turn))) this.angle = wrapAngle(this.angle + turn);
+    this.lastTurn = turn;
+    if (this.blocked(world, this.x, this.y, this.angle)) {
+      // Somehow inside a wall (it should not happen, but never leave anyone stuck): get out the shortest way
+      const out = this.findFree(world, this.x, this.y, this.angle, 3);
+      if (out) {
+        this.x += out.x;
+        this.y += out.y;
+      } else {
+        // Nothing free nearby: let it drive through until it is out
+        this.angle = wrapAngle(this.angle + turn);
+        this.x += Math.cos(this.angle) * this.speed * dt;
+        this.y += Math.sin(this.angle) * this.speed * dt;
+        return;
+      }
+    }
+    if (turn) this.tryTurn(world, turn);
 
     // Moving, sliding along walls when hitting something at an angle
     const dx = Math.cos(this.angle) * this.speed * dt;
     const dy = Math.sin(this.angle) * this.speed * dt;
-    if (stuck || !this.blocked(world, this.x + dx, this.y + dy, this.angle)) {
-      this.x += dx;
-      this.y += dy;
-    } else if (Math.abs(dx) > 1e-4 && !this.blocked(world, this.x + dx, this.y, this.angle)) {
-      this.x += dx;
-      this.speed *= 1 - 2.5 * dt;
-    } else if (Math.abs(dy) > 1e-4 && !this.blocked(world, this.x, this.y + dy, this.angle)) {
-      this.y += dy;
-      this.speed *= 1 - 2.5 * dt;
-    } else {
+    const moved = this.tryMove(world, dx, dy, dt);
+    if (!moved) {
       if (Math.abs(this.speed) > 3) this.bumped = 0;
       this.speed = -this.speed * 0.25;
+    }
+
+    // Pressing on against a wall while steering away from it: start backing up for a moment
+    const wantsAway = (touch && Math.abs(wrapAngle(ctrl.targetAngle - this.angle)) > 0.35) || (!touch && ctrl.gas && ctrl.steer);
+    const pushing = !moved || (moved === 'slid' && Math.abs(this.speed) < 1.5);
+    if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && pushing && wantsAway) {
+      this.pressing += dt;
+      if (this.pressing > 0.35) {
+        this.backUp = this.isBike ? 0.6 : 0.9;
+        this.pressing = 0;
+      }
+    } else if (moved === 'free' && Math.abs(this.speed) > 1) {
+      this.pressing = 0;
     }
   }
 

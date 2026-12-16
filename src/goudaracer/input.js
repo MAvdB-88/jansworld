@@ -1,6 +1,7 @@
 /**
  * Controls. Touch: put a finger anywhere on the map and drag the way you want to go (a joystick appears
- * under your finger); the further you drag, the faster you go. Keys: arrows or WASD, space to brake.
+ * under your finger); the further you drag, the faster you go. Hold the reverse button to back up (with a finger
+ * on the map as well, the front swings round that way). Keys: arrows or WASD, space to brake.
  */
 
 const RADIUS = 60;
@@ -10,6 +11,7 @@ export class Input {
     this.keys = new Set();
     this.stick = null; // { id, ox, oy, x, y }
     this.brakeButton = false;
+    this.reverseButton = false;
 
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -62,19 +64,21 @@ export class Input {
   control(viewAngle = 0) {
     const k = this.keys;
     const brake = this.brakeButton || k.has(' ');
+    const reverse = this.reverseButton;
     if (this.stick) {
       const dx = this.stick.x - this.stick.ox;
       const dy = this.stick.y - this.stick.oy;
       const d = Math.hypot(dx, dy);
-      if (d > 8) return { targetAngle: Math.atan2(dy, dx) - viewAngle, throttle: Math.min(1, (d - 8) / RADIUS), brake };
-      return { throttle: 0, brake };
+      if (d > 8) return { targetAngle: Math.atan2(dy, dx) - viewAngle, throttle: Math.min(1, (d - 8) / RADIUS), brake, reverse };
+      return { throttle: 0, brake, reverse };
     }
     const steer = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
     return {
       steer,
       gas: k.has('arrowup') || k.has('w'),
       back: k.has('arrowdown') || k.has('s'),
-      brake
+      brake,
+      reverse
     };
   }
 
