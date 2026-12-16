@@ -7,7 +7,10 @@ export const PLACES = {
   home: { name: 'Verzetslaan / Teldersstraat', lat: 52.0119463, lon: 4.7319188 },
   school: { name: 'Sint Aloysiusschool', lat: 52.0148281, lon: 4.7208576 },
   drum: { name: 'Cultuurhuis de Garenspinnerij', lat: 52.0080918, lon: 4.7051168 },
-  scouting: { name: 'Waterscouting St. Willibrordus', lat: 52.02094, lon: 4.7456462 }
+  scouting: { name: 'Waterscouting St. Willibrordus', lat: 52.02094, lon: 4.7456462 },
+  pool: { name: 'Groenhovenbad', lat: 52.023897, lon: 4.689282 },
+  gamma: { name: 'Gamma', lat: 52.024986, lon: 4.675773 },
+  athletics: { name: 'Atletiekbaan AV Gouda', lat: 52.027206, lon: 4.686518 }
 };
 
 export const MISSIONS = [
@@ -25,6 +28,21 @@ export const MISSIONS = [
     id: 'scouting', emoji: '⛺', title: 'Naar scouting', from: 'drum', to: 'scouting', vehicle: 'bike',
     intro: 'Pak je scoutingdas! Fiets naar Waterscouting St. Willibrordus aan de Vlietdijk.',
     done: 'Op tijd voor de opening van de opkomst!'
+  },
+  {
+    id: 'swimming', emoji: '🏊', title: 'Zus naar zwemles', from: 'home', to: 'pool', vehicle: 'car', passenger: true,
+    intro: 'Je zus moet naar zwemles, en jij hebt nu je rijbewijs! Breng haar met de kaasauto naar het Groenhovenbad. Rij netjes, je hebt een passagier!',
+    done: 'Je zus springt net op tijd het water in! 💦'
+  },
+  {
+    id: 'gamma', emoji: '🚀', title: 'Naar de Gamma', from: 'pool', to: 'gamma', vehicle: 'car',
+    intro: 'Je gaat een waterraket bouwen! Rij naar de Gamma voor PVC-buizen, tape en een fietsventiel voor je raketlanceerder.',
+    done: 'Alles gekocht! Nu kun je je raketlanceerder bouwen. 🚀'
+  },
+  {
+    id: 'athletics', emoji: '🏃', title: 'Naar atletiek', from: 'gamma', to: 'athletics', vehicle: 'car',
+    intro: 'Snel, de atletiektraining begint zo! Rij naar de atletiekbaan van AV Gouda.',
+    done: 'Op tijd voor de warming-up! 🏅'
   }
 ];
 
@@ -51,6 +69,7 @@ export function saveProgress(p) {
 }
 
 export function isUnlocked(progress, index) {
+  if (MISSIONS[index].vehicle === 'car' && !progress.license) return false;
   return index === 0 || !!progress.stars[MISSIONS[index - 1].id];
 }
 
