@@ -43,7 +43,7 @@ GoudaRacer. Ticked items are in the game.
 - [ ] **Moving obstacles**: trains at crossings, drawbridges, ferries, traffic lights (traffic lights are in).
 
 ## Living world
-- [ ] **Ambient traffic and pedestrians**: they just move out of the way (computer cars are in).
+- [x] **Ambient traffic and pedestrians**: computer cars, and pedestrians and cyclists who jump out of the way.
 - [ ] **Animals**: ducks crossing the road, cows in a field, birds scattering.
 - [ ] **Radio or music zones**: the music changes by area.
 - [ ] **Silly reactions**: honking, speech bubbles, a dog that chases your car.

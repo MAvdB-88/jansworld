@@ -334,7 +334,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   ctx.restore();
 }
 
-function drawBike(ctx, police, { time = 0, speed = 0 }) {
+function drawBike(ctx, police, { time = 0, speed = 0, shirt = '#f28c28', helmet = '#ffd23f', frame = '#d23c2c' }) {
   // Shadow
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
@@ -354,7 +354,7 @@ function drawBike(ctx, police, { time = 0, speed = 0 }) {
     ctx.fillStyle = '#222';
     ctx.fillRect(0.45, -0.06, 0.5, 0.12);
     ctx.fillRect(-0.95, -0.06, 0.5, 0.12);
-    ctx.fillStyle = '#d23c2c';
+    ctx.fillStyle = frame;
     ctx.fillRect(-0.5, -0.05, 1.0, 0.1);
     ctx.fillStyle = '#333';
     ctx.fillRect(0.5, -0.32, 0.08, 0.64); // handlebar
@@ -366,11 +366,11 @@ function drawBike(ctx, police, { time = 0, speed = 0 }) {
   ctx.fillRect(0.05 - pedal, -0.22, 0.35, 0.1);
   ctx.beginPath();
   ctx.ellipse(-0.05, 0, 0.28, 0.36, 0, 0, Math.PI * 2);
-  ctx.fillStyle = police ? '#f2d43a' : '#f28c28';
+  ctx.fillStyle = police ? '#f2d43a' : shirt;
   ctx.fill();
   ctx.beginPath();
   ctx.arc(0.1, 0, 0.2, 0, Math.PI * 2);
-  ctx.fillStyle = police ? '#ffffff' : '#ffd23f';
+  ctx.fillStyle = police ? '#ffffff' : helmet;
   ctx.fill();
   ctx.strokeStyle = '#333';
   ctx.lineWidth = 0.04;

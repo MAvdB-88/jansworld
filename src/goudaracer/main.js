@@ -22,6 +22,7 @@ import { mergeProgress, sameProgress } from './progressMerge.js';
 import { showAccount } from './accountDialog.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
+import { People } from './people.js';
 import * as sound from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -62,6 +63,7 @@ let police;
 let routes;
 let minimap;
 let dragons;
+let people;
 let player;
 let mode = 'loading'; // loading, menu, account, play, paused, done
 let mission = null; // current mission, or null when riding freely
@@ -310,6 +312,7 @@ function start(m, vehicleType) {
   cam.x = player.x;
   cam.y = player.y;
   traffic.reset();
+  people.reset();
   police.reset();
   rules.reset();
   elapsed = 0;
@@ -347,6 +350,7 @@ function start(m, vehicleType) {
   }
   rotation.snap(player);
   for (let i = 0; i < 30; i++) traffic.trySpawn(player.x, player.y, 25, 220);
+  people.fill(player.x, player.y);
   routeTimer = 3;
   mode = 'play';
   $('hud').classList.remove('hidden');
@@ -459,6 +463,7 @@ input.bindHoldButton($('bell-btn'), () => {
   sound.unlockAudio();
   if (player?.isBike) sound.bell();
   else sound.horn();
+  if (mode === 'play') people.ring(player);
 });
 canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 
@@ -467,6 +472,18 @@ canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 function playerObstacles() {
   const list = [{ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 }];
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
+  return list;
+}
+
+/** Everything that drives, for the people to jump away from */
+function movers() {
+  const list = [];
+  const add = (x, y, angle, speed, slideX, slideY, length, width) => list.push({
+    x, y, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
+  });
+  add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
+  for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
+  for (const c of traffic.cars) add(c.x, c.y, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
   return list;
 }
 
@@ -498,7 +515,10 @@ function update(dt) {
 
   if (mode !== 'play') {
     // The town keeps living behind the menus
-    if (mode !== 'paused') traffic.update(dt, player, playerObstacles());
+    if (mode !== 'paused') {
+      traffic.update(dt, player, playerObstacles());
+      people.update(dt, player, movers());
+    }
     return;
   }
 
@@ -516,6 +536,7 @@ function update(dt) {
     if (hit && hit.impact > 2.5) sound.bump();
   }
   traffic.update(dt, player, playerObstacles());
+  people.update(dt, player, movers());
 
   const offence = rules.update(dt, player);
   if (offence) {
@@ -768,6 +789,7 @@ function draw(dt) {
   drawTarget();
   lights.draw(ctx, map, view);
   cameras.draw(ctx, view);
+  people.draw(ctx, view, time, rotation.angle);
   traffic.draw(ctx, view, time);
   dragons.draw(ctx, view, time, rotation.angle);
   police.draw(ctx, time);
@@ -841,6 +863,7 @@ async function init() {
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
   dragons = new Dragons(map, progress);
+  people = new People(map, renderer);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   cam.x = player.x;
@@ -848,6 +871,7 @@ async function init() {
   rotation.snap(player);
   // Fill the streets before the menu appears
   for (let i = 0; i < 40; i++) traffic.trySpawn(player.x, player.y, 15, 200);
+  people.fill(player.x, player.y);
   $('loading').classList.add('hidden');
   if (progress.license && !progress.licenseShown) showLicense();
   else showMenu();
@@ -858,7 +882,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people };
   }
 };
 
