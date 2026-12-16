@@ -6,10 +6,10 @@ GoudaRacer. Ticked items are in the game.
 ## Races and challenges in the world
 - [ ] **Checkpoint races**: drive through a chain of gates before the timer runs out; each gate adds a few
   seconds.
-- [ ] **Point-to-point sprints**: a start marker, a finish flag and any route you like. Finding shortcuts is
-  the fun part.
+- [x] **Point-to-point sprints**: a start marker, a finish flag and any route you like. Finding shortcuts is
+  the fun part. (Six sprints between Gouda landmarks, without the yellow line.)
 - [ ] **Time trials with a ghost car**: race a see-through replay of your own best run.
-- [ ] **Rival races**: a computer car challenges you; beat it to unlock something.
+- [x] **Rival races**: a computer racer, Sem, who adapts so every race is close.
 - [ ] **Stunt zones**: ramps, loops and jumps that score airtime, flips or distance.
 - [ ] **Drift zones**: points for sliding through marked corners.
 - [ ] **Speed traps**: pass a camera point as fast as you can and beat your best speed there.

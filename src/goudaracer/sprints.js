@@ -14,28 +14,26 @@ export const RIVAL_NAME = 'Sem';
 const RIVAL_COLOR = '#18a558';
 const SKILL_MIN = 0.82;
 const SKILL_MAX = 1.18;
+export const SKILL_START = 0.92; // a little easy at first
 
 export const LANDMARKS = {
   station: { name: 'Station Gouda', emoji: '🚉', lat: 52.0174245, lon: 4.7061636 },
   waag: { name: 'De Goudse Waag', emoji: '🧀', lat: 52.0123264, lon: 4.7108844 },
   stadhuis: { name: 'het Stadhuis op de Markt', emoji: '🏛️', lat: 52.0116645, lon: 4.7105436 },
-  janskerk: { name: 'de Sint-Janskerk', emoji: '⛪', lat: 52.0107598, lon: 4.7114866 },
   molen: { name: 'molen De Roode Leeuw', emoji: '🌬️', lat: 52.0076937, lon: 4.7076746 },
   chocolade: { name: 'de Chocoladefabriek', emoji: '🍫', lat: 52.0122818, lon: 4.7162403 },
   ziekenhuis: { name: 'het Groene Hart Ziekenhuis', emoji: '🏥', lat: 52.0218169, lon: 4.7057691 },
   goudsehout: { name: 'de Goudse Hout', emoji: '🌳', lat: 52.0206843, lon: 4.7376409 },
-  goverwelle: { name: 'Station Goverwelle', emoji: '🚆', lat: 52.0150128, lon: 4.7420993 },
-  julianasluis: { name: 'de Julianasluis', emoji: '⚓', lat: 52.0013868, lon: 4.6940086 },
-  westergouwe: { name: 'Westergouwe', emoji: '🏡', lat: 52.0045967, lon: 4.6779735 }
+  julianasluis: { name: 'de Julianasluis', emoji: '⚓', lat: 52.0013868, lon: 4.6940086 }
 };
 
 export const SPRINTS = [
   { id: 'sprint-kaas', from: 'station', to: 'waag', vehicle: 'bike', title: 'Kaassprint' },
   { id: 'sprint-molen', from: 'stadhuis', to: 'molen', vehicle: 'bike', title: 'Molensprint' },
   { id: 'sprint-chocola', from: 'chocolade', to: 'ziekenhuis', vehicle: 'bike', title: 'Chocoladesprint' },
-  { id: 'sprint-hout', from: 'ziekenhuis', to: 'goudsehout', vehicle: 'car', title: 'Parksprint' },
-  { id: 'sprint-sluis', from: 'goudsehout', to: 'julianasluis', vehicle: 'car', title: 'Sluizensprint' },
-  { id: 'sprint-oost-west', from: 'westergouwe', to: 'goverwelle', vehicle: 'car', title: 'Dwars door Gouda' }
+  { id: 'sprint-station', from: 'ziekenhuis', to: 'station', vehicle: 'car', title: 'Stationssprint' },
+  { id: 'sprint-sluis', from: 'station', to: 'julianasluis', vehicle: 'car', title: 'Sluizensprint' },
+  { id: 'sprint-hout', from: 'ziekenhuis', to: 'goudsehout', vehicle: 'car', title: 'Parksprint' }
 ];
 
 /** Stars for a sprint: winning is 3, losing by less than 10 seconds 2, else 1 */
@@ -47,7 +45,7 @@ export function sprintStars(won, behind) {
 /** Sem's skill after a race, so the next one is close again */
 export function nextSkill(skill, won, margin) {
   const step = margin > 15 ? 0.07 : 0.04;
-  return Math.max(SKILL_MIN, Math.min(SKILL_MAX, (skill || 1) + (won ? step : -step)));
+  return Math.max(SKILL_MIN, Math.min(SKILL_MAX, (skill || SKILL_START) + (won ? step : -step)));
 }
 
 /** A route (Float32Array [x, y, ...]) with distances, to measure progress and look ahead along it */
@@ -118,7 +116,7 @@ export class Rival {
     this.v = new Vehicle(type, x, y, angle);
     this.path = new Path(points);
     this.progress = this.path.project(x, y, 0);
-    this.skill = skill || 1;
+    this.skill = skill || SKILL_START;
     this.mood = 0.97 + Math.random() * 0.06; // a little different every race
     this.factor = this.skill * this.mood;
     this.finished = false;
@@ -178,9 +176,10 @@ export class Rival {
 
   /**
    * gap: metres the player is ahead of Sem (negative when Sem leads). Sem speeds up when behind and eases
-   * off when ahead, but in the last stretch keeps racing for the win.
+   * off when ahead, but in the last stretch keeps racing for the win. other: the player's vehicle, which
+   * Sem steers around.
    */
-  update(dt, gap) {
+  update(dt, gap, other = null) {
     const v = this.v;
     if (this.finished) {
       v.update(dt, { brake: true }, this.world);
@@ -199,8 +198,23 @@ export class Rival {
     const top = v.spec.maxSpeed * this.factor;
     const pace = Math.min(top, this.roadLimit() * this.factor);
     const speed = Math.min(pace, this.bendSpeed(), this.lightSpeed());
-    // Steer for a point a little ahead on the route
+    // Steer for a point a little ahead on the route, passing the player when they are in the way
     const aim = this.path.at(this.progress + 4 + Math.abs(v.speed) * 0.45);
+    if (other) {
+      const c = Math.cos(v.angle);
+      const s = Math.sin(v.angle);
+      const rx = other.x - v.x;
+      const ry = other.y - v.y;
+      const along = rx * c + ry * s;
+      const side = -rx * s + ry * c;
+      const room = (v.spec.width + other.spec.width) / 2 + 0.8;
+      if (along > 0 && along < 12 && Math.abs(side) < room) {
+        // Aim beside the player, on the side Sem is already on
+        const dir = side > 0 ? -1 : 1;
+        aim.x = other.x - s * dir * room * 1.3 + c * 3;
+        aim.y = other.y + c * dir * room * 1.3 + s * 3;
+      }
+    }
     const ctrl = {
       targetAngle: Math.atan2(aim.y - v.y, aim.x - v.x),
       throttle: Math.max(0.06, Math.min(1, speed / top)),
