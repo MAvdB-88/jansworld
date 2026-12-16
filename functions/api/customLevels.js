@@ -1,16 +1,24 @@
 /**
  * Levels that players build themselves.
  * POST /api/customLevels
- * Body: { action: 'list' | 'get' | 'save' | 'delete', playerName, dateOfBirth, id?, name?, data? }
+ * Body: { action, playerName, dateOfBirth, id?, name?, data?, shared? }
+ *   list       - the player's own levels
+ *   listShared - levels other players chose to share
+ *   get        - one level: the player's own, or one that another player shares
+ *   save       - create or overwrite one of the player's own levels
+ *   share      - share one of the player's own levels with everyone, or stop sharing it
+ *   delete     - delete one of the player's own levels
  *
- * Every action checks the player's name and date of birth (as saveProgress does) and only ever
- * reads or changes that player's own levels: a level is private to the account that made it.
+ * Every action checks the player's name and date of birth (as saveProgress does). A level is
+ * private to the account that made it until that account shares it; other players can then play
+ * it, but only its maker can change, share or delete it.
  */
 
 const MAX_LEVELS_PER_PLAYER = 100;
 const MAX_NAME_LENGTH = 40;
 const MAX_DATA_LENGTH = 200000;
 const MAX_ITEMS = 2500;
+const MAX_SHARED_LISTED = 100;
 
 // The table is created on first use, so no manual migration is needed (see also schema.sql)
 let tableReady = false;
@@ -22,8 +30,14 @@ async function ensureTable(DB) {
     name TEXT NOT NULL,
     data TEXT NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    shared INTEGER NOT NULL DEFAULT 0
   )`).run();
+  // Tables made before sharing existed lack the column
+  const { results: columns } = await DB.prepare('PRAGMA table_info(custom_levels)').all();
+  if (!columns.some(c => c.name === 'shared')) {
+    await DB.prepare('ALTER TABLE custom_levels ADD COLUMN shared INTEGER NOT NULL DEFAULT 0').run();
+  }
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_custom_levels_player ON custom_levels(player_name)').run();
   tableReady = true;
 }
@@ -75,19 +89,31 @@ export async function onRequestPost(context) {
 
     if (action === 'list') {
       const { results } = await DB.prepare(
-        'SELECT id, name, updated_at FROM custom_levels WHERE player_name = ? ORDER BY updated_at DESC, id DESC'
+        'SELECT id, name, updated_at, shared FROM custom_levels WHERE player_name = ? ORDER BY updated_at DESC, id DESC'
       ).bind(name).all();
       return json({
         success: true,
-        levels: results.map(r => ({ id: r.id, name: r.name, updatedAt: r.updated_at }))
+        levels: results.map(r => ({ id: r.id, name: r.name, updatedAt: r.updated_at, shared: r.shared === 1 }))
+      });
+    }
+
+    if (action === 'listShared') {
+      const { results } = await DB.prepare(
+        'SELECT id, name, player_name, updated_at FROM custom_levels WHERE shared = 1 AND player_name != ? ' +
+        'ORDER BY updated_at DESC, id DESC LIMIT ?'
+      ).bind(name, MAX_SHARED_LISTED).all();
+      return json({
+        success: true,
+        levels: results.map(r => ({ id: r.id, name: r.name, maker: r.player_name, updatedAt: r.updated_at }))
       });
     }
 
     if (action === 'get') {
       const id = parseId(body.id);
       if (!id) return fail('Level niet gevonden.', 404);
+      // The player's own level, or one its maker shares
       const row = await DB.prepare(
-        'SELECT id, name, data FROM custom_levels WHERE id = ? AND player_name = ?'
+        'SELECT id, name, data, player_name, shared FROM custom_levels WHERE id = ? AND (player_name = ? OR shared = 1)'
       ).bind(id, name).first();
       if (!row) return fail('Level niet gevonden.', 404);
       let data;
@@ -96,7 +122,10 @@ export async function onRequestPost(context) {
       } catch {
         data = null;
       }
-      return json({ success: true, level: { id: row.id, name: row.name, data } });
+      return json({
+        success: true,
+        level: { id: row.id, name: row.name, data, maker: row.player_name, mine: row.player_name === name, shared: row.shared === 1 }
+      });
     }
 
     if (action === 'save') {
@@ -131,6 +160,17 @@ export async function onRequestPost(context) {
         'INSERT INTO custom_levels (player_name, name, data) VALUES (?, ?, ?)'
       ).bind(name, levelName, dataText).run();
       return json({ success: true, id: result.meta.last_row_id }, 201);
+    }
+
+    if (action === 'share') {
+      const id = parseId(body.id);
+      if (!id) return fail('Level niet gevonden.', 404);
+      const shared = body.shared === true ? 1 : 0;
+      const result = await DB.prepare(
+        'UPDATE custom_levels SET shared = ? WHERE id = ? AND player_name = ?'
+      ).bind(shared, id, name).run();
+      if (!result.meta || result.meta.changes === 0) return fail('Level niet gevonden.', 404);
+      return json({ success: true, shared: shared === 1 });
     }
 
     if (action === 'delete') {

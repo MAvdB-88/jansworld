@@ -490,7 +490,11 @@ class GameScene extends Phaser.Scene {
     const textX = (fsButton ? fsX + fsSize : 12 + fsSize) + 14;
 
     // Add level counter and instructional text (the on-screen buttons speak for themselves on touch)
-    const levelTitle = this.customLevel ? `🛠️ ${this.customLevel.name}` : `Level ${this.currentLevel}`;
+    // A long level name would run under the stop button in the middle
+    const customName = this.customLevel && this.customLevel.name.length > 16
+      ? `${this.customLevel.name.slice(0, 15)}…` : this.customLevel?.name;
+    const levelTitle = !this.customLevel ? `Level ${this.currentLevel}`
+      : `${this.customLevel.maker ? '🌍' : '🛠️'} ${customName}`;
     const helpText = this.isMobile
       ? levelTitle
       : `${levelTitle}\nPijltjestoetsen = bewegen, Spatie = springen, X = schieten`;
