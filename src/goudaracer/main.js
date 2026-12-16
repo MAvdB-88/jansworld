@@ -9,6 +9,7 @@ import { MapRenderer } from './render.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Vehicle } from './vehicle.js';
+import { collide } from './crash.js';
 import { Rules, OFFENCES } from './rules.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
@@ -389,66 +390,11 @@ function playerObstacles() {
   return list;
 }
 
-/** Pushes vehicle v out of the rectangle of another vehicle; returns true on contact */
-function pushOut(v, other, length, width) {
-  const c = Math.cos(other.angle);
-  const s = Math.sin(other.angle);
-  const r = v.spec.radius;
-  const centres = v.isBike ? [0] : [-1.2, 0, 1.2];
-  let hit = false;
-  for (const off of centres) {
-    const px = v.x + Math.cos(v.angle) * off;
-    const py = v.y + Math.sin(v.angle) * off;
-    const lx = (px - other.x) * c + (py - other.y) * s;
-    const ly = -(px - other.x) * s + (py - other.y) * c;
-    const cx = Math.max(-length / 2, Math.min(length / 2, lx));
-    const cy = Math.max(-width / 2, Math.min(width / 2, ly));
-    const dx = lx - cx;
-    const dy = ly - cy;
-    const d = Math.hypot(dx, dy);
-    if (d >= r) continue;
-    let nx;
-    let ny;
-    let push;
-    if (d > 1e-3) {
-      nx = dx / d;
-      ny = dy / d;
-      push = r - d;
-    } else {
-      // Centre inside the other vehicle: push out along the shortest side
-      const ex = length / 2 - Math.abs(lx);
-      const ey = width / 2 - Math.abs(ly);
-      if (ex < ey) {
-        nx = Math.sign(lx) || 1;
-        ny = 0;
-        push = ex + r;
-      } else {
-        nx = 0;
-        ny = Math.sign(ly) || 1;
-        push = ey + r;
-      }
-    }
-    const mx = (nx * c - ny * s) * push;
-    const my = (nx * s + ny * c) * push;
-    // Never push into a building or the water
-    if (!v.blocked(renderer, v.x + mx, v.y + my, v.angle)) {
-      v.x += mx;
-      v.y += my;
-    }
-    hit = true;
-  }
-  return hit;
-}
-
 function collideWithTraffic(v) {
   for (const car of traffic.cars) {
     if (Math.abs(car.x - v.x) > 9 || Math.abs(car.y - v.y) > 9) continue;
-    const width = car.type === 'bus' ? 2.5 : car.type === 'van' ? 2.0 : 1.85;
-    if (pushOut(v, car, car.length, width)) {
-      if (Math.abs(v.speed) > 2.5) sound.bump();
-      if (Math.abs(v.speed) > 1) car.pause = 1.5;
-      v.speed *= 0.5;
-    }
+    const hit = collide(v.body(renderer), traffic.body(car));
+    if (hit && hit.impact > 2.5) sound.bump();
   }
 }
 
@@ -476,7 +422,8 @@ function update(dt) {
   collideWithTraffic(player);
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
   for (const u of police.units) {
-    if (pushOut(player, u, u.spec.length, u.spec.width)) player.speed *= 0.7;
+    const hit = collide(player.body(renderer), u.body(renderer));
+    if (hit && hit.impact > 2.5) sound.bump();
   }
   traffic.update(dt, player, playerObstacles());
 
@@ -780,7 +727,7 @@ async function init() {
   await new Promise((r) => setTimeout(r, 30));
   renderer = new MapRenderer(map);
   lights = new TrafficLights(map);
-  traffic = new Traffic(map, lights);
+  traffic = new Traffic(map, lights, renderer);
   rules = new Rules(map, lights);
   routes = new RouteService(map);
   police = new Police(map, renderer, routes);

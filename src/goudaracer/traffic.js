@@ -1,10 +1,13 @@
 /**
  * Computer-driven cars. They follow the road graph on the right-hand side of the road, keep to one-way
- * streets, stop for red lights, queue behind each other and stop for the player.
+ * streets, stop for red lights, queue behind each other and stop for the player. A crash knocks a car out of
+ * its lane (see crash.js); it skids to a stop, then drives back into its lane.
  */
 
 import { F } from './map.js';
-import { drawVehicle } from './vehicle.js';
+import { drawVehicle, wrapAngle } from './vehicle.js';
+import { TERRAIN } from './render.js';
+import { collide, circleRow } from './crash.js';
 
 const COLORS = ['#c8352c', '#2d6cc0', '#e8e8e8', '#2b2b2f', '#3f8f4a', '#8a8f96', '#d9822b', '#6b3fa0', '#1f8a8a', '#b8b0a0'];
 const TARGET_COUNT = 34;
@@ -12,11 +15,23 @@ const SPAWN_MIN = 110;
 const SPAWN_MAX = 260;
 const DESPAWN = 330;
 const LOOKAHEAD = 45;
+const SIZES = {
+  ai: { length: 4.3, width: 1.85, mass: 1200 },
+  van: { length: 5.2, width: 2.0, mass: 2000 },
+  bus: { length: 11, width: 2.5, mass: 12000 }
+};
+for (const size of Object.values(SIZES)) size.centres = circleRow(size.length, size.width / 2);
+/** Braking of a skidding car (m/s per second), how fast a spin dies out, and driving back into the lane */
+const SKID = 7;
+const SPIN_DAMP = 1.5;
+const RETURN_SPEED = 1.6;
+const RETURN_TURN = 1.2;
 
 export class Traffic {
-  constructor(map, lights) {
+  constructor(map, lights, world) {
     this.map = map;
     this.lights = lights;
+    this.world = world; // for terrainAt: a knocked car does not slide into buildings or water
     this.cars = [];
     this.spawnTimer = 0;
   }
@@ -77,9 +92,11 @@ export class Traffic {
       const type = roll < 0.1 ? 'van' : roll < 0.13 && ['primary', 'secondary'].includes(hit.edge.road.kind) ? 'bus' : 'ai';
       const car = {
         type, color: COLORS[Math.floor(Math.random() * COLORS.length)],
-        length: type === 'bus' ? 11 : type === 'van' ? 5.2 : 4.3,
+        length: SIZES[type].length, width: SIZES[type].width,
         route: [{ edge: hit.edge, fwd }], s, speed: 0, temper: 0.8 + Math.random() * 0.25,
-        x: hit.x, y: hit.y, angle: 0, waiting: 0, ignoreCars: 0, pause: 0
+        x: hit.x, y: hit.y, angle: 0, waiting: 0, ignoreCars: 0, pause: 0,
+        // Place in the lane (b...) and how far a crash knocked it out of there (k...), with speed and spin
+        bx: hit.x, by: hit.y, ba: 0, kx: 0, ky: 0, ka: 0, kvx: 0, kvy: 0, kva: 0, knocked: false
       };
       this.placeCar(car, true);
       this.cars.push(car);
@@ -95,21 +112,116 @@ export class Traffic {
     const tx = p.x - p.dy * off;
     const ty = p.y + p.dx * off;
     if (snap) {
-      car.x = tx;
-      car.y = ty;
-      car.angle = Math.atan2(p.dy, p.dx);
-      return;
+      car.bx = tx;
+      car.by = ty;
+      car.ba = Math.atan2(p.dy, p.dx);
+    } else {
+      const k = Math.min(1, car.dt * 8);
+      const mx = tx - car.bx;
+      const my = ty - car.by;
+      car.bx += mx * k;
+      car.by += my * k;
+      if (mx * mx + my * my > 1e-4 || car.speed > 0.2) {
+        const want = Math.atan2(p.dy, p.dx);
+        car.ba += wrapAngle(want - car.ba) * Math.min(1, car.dt * 6);
+      }
     }
-    const k = Math.min(1, car.dt * 8);
-    const mx = tx - car.x;
-    const my = ty - car.y;
-    car.x += mx * k;
-    car.y += my * k;
-    if (mx * mx + my * my > 1e-4 || car.speed > 0.2) {
-      const want = Math.atan2(p.dy, p.dx);
-      const diff = Math.atan2(Math.sin(want - car.angle), Math.cos(want - car.angle));
-      car.angle += diff * Math.min(1, car.dt * 6);
+    car.x = car.bx + car.kx;
+    car.y = car.by + car.ky;
+    car.angle = car.ba + car.ka;
+  }
+
+  /** Number of points of the car's outline (and its centre) on buildings or water */
+  blockedPoints(car, x, y, a) {
+    if (!this.world) return 0;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    let n = 0;
+    for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45]]) {
+      const lu = u * car.length;
+      const lv = v * car.width;
+      const t = this.world.terrainAt(x + c * lu - s * lv, y + s * lu + c * lv);
+      if (t === TERRAIN.BLOCKED || t === TERRAIN.WATER) n++;
     }
+    return n;
+  }
+
+  /** Moves a car out of its lane by (dx, dy), unless that pushes it (further) into a building or the water */
+  shove(car, dx, dy) {
+    if (this.blockedPoints(car, car.x + dx, car.y + dy, car.angle) > this.blockedPoints(car, car.x, car.y, car.angle)) return false;
+    car.kx += dx;
+    car.ky += dy;
+    car.x += dx;
+    car.y += dy;
+    car.knocked = true;
+    return true;
+  }
+
+  /** Knocked in a crash: pushed on along the lane, or skidding out of it, and maybe spinning */
+  knock(car, dvx, dvy, spin) {
+    const c = Math.cos(car.ba);
+    const s = Math.sin(car.ba);
+    // The car can be pushed on along its lane, but not backwards along it: that part becomes a skid
+    const along = Math.max(-car.speed, dvx * c + dvy * s);
+    car.speed += along;
+    car.kvx += dvx - along * c;
+    car.kvy += dvy - along * s;
+    car.kva += spin;
+    car.pause = Math.max(car.pause, 2);
+    car.knocked = true;
+  }
+
+  /** Skid and spin after a crash; once stopped, drive back into the lane */
+  settle(car, dt) {
+    const v = Math.hypot(car.kvx, car.kvy);
+    if (v > 0.05) {
+      if (!this.shove(car, car.kvx * dt, car.kvy * dt)) {
+        // Ran into a wall
+        car.kvx = 0;
+        car.kvy = 0;
+      }
+      const k = Math.max(0, v - SKID * dt) / v;
+      car.kvx *= k;
+      car.kvy *= k;
+    } else {
+      car.kvx = 0;
+      car.kvy = 0;
+    }
+    if (Math.abs(car.kva) > 0.05) {
+      car.ka += car.kva * dt;
+      car.kva *= Math.exp(-SPIN_DAMP * dt);
+    } else {
+      car.kva = 0;
+    }
+    if (car.kvx || car.kvy || car.kva) return;
+
+    const d = Math.hypot(car.kx, car.ky);
+    const step = Math.min(d, RETURN_SPEED * dt);
+    if (d > 0) {
+      car.kx -= (car.kx / d) * step;
+      car.ky -= (car.ky / d) * step;
+    }
+    car.ka = wrapAngle(car.ka);
+    car.ka -= Math.sign(car.ka) * Math.min(Math.abs(car.ka), RETURN_TURN * dt);
+    if (d - step < 0.01 && Math.abs(car.ka) < 0.01) {
+      car.kx = car.ky = car.ka = 0;
+      car.knocked = false;
+    } else {
+      car.pause = Math.max(car.pause, 0.3); // wait until back in the lane
+    }
+  }
+
+  /** A computer car as a body for crash.collide */
+  body(car) {
+    const size = SIZES[car.type];
+    return {
+      x: car.x, y: car.y, angle: car.angle, length: car.length, width: car.width,
+      radius: car.width / 2, centres: size.centres, mass: size.mass,
+      vx: Math.cos(car.ba) * car.speed + car.kvx,
+      vy: Math.sin(car.ba) * car.speed + car.kvy,
+      move: (dx, dy) => this.shove(car, dx, dy),
+      push: (dvx, dvy, spin) => this.knock(car, dvx, dvy, spin)
+    };
   }
 
   /** Distance to the first red (or still stoppable yellow) light ahead, or Infinity */
@@ -225,10 +337,20 @@ export class Traffic {
           if (next) car.route.push(next);
         }
       }
+      if (car.knocked) this.settle(car, dt);
       if (car.route.length) this.placeCar(car, false);
       if (car.obstacle) {
         car.obstacle.x = car.x;
         car.obstacle.y = car.y;
+      }
+    }
+
+    // A car skidding after a crash can run into other cars (a pile-up)
+    for (const car of this.cars) {
+      if (Math.abs(car.kvx) + Math.abs(car.kvy) < 1) continue;
+      for (const other of this.cars) {
+        if (other === car || Math.abs(other.x - car.x) > 12 || Math.abs(other.y - car.y) > 12) continue;
+        collide(this.body(car), this.body(other));
       }
     }
   }

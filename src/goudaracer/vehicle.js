@@ -4,13 +4,20 @@
  */
 
 import { TERRAIN } from './render.js';
+import { circleRow } from './crash.js';
 
 export const SPECS = {
-  bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55 },
-  car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95 },
-  'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55 },
-  'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95 }
+  bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55, mass: 100 },
+  car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
+  'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
+  'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95, mass: 1300 }
 };
+
+/** How fast a sideways shove from a crash dies out (m/s per second: the tyres grip) and a spin (per second) */
+const SLIDE_GRIP = 9;
+const SPIN_DAMP = 4;
+/** Only part of a crash's spin reaches a vehicle someone steers, so you keep control */
+const SPIN_SHARE = 0.4;
 
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -26,6 +33,66 @@ export class Vehicle {
     this.bumped = 0; // seconds since the last bump into something
     this.pressing = 0; // seconds spent pushing against something without getting anywhere
     this.backUp = 0; // seconds left of backing up on its own, to get away from a wall
+    this.slideX = 0; // sideways speed from being knocked in a crash (m/s)
+    this.slideY = 0;
+    this.spin = 0; // turning speed from a crash (rad/s)
+  }
+
+  /** This vehicle as a body for crash.collide; world is used to keep it out of buildings and water */
+  body(world) {
+    const { length, width, radius, mass } = this.spec;
+    return {
+      x: this.x, y: this.y, angle: this.angle, length, width, radius, mass,
+      centres: this.isBike ? [0] : circleRow(length, radius),
+      vx: Math.cos(this.angle) * this.speed + this.slideX,
+      vy: Math.sin(this.angle) * this.speed + this.slideY,
+      move: (dx, dy) => {
+        if (this.blocked(world, this.x + dx, this.y + dy, this.angle)) return false;
+        this.x += dx;
+        this.y += dy;
+        return true;
+      },
+      push: (dvx, dvy, spin) => this.knock(dvx, dvy, spin)
+    };
+  }
+
+  /** Knocked in a crash: the part along the vehicle changes its speed, the rest makes it slide sideways */
+  knock(dvx, dvy, spin) {
+    const c = Math.cos(this.angle);
+    const s = Math.sin(this.angle);
+    const along = dvx * c + dvy * s;
+    this.speed += along;
+    this.slideX += dvx - along * c;
+    this.slideY += dvy - along * s;
+    this.spin += spin * SPIN_SHARE;
+  }
+
+  /** Slide and spin left over from a crash, dying out as the tyres grip */
+  settleKnock(dt, world) {
+    const v = Math.hypot(this.slideX, this.slideY);
+    if (v > 0.05) {
+      const dx = this.slideX * dt;
+      const dy = this.slideY * dt;
+      if (this.blocked(world, this.x + dx, this.y + dy, this.angle)) {
+        this.slideX = 0;
+        this.slideY = 0;
+      } else {
+        this.x += dx;
+        this.y += dy;
+        const k = Math.max(0, v - SLIDE_GRIP * dt) / v;
+        this.slideX *= k;
+        this.slideY *= k;
+      }
+    } else {
+      this.slideX = 0;
+      this.slideY = 0;
+    }
+    if (Math.abs(this.spin) > 0.02) {
+      this.tryTurn(world, this.spin * dt);
+      this.spin *= Math.exp(-SPIN_DAMP * dt);
+    } else {
+      this.spin = 0;
+    }
   }
 
   get isBike() {
@@ -127,6 +194,7 @@ export class Vehicle {
   update(dt, ctrl, world) {
     const spec = this.spec;
     this.bumped += dt;
+    if (this.slideX || this.slideY || this.spin) this.settleKnock(dt, world);
     const onRoad = world.terrainAt(this.x, this.y) === TERRAIN.ROAD;
     const top = spec.maxSpeed * (onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
     if (this.backUp > 0) this.backUp -= dt;
