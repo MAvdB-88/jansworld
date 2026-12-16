@@ -36,7 +36,7 @@ const $ = (id) => document.getElementById(id);
 const MINI_SCALE = 0.3; // minimap pixels per metre
 const MINI_RADIUS = 82;
 const CAUGHT_PENALTY = 20;
-const CAUGHT_WAIT = 10; // seconds you stand still when the police catch you in a sprint
+const CAUGHT_WAIT = 10; // seconds you stand still when the police catch you in a sprint (against Sem or a friend)
 const ARRIVE_DIST = 10;
 
 let width = 0;
@@ -63,6 +63,7 @@ const together = new Together({
   showDialog,
   back: showMenu,
   ride: rideTogether,
+  race: (sp) => startSprint(sp, true),
   toast,
   name: () => cloud.playerName,
   canDrive: () => progress.license,
@@ -87,6 +88,8 @@ let mission = null; // current mission, or null when riding freely
 let sprint = null; // current sprint (a race against the rival), or null
 let rival = null;
 let countdown = 0; // seconds until the sprint starts
+let duo = false; // the sprint is a race against a friend on another device, not against the rival
+let raceGo = 0; // performance.now() of GO in a race against a friend
 let rivalTime = null; // when the rival finished
 let playerLeft = 0; // metres of the player's route still to go in a sprint
 let leftTimer = 0;
@@ -365,6 +368,7 @@ function start(m, vehicleType, fromPlace = null) {
   sprint = null;
   rival = null;
   countdown = 0;
+  duo = false;
   $('place').classList.add('hidden');
   const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
   // vehicleType is how you travel (bike or car); the car is the one you picked in the garage
@@ -464,10 +468,14 @@ function toPoliceStation() {
   });
 }
 
-/** A race against the rival from one landmark to another, without the yellow line */
-function startSprint(sp) {
+/**
+ * A race from one landmark to another, without the yellow line: against the rival, or (withFriend) against
+ * a friend on another device. Then the host starts at the landmark and the one who joined beside them.
+ */
+function startSprint(sp, withFriend = false) {
   start(null, sp.vehicle, LANDMARKS[sp.from]);
   sprint = sp;
+  duo = withFriend;
   const to = LANDMARKS[sp.to];
   const p = placePoint(to, sp.vehicle);
   target = { x: p.x, y: p.y, emoji: to.emoji, name: to.name };
@@ -494,9 +502,21 @@ function startSprint(sp) {
       break;
     }
   }
-  rival = new Rival(map, renderer, lights, player.type, rx, ry, player.angle, points, progress.rivalSkill);
+  if (duo) {
+    if (!together.isHost) {
+      player.x = rx;
+      player.y = ry;
+      cam.x = rx;
+      cam.y = ry;
+    }
+    playerLeft = route?.length ?? Math.hypot(target.x - player.x, target.y - player.y);
+    raceGo = performance.now() + 3500;
+    lights.time = 0; // the same traffic lights on both devices
+  } else {
+    rival = new Rival(map, renderer, lights, player.type, rx, ry, player.angle, points, progress.rivalSkill);
+    playerLeft = rival.path.length;
+  }
   rivalTime = null;
-  playerLeft = rival.path.length;
   leftTimer = 0;
   leftBusy = false;
   leading = true;
@@ -512,7 +532,9 @@ function startSprint(sp) {
 function updateSprint(dt) {
   if (countdown > 0) {
     const before = Math.ceil(countdown - 0.5);
-    countdown -= dt;
+    // Against a friend the clock is real time from GO, so pausing does not stop it
+    countdown = duo ? (raceGo - performance.now()) / 1000 : countdown - dt;
+    if (duo) frozen = Math.max(frozen, countdown);
     const now = Math.ceil(countdown - 0.5);
     if (now !== before && now >= 1 && now <= 3) {
       sound.beep();
@@ -523,7 +545,7 @@ function updateSprint(dt) {
     }
     return;
   }
-  elapsed += dt;
+  elapsed = duo ? (performance.now() - raceGo) / 1000 : elapsed + dt;
   // How far the player still has to go, found in the route worker now and then
   leftTimer -= dt;
   if (leftTimer <= 0 && !leftBusy) {
@@ -533,6 +555,14 @@ function updateSprint(dt) {
       leftBusy = false;
       if (route && sprint) playerLeft = route.length;
     });
+  }
+  if (duo) {
+    const otherLeft = together.otherLeft();
+    if (together.otherFinished()) leading = false;
+    else if (otherLeft !== null && leading && otherLeft - playerLeft < -6) leading = false;
+    else if (otherLeft !== null && !leading && otherLeft - playerLeft > 6) leading = true;
+    if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishDuo();
+    return;
   }
   const gap = rival.remaining - playerLeft; // metres the player is ahead
   rival.update(dt, gap, player);
@@ -546,6 +576,15 @@ function updateSprint(dt) {
     toast(`😮 ${RIVAL_NAME} is al bij de finish!<small>Rij snel door, dan haal je nog sterren.</small>`, 3);
   }
   if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishSprint();
+}
+
+/** At the finish of a race against a friend: the room compares both times */
+function finishDuo() {
+  mode = 'done';
+  sound.setSiren(false);
+  police.reset();
+  sound.fanfare();
+  together.finish(elapsed);
 }
 
 function finishSprint() {
@@ -647,14 +686,15 @@ function pause() {
   showDialog(`
     <h2>Pauze</h2>
     <button class="btn primary" id="resume">Verder ▶</button>
-    <button class="btn small" id="restart">Opnieuw beginnen</button>
-    <button class="btn small" id="menu">Menu</button>
+    ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
+    <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
   `, {
     resume: () => {
       hideDialog();
       mode = 'play';
     },
-    restart: () => (sprint ? startSprint(sprint) : start(mission, player.isBike ? 'bike' : 'car')),
+    // A race against a friend cannot start again on your own
+    ...(duo ? {} : { restart: () => (sprint ? startSprint(sprint) : start(mission, player.isBike ? 'bike' : 'car')) }),
     menu: showMenu
   });
 }
@@ -746,7 +786,7 @@ function update(dt) {
     $('toast').classList.toggle('hidden', toastTimer <= 0);
   }
 
-  if (mode === 'play' || mode === 'paused') together.update(dt, player);
+  if (mode === 'play' || mode === 'paused') together.update(dt, player, sprint ? playerLeft : 0);
   if (mode !== 'play') {
     // The town keeps living behind the menus
     if (mode !== 'paused') {
@@ -780,7 +820,7 @@ function update(dt) {
   }
   const chase = police.update(dt, player);
   if (chase === 'caught' && sprint) {
-    // In a sprint: no penalty seconds, you have to wait while the others ride on
+    // In a sprint (against Sem or a friend): no penalty seconds, you have to wait while the others ride on
     sound.whistle();
     frozen = CAUGHT_WAIT;
     toast(`🚓 Aangehouden!<small>Je moet ${CAUGHT_WAIT} seconden wachten. Let goed op de verkeersregels!</small>`, 4, 'police');
@@ -1106,9 +1146,10 @@ function updateHud() {
   if (sprint) {
     $('timer').textContent = `⏱ ${formatTime(elapsed)}`;
     const place = $('place');
-    const done = rivalTime !== null;
-    place.textContent = leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${RIVAL_NAME} is binnen` : `🥈 ${RIVAL_NAME} ligt voor`;
+    const name = duo ? together.otherName() : RIVAL_NAME;
+    const done = duo ? together.otherFinished() : rivalTime !== null;
     if (frozen > 0 && countdown <= 0) place.textContent = `🚓 Nog ${Math.ceil(frozen)} s wachten…`;
+    else place.textContent = leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${name} is binnen` : `🥈 ${name} ligt voor`;
     place.className = `pill ${leading ? 'ahead' : 'behind'}`;
   }
 }
