@@ -56,7 +56,7 @@ export class LeaderboardManager {
    */
   async saveScore(playerName, completionTime, level = 1) {
     try {
-      const response = await fetch('/api/saveScore', {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/saveScore`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -86,7 +86,7 @@ export class LeaderboardManager {
     try {
       const params = new URLSearchParams({ limit: String(limit) });
       if (level !== null) params.set('level', String(level));
-      const response = await fetch(`/api/getLeaderboard?${params}`);
+      const response = await fetch(`${import.meta.env.BASE_URL}api/getLeaderboard?${params}`);
       
       if (!response.ok) {
         throw new Error('Failed to fetch leaderboard');

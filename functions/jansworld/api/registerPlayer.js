@@ -1,6 +1,6 @@
 /**
  * Register a new player
- * POST /api/registerPlayer
+ * POST /jansworld/api/registerPlayer
  * Body: { playerName: string, dateOfBirth: string (YYYY-MM-DD) }
  */
 export async function onRequestPost(context) {

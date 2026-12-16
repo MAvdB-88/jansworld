@@ -1,6 +1,6 @@
 /**
  * Levels that players build themselves.
- * POST /api/customLevels
+ * POST /jansworld/api/customLevels
  * Body: { action, playerName, dateOfBirth, id?, name?, data?, shared? }
  *   list       - the player's own levels
  *   listShared - levels other players chose to share

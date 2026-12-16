@@ -6,23 +6,31 @@ and make sure everything works with touch controls in iPad Safari.
 
 ## Site layout
 
-The site hosts more than one game. Vite builds one page per entry in `vite.config.js`:
+The site hosts more than one game, all under the path `/jansworld/` (Vite `base`). It is served at
+`https://vandenberg.work/jansworld/`, `https://jansworld.vandenberg.work/jansworld/` and
+`https://jansworld.pages.dev/jansworld/`. Vite builds one page per entry in `vite.config.js`:
 
 | URL | Page | Code |
 |---|---|---|
-| `/` | Landing page "Jan's spellen", to pick a game | `index.html` (plain HTML and CSS) |
-| `/jansworld/` | Jan's World (the platformer) | `jansworld/index.html`, `src/` (everything not under `src/goudaracer/`) |
-| `/goudaracer/` | GoudaRacer (top-down racer on the real map of Gouda) | `goudaracer/index.html`, `src/goudaracer/` |
+| `/jansworld/` | Landing page "Jan's spellen", to pick a game | `index.html` (plain HTML and CSS) |
+| `/jansworld/aliens/` | Jan's World (the platformer) | `aliens/index.html`, `src/` (everything not under `src/goudaracer/`) |
+| `/jansworld/goudaracer/` | GoudaRacer (top-down racer on the real map of Gouda) | `goudaracer/index.html`, `src/goudaracer/` |
 
-- Files in `public/` are served from the site root (`/sprites/...`). Jan's World loads them with relative paths
-  such as `'sprites/...'`; the Phaser config sets `loader.baseURL` to `/` so they resolve from the root.
+- The build goes to `dist/jansworld/`. A plugin in `vite.config.js` writes `dist/_redirects`, which sends `/` and
+  the old `/goudaracer/` addresses to their new place.
+- Never hard-code a path starting with `/` in code: use `import.meta.env.BASE_URL` (`/jansworld/`). In HTML, write
+  the full path (`/jansworld/...`).
+- Files in `public/` are served under `/jansworld/` (`/jansworld/sprites/...`). Jan's World loads them with relative
+  paths such as `'sprites/...'`; the Phaser config sets `loader.baseURL` to `import.meta.env.BASE_URL`.
+- API endpoints (Cloudflare Pages Functions) live in `functions/jansworld/api/` and are served at
+  `/jansworld/api/...`.
 - GoudaRacer's map, `public/goudaracer/gouda-map.json`, is generated from OpenStreetMap: run
   `node scripts/goudaracer/fetch-osm.mjs <raw.json>` (about 60 MB, do not commit it), then
   `node scripts/goudaracer/build-map.mjs <raw.json>`. Keep the "© OpenStreetMap" credit in the game. Mission
   places are in `src/goudaracer/missions.js`. In the browser console, `goudaracer.state` shows the live game state.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
-  endpoints under `functions/api/goudaracer/`. All games share one origin, so the Jan's World login session in
-  `localStorage` can be reused.
+  endpoints under `functions/jansworld/api/goudaracer/`. All games share one origin, so the Jan's World login
+  session in `localStorage` can be reused.
 - A new game gets its own `<name>/index.html`, an entry in `vite.config.js` and a tile on the landing page.
 
 ## Working with several agents at the same time
@@ -91,7 +99,7 @@ way:
 
   A successful merge answers with `"merged": true`.
 - If Cloudflare Pages preview deployments are on, a pushed branch can be played before the merge at
-  `https://<branch-name-with-slashes-as-dashes>.jansworld.pages.dev`.
+  `https://<branch-name-with-slashes-as-dashes>.jansworld.pages.dev/jansworld/`.
 
 ### Cleaning up
 

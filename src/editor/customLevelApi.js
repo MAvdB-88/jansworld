@@ -12,7 +12,7 @@ async function call(action, extra = {}) {
     return { success: false, error: 'Je bent niet ingelogd.' };
   }
   try {
-    const res = await fetch('/api/customLevels', {
+    const res = await fetch(`${import.meta.env.BASE_URL}api/customLevels`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

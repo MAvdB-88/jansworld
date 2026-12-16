@@ -1,6 +1,6 @@
 /**
  * Get top scores from the leaderboard
- * GET /api/getLeaderboard?limit=10
+ * GET /jansworld/api/getLeaderboard?limit=10
  */
 export async function onRequestGet(context) {
   try {

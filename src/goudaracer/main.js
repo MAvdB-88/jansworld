@@ -140,7 +140,7 @@ function showMenu() {
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? '🚗' : '🔒'}</span><span class="label">Rijden in de kaasauto</span></button>
-    <a class="btn small" href="/">← Jan's spellen</a>
+    <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
     <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
   `, handlers);
 }
@@ -648,7 +648,7 @@ function frame(now) {
 
 async function init() {
   try {
-    map = await loadMap('/goudaracer/gouda-map.json');
+    map = await loadMap(`${import.meta.env.BASE_URL}goudaracer/gouda-map.json`);
   } catch (err) {
     $('loading-text').textContent = `Oeps, de kaart kon niet laden. ${err.message}`;
     return;
