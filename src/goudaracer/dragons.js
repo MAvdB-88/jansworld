@@ -1,8 +1,8 @@
 /**
- * Coloured dragons to collect, hidden all over Gouda. Every player finds them in the same places: they are
- * placed on the roads with a fixed random seed. A dragon's colour says what it is worth. Dragons also come
- * from stars: every star earned in a mission or sprint is worth one dragon. Dragons pay for the cars in the
- * garage.
+ * Coloured dragons to collect, hidden all over Gouda. Every player finds them in the same places (SPOTS,
+ * as latitude and longitude, so rebuilding the map does not move them). A dragon's colour says what it is
+ * worth; the ones on small paths and cycle paths are worth more. Dragons also come from stars: every star
+ * earned in a mission or sprint is worth one dragon. Dragons pay for the cars in the garage.
  *
  * Found dragons are kept in progress.dragons as ids like "red-7": the colour is in the id, so the worth
  * of a saved dragon is known without the map.
@@ -16,15 +16,28 @@ export const KINDS = {
   rainbow: { value: 10, name: 'regenboog', body: '#b05ce8', dark: '#5b2a8a', belly: '#ffffff', rainbow: true }
 };
 
-const COUNT = 45;
-const SPACING = 220; // metres between dragons, at least
-const EDGE_MARGIN = 250; // keep away from the edge of the map
 const PICKUP = 5.5; // metres
 const SIZE = 8; // metres from wing tip to tail
-const SEED = 20261216;
-// Small paths are better hiding places: the dragons there are worth more
-const HIDDEN = new Set(['footway', 'path', 'cycleway', 'track', 'pedestrian', 'bridleway']);
-const SKIP = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link', 'steps']);
+
+// [colour, latitude, longitude]; the n-th dragon of a colour has the id "<colour>-<n>", so never reorder or
+// remove entries (that would change which dragons players have found): only add new ones at the end
+const SPOTS = [
+  ['green', 52.007391, 4.710856], ['green', 52.009491, 4.711331], ['gold', 52.040155, 4.662546],
+  ['green', 52.012616, 4.704836], ['green', 52.023501, 4.682003], ['blue', 52.001878, 4.670001],
+  ['green', 52.018862, 4.695961], ['blue', 52.018745, 4.666177], ['green', 52.012468, 4.664979],
+  ['blue', 52.033197, 4.687079], ['red', 52.010068, 4.66302], ['red', 52.000225, 4.718556],
+  ['green', 52.032531, 4.707939], ['red', 52.016742, 4.692159], ['blue', 52.016321, 4.664742],
+  ['blue', 52.022737, 4.710916], ['blue', 52.026622, 4.692863], ['blue', 52.009729, 4.750255],
+  ['green', 52.035148, 4.664213], ['gold', 52.005085, 4.733932], ['blue', 52.005312, 4.721519],
+  ['green', 52.018294, 4.734529], ['blue', 52.032386, 4.712333], ['gold', 52.004035, 4.749895],
+  ['red', 52.022306, 4.718494], ['gold', 52.000201, 4.696532], ['blue', 52.028461, 4.687332],
+  ['blue', 52.007485, 4.695742], ['blue', 52.034261, 4.699114], ['rainbow', 52.032123, 4.699908],
+  ['gold', 52.016218, 4.700955], ['rainbow', 52.024619, 4.668119], ['gold', 51.998931, 4.751072],
+  ['blue', 52.011418, 4.685514], ['green', 52.028246, 4.662072], ['red', 51.999218, 4.756528],
+  ['green', 51.999402, 4.691667], ['green', 52.03995, 4.687856], ['green', 52.010225, 4.668658],
+  ['green', 52.007996, 4.706936], ['green', 52.028988, 4.716231], ['blue', 52.014885, 4.658707],
+  ['green', 52.027972, 4.707709], ['blue', 52.017975, 4.710293], ['green', 52.030593, 4.704512]
+];
 
 /** Worth of a found dragon from its id, e.g. "red-7" is worth 3 */
 export function dragonValue(id) {
@@ -38,51 +51,14 @@ export function dragonCount(progress) {
   return { fromStars, found, total: fromStars + found };
 }
 
-function random(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pickKind(rnd, hidden) {
-  const r = rnd();
-  if (hidden) return r < 0.25 ? 'green' : r < 0.5 ? 'blue' : r < 0.75 ? 'red' : r < 0.95 ? 'gold' : 'rainbow';
-  return r < 0.5 ? 'green' : r < 0.78 ? 'blue' : r < 0.93 ? 'red' : 'gold';
-}
-
-/** The dragons' places: always the same for the same map */
+/** The dragons' places on the map */
 function placeDragons(map) {
-  const rnd = random(SEED);
-  const b = map.bounds;
-  const edges = map.edges.filter((e) => e.len > 15 && e.road.bikeOK && !SKIP.has(e.road.kind) &&
-    e.pts[0] > b.minX + EDGE_MARGIN && e.pts[0] < b.maxX - EDGE_MARGIN &&
-    e.pts[1] > b.minY + EDGE_MARGIN && e.pts[1] < b.maxY - EDGE_MARGIN);
-  const total = edges.reduce((a, e) => a + e.len, 0);
-  const spots = [];
   const counts = {};
-  for (let attempt = 0; attempt < 4000 && spots.length < COUNT; attempt++) {
-    // A random point along all roads together, so busy parts of town do not get more than their share
-    let r = rnd() * total;
-    let edge = edges[edges.length - 1];
-    for (const e of edges) {
-      r -= e.len;
-      if (r <= 0) {
-        edge = e;
-        break;
-      }
-    }
-    const p = map.pointAt(edge, edge.len * (0.2 + rnd() * 0.6));
-    if (spots.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < SPACING)) continue;
-    const kind = pickKind(rnd, HIDDEN.has(edge.road.kind));
+  return SPOTS.map(([kind, lat, lon], i) => {
     counts[kind] = (counts[kind] || 0) + 1;
-    spots.push({ id: `${kind}-${counts[kind]}`, kind, x: p.x, y: p.y, phase: rnd() * Math.PI * 2 });
-  }
-  return spots;
+    const p = map.project(lat, lon);
+    return { id: `${kind}-${counts[kind]}`, kind, x: p.x, y: p.y, phase: (i * 2.399) % (Math.PI * 2) };
+  });
 }
 
 /** A cute dragon seen from the side, drawn once per colour into a small canvas */

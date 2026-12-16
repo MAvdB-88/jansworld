@@ -211,6 +211,15 @@ export class Traffic {
     }
   }
 
+  /** Driven over by the monster truck: flat for a moment (it pops back up), and it waits a little */
+  squash(car) {
+    if (car.squash > 0.5) return false;
+    car.squash = 1;
+    car.pause = Math.max(car.pause, 1.6);
+    car.speed = 0;
+    return true;
+  }
+
   /** A computer car as a body for crash.collide */
   body(car) {
     const size = SIZES[car.type];
@@ -338,6 +347,7 @@ export class Traffic {
         }
       }
       if (car.knocked) this.settle(car, dt);
+      if (car.squash) car.squash = Math.max(0, car.squash - dt / 1.6);
       if (car.route.length) this.placeCar(car, false);
       if (car.obstacle) {
         car.obstacle.x = car.x;
@@ -358,7 +368,7 @@ export class Traffic {
   draw(ctx, view, time) {
     for (const car of this.cars) {
       if (car.x < view.minX - 12 || car.x > view.maxX + 12 || car.y < view.minY - 12 || car.y > view.maxY + 12) continue;
-      drawVehicle(ctx, car.type === 'ai' ? 'ai' : car.type, car.x, car.y, car.angle, { time, color: car.color, speed: car.speed });
+      drawVehicle(ctx, car.type === 'ai' ? 'ai' : car.type, car.x, car.y, car.angle, { time, color: car.color, speed: car.speed, squash: car.squash });
     }
   }
 }

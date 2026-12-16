@@ -9,6 +9,9 @@ import { circleRow } from './crash.js';
 export const SPECS = {
   bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55, mass: 100 },
   car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
+  // From the garage: fast and nimble, and big, heavy and good off the road
+  racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
+  monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000 },
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
   'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95, mass: 1300 }
 };
@@ -36,6 +39,7 @@ export class Vehicle {
     this.slideX = 0; // sideways speed from being knocked in a crash (m/s)
     this.slideY = 0;
     this.spin = 0; // turning speed from a crash (rad/s)
+    this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
   }
 
   /** This vehicle as a body for crash.collide; world is used to keep it out of buildings and water */
@@ -194,6 +198,7 @@ export class Vehicle {
   update(dt, ctrl, world) {
     const spec = this.spec;
     this.bumped += dt;
+    if (this.bounce > 0) this.bounce = Math.max(0, this.bounce - dt);
     if (this.slideX || this.slideY || this.spin) this.settleKnock(dt, world);
     const onRoad = world.terrainAt(this.x, this.y) === TERRAIN.ROAD;
     const top = spec.maxSpeed * (onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
@@ -294,7 +299,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce });
   }
 }
 
@@ -316,8 +321,16 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   if (type === 'bike' || type === 'police-bike') {
     ctx.scale(1.3, 1.3); // a little larger than life, so it is easy to spot
     drawBike(ctx, type === 'police-bike', opts);
+  } else if (type === 'racecar') drawRaceCar(ctx, opts);
+  else if (type === 'monster') drawMonster(ctx, opts);
+  else {
+    if (opts.squash) {
+      // Driven over by the monster truck: flat as a pancake for a moment, then it pops back up
+      ctx.scale(1 + 0.12 * opts.squash, 1 + 0.35 * opts.squash);
+    }
+    drawCar(ctx, type, opts);
+    if (opts.squash) drawDizzy(ctx, opts.time || 0, opts.squash);
   }
-  else drawCar(ctx, type, opts);
   ctx.restore();
 }
 
@@ -369,6 +382,160 @@ function drawBike(ctx, police, { time = 0, speed = 0 }) {
     ctx.arc(-0.75, 0, 0.14, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+/** Little stars circling over a car that was just driven over */
+function drawDizzy(ctx, time, k) {
+  ctx.globalAlpha = Math.min(1, k * 2);
+  ctx.fillStyle = '#ffe14a';
+  ctx.strokeStyle = '#2a2230';
+  ctx.lineWidth = 0.08;
+  for (let i = 0; i < 3; i++) {
+    const a = time * 5 + (i * Math.PI * 2) / 3;
+    const x = Math.cos(a) * 1.3;
+    const y = Math.sin(a) * 0.8;
+    ctx.beginPath();
+    for (let j = 0; j < 10; j++) {
+      const r = j % 2 ? 0.16 : 0.38;
+      const t = (j * Math.PI) / 5 - Math.PI / 2;
+      ctx.lineTo(x + Math.cos(t) * r, y + Math.sin(t) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Race car from the garage: low and pointy, with wings front and back */
+function drawRaceCar(ctx, { speed = 0 }) {
+  const ink = '#2a2230';
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  roundRect(ctx, -2.05, -0.75, 4.6, 1.75, 0.5);
+  ctx.fill();
+  // Wheels, wide and sticking out
+  ctx.fillStyle = '#1a1a1a';
+  for (const [u, w] of [[1.35, 0.75], [-1.35, 0.9]]) {
+    ctx.fillRect(u - w / 2, -1.02, w, 0.34);
+    ctx.fillRect(u - w / 2, 0.68, w, 0.34);
+  }
+  // Rear wing and front wing
+  ctx.fillStyle = '#1d1d24';
+  roundRect(ctx, -2.3, -1.0, 0.45, 2.0, 0.12);
+  ctx.fill();
+  roundRect(ctx, 1.95, -0.95, 0.35, 1.9, 0.12);
+  ctx.fill();
+  // Body: wide at the back, pointy nose
+  ctx.beginPath();
+  ctx.moveTo(-2.0, -0.75);
+  ctx.lineTo(0.4, -0.72);
+  ctx.quadraticCurveTo(1.6, -0.55, 2.3, -0.18);
+  ctx.lineTo(2.3, 0.18);
+  ctx.quadraticCurveTo(1.6, 0.55, 0.4, 0.72);
+  ctx.lineTo(-2.0, 0.75);
+  ctx.closePath();
+  ctx.fillStyle = '#e2231a';
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 0.14;
+  ctx.stroke();
+  // White racing stripes
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-2.0, -0.28, 4.1, 0.16);
+  ctx.fillRect(-2.0, 0.12, 4.1, 0.16);
+  // Cockpit with the driver's helmet
+  roundRect(ctx, -0.75, -0.42, 1.05, 0.84, 0.3);
+  ctx.fillStyle = 'rgba(25,40,60,0.9)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-0.3, 0, 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fill();
+  ctx.lineWidth = 0.06;
+  ctx.stroke();
+  // Number on the back
+  ctx.beginPath();
+  ctx.arc(-1.45, 0, 0.36, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.save();
+  ctx.translate(-1.45, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 0.55px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('1', 0, 0.03);
+  ctx.restore();
+  // Brake lights
+  ctx.fillStyle = speed < 0.3 ? '#ff3020' : '#8a1a14';
+  ctx.fillRect(-2.3, -0.3, 0.12, 0.6);
+}
+
+/** Monster truck from the garage: huge wheels and a body up high, bouncing after driving over a car */
+function drawMonster(ctx, { time = 0, speed = 0, bounce = 0 }) {
+  const ink = '#2a2230';
+  const hop = bounce > 0 ? Math.sin((bounce / 0.5) * Math.PI) : 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  roundRect(ctx, -2.5 + 0.4 + hop * 0.5, -1.45 + 0.4 + hop * 0.5, 5.2, 2.9, 0.7);
+  ctx.fill();
+  // Big knobbly tyres, turning as it drives
+  const roll = (time * speed * 0.8) % 0.5;
+  for (const u of [1.65, -1.65]) {
+    for (const v of [-1.05, 1.05]) {
+      roundRect(ctx, u - 0.75, v - 0.42, 1.5, 0.84, 0.25);
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fill();
+      ctx.fillStyle = '#444';
+      for (let t = -0.75 + roll; t < 0.75; t += 0.5) ctx.fillRect(u + t, v - 0.42, 0.14, 0.84);
+    }
+  }
+  ctx.save();
+  ctx.scale(1 + hop * 0.12, 1 + hop * 0.12);
+  // Body
+  roundRect(ctx, -2.3, -0.95, 4.6, 1.9, 0.45);
+  ctx.fillStyle = '#7b3fe4';
+  ctx.fill();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 0.16;
+  ctx.stroke();
+  // Yellow lightning flash along each side
+  ctx.fillStyle = '#ffd23f';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(-1.9, side * 0.85);
+    ctx.lineTo(-0.2, side * 0.55);
+    ctx.lineTo(-0.4, side * 0.75);
+    ctx.lineTo(1.6, side * 0.5);
+    ctx.lineTo(0.1, side * 0.8);
+    ctx.lineTo(0.3, side * 0.62);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Cab roof with windscreen, roll bar and lights on top
+  roundRect(ctx, -0.6, -0.72, 1.7, 1.44, 0.3);
+  ctx.fillStyle = '#9a6af0';
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(25,40,60,0.85)';
+  roundRect(ctx, 0.75, -0.6, 0.3, 1.2, 0.1);
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.fillRect(-1.0, -0.85, 0.18, 1.7);
+  ctx.fillStyle = '#fff6c0';
+  for (const v of [-0.6, -0.2, 0.2, 0.6]) {
+    ctx.beginPath();
+    ctx.arc(-0.91, v, 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Headlights and brake lights
+  ctx.fillStyle = '#fff6c0';
+  ctx.fillRect(2.15, -0.8, 0.15, 0.4);
+  ctx.fillRect(2.15, 0.4, 0.15, 0.4);
+  ctx.fillStyle = speed < 0.3 ? '#ff3020' : '#8a1a14';
+  ctx.fillRect(-2.3, -0.8, 0.12, 0.4);
+  ctx.fillRect(-2.3, 0.4, 0.12, 0.4);
+  ctx.restore();
 }
 
 function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0, passenger = false }) {
