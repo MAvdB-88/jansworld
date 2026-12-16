@@ -37,3 +37,11 @@ CREATE TABLE IF NOT EXISTS custom_levels (
 );
 
 CREATE INDEX IF NOT EXISTS idx_custom_levels_player ON custom_levels(player_name);
+
+-- GoudaRacer progress (stars per mission, driving licence) per Jan's World account, as JSON.
+-- The API (functions/jansworld/api/goudaracer/progress.js) also creates this table on first use.
+CREATE TABLE IF NOT EXISTS goudaracer_progress (
+  player_name TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

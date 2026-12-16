@@ -240,6 +240,33 @@
       font-size: 18px;
       font-weight: 700;
     }
+    .field {
+      display: block;
+      margin: 10px 0;
+      text-align: left;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .field input {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      padding: 12px 14px;
+      border: 3px solid rgba(58, 35, 4, 0.35);
+      border-radius: 14px;
+      background: #fff8e1;
+      color: #3a2304;
+      font: inherit;
+      font-size: 20px; /* 16px or more, or iPad Safari zooms in */
+      min-height: 52px;
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .field input:focus { outline: none; border-color: #2f8f3a; }
+    .form-error { min-height: 1.3em; color: #a3170e; font-weight: 800; font-size: 18px; }
+    .btn:disabled { opacity: 0.6; }
     .credits { font-size: 12px; opacity: 0.7; margin-top: 12px; }
     #loading { flex-direction: column; font-size: 24px; font-weight: 800; gap: 12px; }
   </style>

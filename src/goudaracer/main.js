@@ -15,6 +15,9 @@ import { Input } from './input.js';
 import { RouteService } from './routeService.js';
 import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
+import { CloudSave } from './cloudSave.js';
+import { mergeProgress, sameProgress } from './progressMerge.js';
+import { showAccount } from './accountDialog.js';
 import * as sound from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -42,6 +45,7 @@ resize();
 
 const input = new Input(canvas);
 const progress = loadProgress();
+const cloud = new CloudSave(); // progress in the cloud with the Jan's World account
 
 // Game state
 let map;
@@ -53,7 +57,7 @@ let police;
 let routes;
 let minimap;
 let player;
-let mode = 'loading'; // loading, menu, play, paused, done
+let mode = 'loading'; // loading, menu, account, play, paused, done
 let mission = null; // current mission, or null when riding freely
 let target = null; // { x, y, emoji, name }
 let elapsed = 0;
@@ -110,6 +114,46 @@ function hideDialog() {
 
 const starText = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
 
+// ---------- Saving ----------
+
+/** Saves on this device and, when logged in, in the cloud */
+function storeProgress() {
+  saveProgress(progress);
+  syncProgress();
+}
+
+/** Combines this device's progress with the cloud save; resolves true when that worked */
+async function syncProgress() {
+  const saved = await cloud.sync(progress);
+  if (!saved) return false;
+  if (!sameProgress(progress, saved)) {
+    Object.assign(progress, mergeProgress(progress, saved));
+    saveProgress(progress);
+    if (mode === 'menu') showMenu(); // stars or missions earned on another device
+  }
+  return true;
+}
+
+function progressSummary() {
+  const stars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
+  return `⭐ ${stars} ${stars === 1 ? 'ster' : 'sterren'}${progress.license ? ' · 🪪 rijbewijs' : ''}`;
+}
+
+function account() {
+  mode = 'account';
+  showAccount({
+    cloud,
+    showDialog,
+    back: showMenu,
+    syncNow: syncProgress,
+    summary: progressSummary,
+    resetLocal: () => {
+      Object.assign(progress, { stars: {}, license: false, licenseShown: false });
+      saveProgress(progress);
+    }
+  });
+}
+
 // ---------- Menus ----------
 
 function showMenu() {
@@ -133,6 +177,7 @@ function showMenu() {
     ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
     : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
   const handlers = {
+    account,
     'free-bike': () => start(null, 'bike'),
     'free-car': () => {
       if (progress.license) start(null, 'car');
@@ -150,6 +195,9 @@ function showMenu() {
   showDialog(`
     <h1>🧀 GoudaRacer</h1>
     <div class="license">${license}</div>
+    <button class="btn small" id="account">${cloud.playerName
+    ? `☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}`
+    : '💾 Voortgang bewaren'}</button>
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? '🚗' : '🔒'}</span><span class="label">Rijden in de kaasauto</span></button>
@@ -227,7 +275,7 @@ function start(m, vehicleType) {
   if (!progress.hintShown) {
     toast('Zet je vinger op het scherm en schuif waar je heen wilt!', 5);
     progress.hintShown = true;
-    saveProgress(progress);
+    storeProgress();
   } else if (m) {
     toast(`Op naar ${target.name}!`, 3);
   }
@@ -245,7 +293,7 @@ function finishMission() {
   const index = MISSIONS.indexOf(m);
   const earnedLicense = !progress.license && hasAllCyclingMissions(progress);
   if (earnedLicense) progress.license = true;
-  saveProgress(progress);
+  storeProgress();
   const next = MISSIONS[index + 1];
   const late = total > par;
   const handlers = { menu: showMenu, again: () => start(m, m.vehicle) };
@@ -273,7 +321,7 @@ function finishMission() {
 function showLicense() {
   const firstCar = MISSIONS.find((m) => m.vehicle === 'car');
   progress.licenseShown = true;
-  saveProgress(progress);
+  storeProgress();
   sound.fanfare();
   showDialog(`
     <div class="big">🪪🚗</div>
@@ -742,6 +790,7 @@ async function init() {
   $('loading').classList.add('hidden');
   if (progress.license && !progress.licenseShown) showLicense();
   else showMenu();
+  syncProgress(); // brings in what was earned on another device
   requestAnimationFrame(frame);
 }
 
