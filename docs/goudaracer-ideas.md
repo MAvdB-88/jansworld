@@ -15,11 +15,48 @@ GoudaRacer. Ticked items are in the game.
 - [ ] **Speed traps**: pass a camera point as fast as you can and beat your best speed there.
 
 ## Collecting and exploring
-- [x] **Collectibles across the map**: coloured dragons hidden all over Gouda.
+- [x] **Collectibles across the map**: 350 coloured dragons hidden all over Gouda; the nearest ones always show on the minimap.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels, rooftop routes.
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.
+- [ ] **Endless map**: keep loading map pieces while you drive, so the world doesn't end. See
+  [Endless map](#endless-map) below.
+
+## Endless map
+
+Today the map is one fixed rectangle of about 7.3 by 5.6 km: the `BBOX` in `scripts/goudaracer/build-map.mjs`
+and `fetch-osm.mjs`, from 51.993 to 52.043 N and 4.655 to 4.762 E. It reaches into Waddinxveen. Past the edge
+nothing holds the car in (`map.inBounds` is never called): roads stop at the cut line and the car drives on over
+plain green. The idea is to stream the map in tiles of about 1 km around the car.
+
+**In the game** (needed whichever source is used): everything now assumes one map loaded at the start. The
+road graph and edge grid (`map.js`) and the drawing chunks (`render.js`) are indexed from the map's corner. The
+route worker gets the whole graph once (`routing.js`, `routeWorker.js`), and traffic lights, speed cameras and
+the minimap are built once in `main.js`. To make that tile-based:
+- Join roads at tile edges by OpenStreetMap node id. If each tile owns the road segments inside it, a new
+  tile only adds edges and never changes existing ones.
+- Send new roads to the route worker as tiles arrive.
+- Add traffic lights, cameras and crossings for each new tile.
+- Drop tiles far behind the car, for memory on the iPad.
+
+The fixed projection around Gouda stays accurate enough for about 100 km.
+
+**Where tiles come from**, as tested in December 2026:
+- **Live from Overpass** (through a caching Cloudflare function): full detail and the whole world, but too
+  slow and unreliable. overpass-api.de and one mirror answered "at capacity". The other mirror took 27 s for
+  one 1 km tile of 1.9 MB.
+- **Tiles built in advance (recommended)**: process an OpenStreetMap download of a large region
+  (Geofabrik: Zuid-Holland and Utrecht, or the whole Netherlands) with the `build-map.mjs` logic. Host the
+  tiles on Cloudflare (probably R2, which needs turning on in the dashboard). This is fast, reliable and keeps
+  full detail: lanes, traffic lights and speed limits. Today's map uses about 110 KB per km².
+- **Live vector tiles** (OpenFreeMap): fast, and covers the whole world, but has no traffic lights, lanes or
+  speed limits. Roads would have to be joined by matching coordinates.
+
+**Steps**:
+1. Split today's map into tiles that load around the car. The game plays the same.
+2. Stream in tiles for a larger region, starting with about 20 km around Gouda.
+3. Drop far-away tiles, build the minimap from tiles, and get traffic and police working in new areas.
 
 ## Jobs and deliveries
 - [ ] **Delivery runs**: pick up a pizza, parcel or passenger and drop it off before the timer runs out,
