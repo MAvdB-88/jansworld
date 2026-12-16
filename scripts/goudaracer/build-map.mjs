@@ -1,0 +1,387 @@
+// Turns raw OpenStreetMap data for Gouda (from fetch-osm.mjs) into the compact map the game loads.
+//
+//   node scripts/goudaracer/build-map.mjs <raw.json> [public/goudaracer/gouda-map.json]
+//
+// Road entries: [kind, width (dm), flags, maxspeed, name, sides, ...nodes]; sides bits: 1 cycle lane left,
+// 2 cycle lane right, 4 sidewalk left, 8 sidewalk right (relative to the stored node order).
+// Coordinates are projected to metres around ORIGIN (x east, y south, so north is up on screen) and
+// stored as whole decimetres. Polygons and lines are delta-encoded: [x0, y0, dx1, dy1, ...].
+// Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
+
+import { readFile, writeFile } from 'node:fs/promises';
+
+const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
+if (!input) {
+  console.error('Usage: node scripts/goudaracer/build-map.mjs <raw.json> [output.json]');
+  process.exit(1);
+}
+
+// Keep in step with BBOX in fetch-osm.mjs
+const BBOX = { south: 51.993, west: 4.655, north: 52.043, east: 4.762 };
+const ORIGIN = { lat: 52.018, lon: 4.7085 };
+const KY = 111132.954 - 559.822 * Math.cos(2 * ORIGIN.lat * Math.PI / 180);
+const KX = 111412.84 * Math.cos(ORIGIN.lat * Math.PI / 180);
+const project = (lat, lon) => [Math.round((lon - ORIGIN.lon) * KX * 10), Math.round((ORIGIN.lat - lat) * KY * 10)];
+
+const raw = JSON.parse(await readFile(input, 'utf8'));
+const nodes = new Map();
+const ways = new Map();
+const relations = [];
+for (const e of raw.elements) {
+  if (e.type === 'node') {
+    const prev = nodes.get(e.id);
+    nodes.set(e.id, { xy: project(e.lat, e.lon), tags: e.tags || prev?.tags });
+  } else if (e.type === 'way') {
+    ways.set(e.id, e);
+  } else if (e.type === 'relation') {
+    relations.push(e);
+  }
+}
+
+// ---------- Helpers ----------
+
+const table = () => {
+  const list = [];
+  const index = new Map();
+  return {
+    list,
+    id(value) {
+      if (!index.has(value)) {
+        index.set(value, list.length);
+        list.push(value);
+      }
+      return index.get(value);
+    }
+  };
+};
+
+function deltaEncode(points) {
+  const out = [];
+  let px = 0;
+  let py = 0;
+  points.forEach(([x, y], i) => {
+    out.push(i === 0 ? x : x - px, i === 0 ? y : y - py);
+    px = x;
+    py = y;
+  });
+  return out;
+}
+
+// Douglas-Peucker on [x, y] points (decimetres)
+function simplify(points, tolerance) {
+  if (points.length <= 3) return points;
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const stack = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = points[a];
+    const [bx, by] = points[b];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    let worst = -1;
+    let worstDist = tolerance;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs((points[i][0] - ax) * dy - (points[i][1] - ay) * dx) / len;
+      if (d > worstDist) {
+        worst = i;
+        worstDist = d;
+      }
+    }
+    if (worst >= 0) {
+      keep[worst] = 1;
+      stack.push([a, worst], [worst, b]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+// Simplifies a closed ring (first point equals last) by splitting it at the point farthest from the start
+function simplifyRing(points, tolerance) {
+  let far = 0;
+  let farDist = -1;
+  points.forEach(([x, y], i) => {
+    const d = (x - points[0][0]) ** 2 + (y - points[0][1]) ** 2;
+    if (d > farDist) {
+      far = i;
+      farDist = d;
+    }
+  });
+  if (far === 0) return points;
+  return [...simplify(points.slice(0, far + 1), tolerance).slice(0, -1), ...simplify(points.slice(far), tolerance)];
+}
+
+const wayPoints = (way) => way.nodes.map((id) => nodes.get(id).xy);
+const isClosed = (way) => way.nodes.length > 3 && way.nodes[0] === way.nodes[way.nodes.length - 1];
+
+// Joins the member ways of a multipolygon into closed rings
+function assembleRings(memberWays) {
+  const pending = memberWays.map((w) => [...w.nodes]);
+  const rings = [];
+  while (pending.length) {
+    let ring = pending.shift();
+    let grown = true;
+    while (ring[0] !== ring[ring.length - 1] && grown) {
+      grown = false;
+      for (let i = 0; i < pending.length; i++) {
+        const seg = pending[i];
+        const end = ring[ring.length - 1];
+        if (seg[0] === end) ring = ring.concat(seg.slice(1));
+        else if (seg[seg.length - 1] === end) ring = ring.concat([...seg].reverse().slice(1));
+        else if (seg[seg.length - 1] === ring[0]) ring = seg.concat(ring.slice(1));
+        else if (seg[0] === ring[0]) ring = [...seg].reverse().concat(ring.slice(1));
+        else continue;
+        pending.splice(i, 1);
+        grown = true;
+        break;
+      }
+    }
+    if (ring.length > 3) rings.push(ring.map((id) => nodes.get(id).xy));
+  }
+  return rings;
+}
+
+// ---------- Areas ----------
+
+function areaType(tags) {
+  if (!tags) return null;
+  if (tags.natural === 'water' || tags.waterway === 'riverbank' || ['basin', 'reservoir'].includes(tags.landuse)) return 'water';
+  if (tags.man_made === 'bridge') return 'bridge';
+  if (tags.amenity === 'parking') return 'parking';
+  if (tags.highway && tags.area === 'yes' && ['pedestrian', 'footway', 'service', 'living_street'].includes(tags.highway)) return 'plaza';
+  if (tags.railway === 'platform' || tags.highway === 'platform') return 'platform';
+  if (['pitch', 'track'].includes(tags.leisure)) return 'pitch';
+  if (tags.leisure === 'playground') return 'playground';
+  if (tags.leisure === 'park' || tags.leisure === 'garden' || tags.leisure === 'golf_course') return 'park';
+  if (tags.leisure === 'sports_centre') return 'sports';
+  if (['wood', 'scrub'].includes(tags.natural) || tags.landuse === 'forest') return 'wood';
+  if (tags.natural === 'wetland') return 'wetland';
+  if (['grass', 'village_green', 'recreation_ground', 'flowerbed'].includes(tags.landuse) || tags.natural === 'grassland') return 'grass';
+  if (['farmland', 'meadow', 'orchard', 'plant_nursery', 'greenhouse_horticulture'].includes(tags.landuse)) return 'farmland';
+  if (tags.landuse === 'allotments') return 'allotments';
+  if (tags.landuse === 'cemetery') return 'cemetery';
+  if (['residential', 'farmyard'].includes(tags.landuse)) return 'residential';
+  if (['commercial', 'retail'].includes(tags.landuse)) return 'commercial';
+  if (['industrial', 'railway', 'construction', 'brownfield', 'depot', 'garages'].includes(tags.landuse)) return 'industrial';
+  return null;
+}
+
+// Draw order of areas, lowest first
+const AREA_ORDER = ['residential', 'commercial', 'industrial', 'farmland', 'allotments', 'cemetery', 'grass', 'wetland',
+  'park', 'wood', 'sports', 'pitch', 'playground', 'water', 'parking', 'plaza', 'platform', 'bridge'];
+
+const areas = [];
+for (const way of ways.values()) {
+  const type = areaType(way.tags);
+  if (!type || !isClosed(way) || way.tags.building) continue;
+  if (type === 'plaza' || type === 'water' || type === 'bridge' ? false : way.tags.highway) continue;
+  areas.push({ type, rings: [wayPoints(way)] });
+}
+for (const rel of relations) {
+  const type = areaType(rel.tags);
+  if (!type || rel.tags.type !== 'multipolygon') continue;
+  const members = (role) => rel.members.filter((m) => m.type === 'way' && m.role === role && ways.has(m.ref)).map((m) => ways.get(m.ref));
+  const rings = [...assembleRings(members('outer')), ...assembleRings(members('inner'))];
+  if (rings.length) areas.push({ type, rings });
+}
+areas.sort((a, b) => AREA_ORDER.indexOf(a.type) - AREA_ORDER.indexOf(b.type));
+const areaTypes = table();
+AREA_ORDER.forEach((t) => areaTypes.id(t));
+const areaOut = areas.map((a) => [areaTypes.id(a.type), ...a.rings.map((r) => deltaEncode(simplifyRing(r, 3).slice(0, -1)))]);
+
+// ---------- Buildings ----------
+
+// Building style: 0 house (tiled roof), 1 flats, 2 shop/office/industry, 3 church/monument, 4 shed/garage, 5 school
+function buildingStyle(tags) {
+  const b = tags.building;
+  if (['church', 'cathedral', 'chapel'].includes(b) || tags.amenity === 'place_of_worship' || tags.historic) return 3;
+  if (['school', 'university', 'college', 'kindergarten'].includes(b) || tags.amenity === 'school') return 5;
+  if (['shed', 'garage', 'garages', 'carport', 'hut', 'greenhouse', 'roof', 'kiosk'].includes(b)) return 4;
+  if (['apartments', 'residential', 'dormitory'].includes(b)) return 1;
+  if (['industrial', 'commercial', 'retail', 'office', 'warehouse', 'supermarket', 'public', 'civic', 'hospital', 'train_station', 'transportation', 'sports_hall'].includes(b)) return 2;
+  return 0;
+}
+
+const buildings = [];
+for (const way of ways.values()) {
+  const tags = way.tags;
+  if (!tags?.building || !isClosed(way) || tags.building === 'construction' || tags.layer < 0) continue;
+  const pts = simplifyRing(wayPoints(way), 2.5);
+  if (pts.length < 4) continue;
+  const levels = Math.max(1, Math.min(12, Math.round(parseFloat(tags['building:levels']) || (buildingStyle(tags) === 4 ? 1 : 2))));
+  buildings.push([buildingStyle(tags) * 16 + levels, ...deltaEncode(pts.slice(0, -1))]);
+}
+
+// ---------- Roads ----------
+
+const ROAD_KINDS = ['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
+  'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service', 'busway', 'pedestrian', 'track',
+  'cycleway', 'bridleway', 'footway', 'path', 'steps'];
+const kindTable = table();
+ROAD_KINDS.forEach((k) => kindTable.id(k));
+const names = table();
+names.id('');
+
+const F_ONEWAY = 1;
+const F_BRIDGE = 2;
+const F_ROUNDABOUT = 4;
+const F_BIKE_CONTRAFLOW = 8;
+const F_STONES = 16;
+const F_NO_CARS = 32;
+const F_NO_BIKES = 64;
+const F_TUNNEL = 128;
+const F_SERVICE_MINOR = 256;
+
+function defaultWidth(kind, tags, oneway) {
+  const lanes = parseInt(tags.lanes, 10);
+  const perLane = { motorway: 3.6, motorway_link: 3.8, trunk: 3.5, trunk_link: 3.6, primary: 3.3, primary_link: 3.5, secondary: 3.2, secondary_link: 3.4, tertiary: 3.0, tertiary_link: 3.2 }[kind];
+  if (perLane) {
+    const n = lanes > 0 ? lanes : (oneway || kind.endsWith('_link') ? 1 : 2);
+    return n * perLane + (kind.startsWith('motorway') ? 1.5 : 0.4);
+  }
+  if (kind === 'unclassified' || kind === 'residential') return oneway ? 3.8 : 5.2;
+  if (kind === 'living_street') return 4.6;
+  if (kind === 'service') return ['driveway', 'alley'].includes(tags.service) ? 3 : tags.service === 'parking_aisle' ? 5 : 3.8;
+  if (kind === 'busway') return 3.5;
+  if (kind === 'pedestrian') return 4.5;
+  if (kind === 'track') return 3;
+  if (kind === 'cycleway') return oneway ? 2.1 : 2.8;
+  if (kind === 'bridleway') return 2;
+  if (kind === 'footway') return 1.7;
+  return 1.5; // path, steps
+}
+
+const isNo = (v) => ['no', 'private', 'agricultural', 'forestry', 'delivery'].includes(v);
+const isLane = (v) => v === 'lane' || v === 'shared_lane';
+
+const roadNodeIndex = new Map();
+const roadNodes = [];
+const nodeIdx = (id) => {
+  if (!roadNodeIndex.has(id)) {
+    roadNodeIndex.set(id, roadNodes.length / 2);
+    roadNodes.push(...nodes.get(id).xy);
+  }
+  return roadNodeIndex.get(id);
+};
+
+const roads = [];
+const roadWayOf = new Map(); // OSM way id -> road nodes (in stored order), for traffic lights
+for (const way of ways.values()) {
+  const tags = way.tags || {};
+  let kind = tags.highway;
+  if (!ROAD_KINDS.includes(kind) || tags.area === 'yes' || way.nodes.length < 2) continue;
+  if (kind === 'path' && tags.bicycle === 'designated') kind = 'cycleway';
+  let ids = [...way.nodes];
+  const oneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === '-1' || tags.junction === 'roundabout' || (kind.startsWith('motorway') && tags.oneway !== 'no');
+  let left = isLane(tags['cycleway:left']) || isLane(tags['cycleway:both']) || isLane(tags.cycleway);
+  let right = isLane(tags['cycleway:right']) || isLane(tags['cycleway:both']) || isLane(tags.cycleway);
+  const walk = (side) => tags[`sidewalk:${side}`] === 'yes' || tags['sidewalk:both'] === 'yes' || tags.sidewalk === side || tags.sidewalk === 'both';
+  let walkLeft = walk('left');
+  let walkRight = walk('right');
+  if (tags.oneway === '-1') {
+    ids.reverse();
+    [left, right] = [right, left];
+    [walkLeft, walkRight] = [walkRight, walkLeft];
+  }
+  let flags = 0;
+  if (oneway) flags |= F_ONEWAY;
+  if (tags.bridge && tags.bridge !== 'no') flags |= F_BRIDGE;
+  if (tags.tunnel && tags.tunnel !== 'no') flags |= F_TUNNEL;
+  if (tags.junction === 'roundabout') flags |= F_ROUNDABOUT;
+  if (tags['oneway:bicycle'] === 'no') flags |= F_BIKE_CONTRAFLOW;
+  if (['sett', 'paving_stones', 'cobblestone', 'unhewn_cobblestone', 'bricks', 'paving_stones:30'].includes(tags.surface)) flags |= F_STONES;
+  const carKind = ROAD_KINDS.indexOf(kind) <= ROAD_KINDS.indexOf('service');
+  if (!carKind || kind === 'busway' || isNo(tags.motor_vehicle) || isNo(tags.motorcar) || isNo(tags.vehicle) || isNo(tags.access)) flags |= F_NO_CARS;
+  if (kind.startsWith('motorway') || kind.startsWith('trunk') || tags.bicycle === 'no' || kind === 'steps') flags |= F_NO_BIKES;
+  if (kind === 'service' && ['driveway', 'parking_aisle', 'drive-through', 'alley'].includes(tags.service)) flags |= F_SERVICE_MINOR;
+  const w = parseFloat(String(tags.width || '').replace(',', '.'));
+  const width = w >= 1 && w <= 30 ? w : defaultWidth(kind, tags, oneway);
+  const maxspeed = parseInt(tags.maxspeed, 10) || 0;
+  const name = names.id(tags.name || tags['bridge:name'] || '');
+  roads.push([kindTable.id(kind), Math.round(width * 10), flags, maxspeed, name, (left ? 1 : 0) | (right ? 2 : 0) | (walkLeft ? 4 : 0) | (walkRight ? 8 : 0), ...ids.map(nodeIdx)]);
+  roadWayOf.set(way.id, ids);
+}
+
+// ---------- Traffic lights and crossings ----------
+
+// A signal is stored as [node, fromNode]: traffic arriving at node from fromNode stops there.
+const signals = [];
+const crossings = [];
+const signalSeen = new Set();
+for (const [id, ids] of roadWayOf) {
+  const way = ways.get(id);
+  ids.forEach((nid, i) => {
+    const tags = nodes.get(nid).tags;
+    if (!tags) return;
+    if (tags.highway === 'traffic_signals') {
+      // traffic_signals:direction is relative to the OSM way's direction; ids may have been reversed
+      const reversed = ids[0] !== way.nodes[0];
+      let dir = tags['traffic_signals:direction'];
+      if (reversed && dir === 'forward') dir = 'backward';
+      else if (reversed && dir === 'backward') dir = 'forward';
+      const from = [];
+      if (dir !== 'backward' && i > 0) from.push(ids[i - 1]);
+      if (dir !== 'forward' && i < ids.length - 1) from.push(ids[i + 1]);
+      for (const f of from) {
+        const key = `${nid}:${f}`;
+        if (signalSeen.has(key)) continue;
+        signalSeen.add(key);
+        signals.push(nodeIdx(nid), nodeIdx(f));
+      }
+    }
+    if ((tags.highway === 'crossing' || tags.crossing) && !crossings.includes(nodeIdx(nid))) {
+      const marks = tags['crossing:markings'];
+      const type = marks === 'zebra' || tags.crossing === 'zebra' || tags.crossing_ref === 'zebra' ? 1
+        : tags.crossing === 'traffic_signals' || marks === 'dashes' || marks === 'dots' ? 2 : 0;
+      if (type) crossings.push(nodeIdx(nid), type);
+    }
+  });
+}
+
+// ---------- Lines: waterways and railways ----------
+
+const lineTypes = table();
+const lines = [];
+for (const way of ways.values()) {
+  const tags = way.tags || {};
+  if (tags.tunnel && tags.tunnel !== 'no') continue;
+  let type = null;
+  let width = 0;
+  if (tags.waterway && ['river', 'canal', 'stream', 'ditch', 'drain'].includes(tags.waterway)) {
+    type = 'water';
+    width = parseFloat(tags.width) || { river: 25, canal: 8, stream: 3, ditch: 2, drain: 2 }[tags.waterway];
+  } else if (tags.railway === 'rail' && !(tags.service && tags.service !== 'main')) {
+    type = 'rail';
+    width = 3.2;
+  }
+  if (!type) continue;
+  lines.push([lineTypes.id(type), Math.round(width * 10), ...deltaEncode(simplify(wayPoints(way), 3))]);
+}
+
+// ---------- Output ----------
+
+const [minX, maxY] = project(BBOX.south, BBOX.west);
+const [maxX, minY] = project(BBOX.north, BBOX.east);
+const map = {
+  v: 1,
+  attribution: '© OpenStreetMap contributors (ODbL)',
+  origin: [ORIGIN.lat, ORIGIN.lon],
+  k: [KX, KY],
+  bounds: [minX / 10, minY / 10, maxX / 10, maxY / 10],
+  kinds: kindTable.list,
+  names: names.list,
+  areaTypes: areaTypes.list,
+  lineTypes: lineTypes.list,
+  nodes: roadNodes,
+  roads,
+  signals,
+  crossings,
+  areas: areaOut,
+  lines,
+  buildings
+};
+const json = JSON.stringify(map);
+await writeFile(output, json);
+console.log(`Wrote ${output}: ${(json.length / 1e6).toFixed(2)} MB, ${roads.length} roads, ${signals.length / 2} traffic lights, ` +
+  `${buildings.length} buildings, ${areaOut.length} areas, ${lines.length} lines`);

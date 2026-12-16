@@ -1,161 +1,637 @@
 /**
- * GoudaRacer placeholder: a cheese car on an endless road. Drag a finger (or use the arrow keys) to
- * steer. The real game will replace this.
+ * GoudaRacer: a top-down racing game on the real streets of Gouda. You start on your bike and do
+ * missions (school, drum lessons, scouting); finishing them earns your driving licence and the cheese
+ * car. Traffic lights work, computer cars drive around, and breaking the traffic rules brings the police.
  */
 
-const canvas = document.getElementById('track');
+import { loadMap, F } from './map.js';
+import { MapRenderer } from './render.js';
+import { TrafficLights } from './lights.js';
+import { Traffic } from './traffic.js';
+import { Vehicle } from './vehicle.js';
+import { Rules, OFFENCES } from './rules.js';
+import { Police } from './police.js';
+import { Input } from './input.js';
+import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
+import * as sound from './audio.js';
+
+const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+const $ = (id) => document.getElementById(id);
+
+const MINI_SCALE = 0.3; // minimap pixels per metre
+const MINI_RADIUS = 82;
+const CAUGHT_PENALTY = 20;
+const ARRIVE_DIST = 10;
 
 let width = 0;
 let height = 0;
+let dpr = 1;
 
 function resize() {
-  const dpr = window.devicePixelRatio || 1;
+  dpr = Math.min(2, window.devicePixelRatio || 1);
   width = window.innerWidth;
   height = window.innerHeight;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resize);
 resize();
 
-const SPEED = 420; // pixels per second the road scrolls
-const STEER_SPEED = 700; // pixels per second the car moves sideways
+const input = new Input(canvas);
+const progress = loadProgress();
 
-const car = { x: width / 2, tilt: 0 };
-let targetX = null; // where the finger is, or null
-const keys = { left: false, right: false };
-let distance = 0;
+// Game state
+let map;
+let renderer;
+let lights;
+let traffic;
+let rules;
+let police;
+let minimap;
+let player;
+let mode = 'loading'; // loading, menu, play, paused, done
+let mission = null; // current mission, or null when riding freely
+let target = null; // { x, y, emoji, name }
+let elapsed = 0;
+let par = 0;
+let penalty = 0;
+let frozen = 0;
+let routeLine = null;
+let routeTimer = 0;
+let time = 0;
+const cam = { x: 0, y: 0, zoom: 1 };
 
-function road() {
-  const w = Math.min(width * 0.8, 520);
-  return { left: (width - w) / 2, width: w };
+// ---------- Helpers ----------
+
+function placePoint(place, vehicle = 'bike') {
+  const p = map.project(place.lat, place.lon);
+  const ok = (e) => (vehicle === 'car' ? e.road.carOK : e.road.bikeOK) && !['steps', 'footway', 'path', 'track'].includes(e.road.kind);
+  const hit = map.nearestEdge(p.x, p.y, 250, ok);
+  if (!hit) return { x: p.x, y: p.y, dx: 1, dy: 0 };
+  // Keep right, as in the Netherlands
+  const side = hit.edge.road.flags & F.ONEWAY ? 0 : hit.edge.road.width / 4;
+  return { x: hit.x - hit.dy * side, y: hit.y + hit.dx * side, dx: hit.dx, dy: hit.dy };
 }
 
-// Steering with a finger or mouse: the car drives towards the pointer
-canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture(e.pointerId);
-  targetX = e.clientX;
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (targetX !== null) targetX = e.clientX;
-});
-const release = () => { targetX = null; };
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
+function formatTime(t) {
+  const s = Math.max(0, Math.round(t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowLeft') keys.left = true;
-  if (e.key === 'ArrowRight') keys.right = true;
+let toastTimer = 0;
+function toast(html, seconds = 3, cls = '') {
+  const el = $('toast');
+  el.innerHTML = html;
+  el.className = cls;
+  toastTimer = seconds;
+}
+
+function showDialog(html, handlers = {}) {
+  $('dialog-panel').innerHTML = html;
+  $('dialog').classList.remove('hidden');
+  for (const [id, fn] of Object.entries(handlers)) {
+    $(id)?.addEventListener('click', () => {
+      sound.unlockAudio();
+      fn();
+    });
+  }
+}
+
+function hideDialog() {
+  $('dialog').classList.add('hidden');
+}
+
+const starText = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
+
+// ---------- Menus ----------
+
+function showMenu() {
+  mode = 'menu';
+  sound.setSiren(false);
+  $('hud').classList.add('hidden');
+  const missionButtons = MISSIONS.map((m, i) => {
+    const open = isUnlocked(progress, i);
+    const stars = progress.stars[m.id] || 0;
+    return `<button class="btn ${open ? '' : 'locked'}" id="m-${m.id}">
+      <span class="emoji">${open ? m.emoji : '🔒'}</span>
+      <span class="label">${i + 1}. ${m.title}</span>
+      <span class="stars">${stars ? starText(stars) : open ? 'Nieuw!' : ''}</span>
+    </button>`;
+  }).join('');
+  const license = progress.license
+    ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
+    : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
+  const handlers = {
+    'free-bike': () => start(null, 'bike'),
+    'free-car': () => {
+      if (progress.license) start(null, 'car');
+      else document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle fietsmissies!';
+    }
+  };
+  MISSIONS.forEach((m, i) => {
+    handlers[`m-${m.id}`] = () => {
+      if (isUnlocked(progress, i)) briefing(m);
+    };
+  });
+  showDialog(`
+    <h1>🧀 GoudaRacer</h1>
+    <div class="license">${license}</div>
+    ${missionButtons}
+    <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
+    <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? '🚗' : '🔒'}</span><span class="label">Rijden in de kaasauto</span></button>
+    <a class="btn small" href="/">← Jan's spellen</a>
+    <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
+  `, handlers);
+}
+
+function briefing(m) {
+  const index = MISSIONS.indexOf(m);
+  showDialog(`
+    <div class="big">${m.emoji}</div>
+    <h2>Missie ${index + 1}: ${m.title}</h2>
+    <p>${m.intro}</p>
+    <p>Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!</p>
+    <button class="btn primary" id="go">Start! 🚲</button>
+    <button class="btn small" id="back">Terug</button>
+  `, { go: () => start(m, m.vehicle), back: showMenu });
+}
+
+// ---------- Playing ----------
+
+function start(m, vehicleType) {
+  hideDialog();
+  sound.unlockAudio();
+  mission = m;
+  const from = placePoint(m ? PLACES[m.from] : PLACES.home, vehicleType);
+  player = new Vehicle(vehicleType, from.x, from.y, Math.atan2(from.dy, from.dx));
+  cam.x = player.x;
+  cam.y = player.y;
+  traffic.reset();
+  police.reset();
+  rules.reset();
+  elapsed = 0;
+  penalty = 0;
+  frozen = 0;
+  routeLine = null;
+  target = null;
+  if (m) {
+    const to = PLACES[m.to];
+    const p = placePoint(to);
+    target = { x: p.x, y: p.y, emoji: m.emoji, name: to.name };
+    const route = map.route(player.x, player.y, target.x, target.y, 'bike');
+    routeLine = route?.points || null;
+    const length = route?.length ?? Math.hypot(target.x - player.x, target.y - player.y) * 1.4;
+    par = Math.round(length / 5.5 + 25);
+    // Face along the route
+    if (routeLine) {
+      for (let i = 2; i < routeLine.length; i += 2) {
+        const dx = routeLine[i] - player.x;
+        const dy = routeLine[i + 1] - player.y;
+        if (Math.hypot(dx, dy) > 3) {
+          player.angle = Math.atan2(dy, dx);
+          break;
+        }
+      }
+    }
+    $('mission-label').textContent = `${m.emoji} ${m.title}`;
+    $('timer').classList.remove('hidden');
+  } else {
+    $('mission-label').textContent = vehicleType === 'car' ? '🚗 Vrij rijden' : '🚲 Vrij fietsen';
+    $('timer').classList.add('hidden');
+  }
+  for (let i = 0; i < 30; i++) traffic.trySpawn(player.x, player.y, 25, 220);
+  routeTimer = 3;
+  mode = 'play';
+  $('hud').classList.remove('hidden');
+  if (!progress.hintShown) {
+    toast('Zet je vinger op het scherm en schuif waar je heen wilt!', 5);
+    progress.hintShown = true;
+    saveProgress(progress);
+  } else if (m) {
+    toast(`Op naar ${target.name}!`, 3);
+  }
+}
+
+function finishMission() {
+  mode = 'done';
+  sound.setSiren(false);
+  police.reset();
+  sound.fanfare();
+  const total = elapsed + penalty;
+  const stars = starsFor(total, par);
+  const m = mission;
+  progress.stars[m.id] = Math.max(progress.stars[m.id] || 0, stars);
+  const index = MISSIONS.indexOf(m);
+  const earnedLicense = !progress.license && hasAllCyclingMissions(progress);
+  if (earnedLicense) progress.license = true;
+  saveProgress(progress);
+  const next = MISSIONS[index + 1];
+  const late = total > par;
+  const handlers = { menu: showMenu, again: () => start(m, m.vehicle) };
+  let nextButton = '';
+  if (earnedLicense) {
+    nextButton = '<button class="btn primary" id="license">Bekijk je beloning! 🎁</button>';
+    handlers.license = showLicense;
+  } else if (next) {
+    nextButton = `<button class="btn primary" id="next">Volgende missie: ${next.title} ${next.emoji}</button>`;
+    handlers.next = () => briefing(next);
+  }
+  showDialog(`
+    <div class="big">${starText(stars)}</div>
+    <h2>${m.done}</h2>
+    <p>Tijd: ${formatTime(total)}${penalty ? ` (waarvan ${penalty} s straftijd)` : ''}<br>
+    ${late ? 'Net te laat… probeer het nog eens voor 3 sterren!' : 'Precies op tijd!'}</p>
+    ${nextButton}
+    <button class="btn small" id="again">Nog een keer</button>
+    <button class="btn small" id="menu">Menu</button>
+  `, handlers);
+}
+
+function showLicense() {
+  progress.licenseShown = true;
+  saveProgress(progress);
+  sound.fanfare();
+  showDialog(`
+    <div class="big">🪪🚗</div>
+    <h2>Je hebt je rijbewijs!</h2>
+    <p>Goed gedaan! Je hebt alle fietsmissies gehaald. Nu mag je in de kaasauto door Gouda rijden.
+    Let op de maximumsnelheid en blijf van het fietspad af!</p>
+    <button class="btn primary" id="drive">Instappen! 🧀🚗</button>
+    <button class="btn small" id="menu">Menu</button>
+  `, { drive: () => start(null, 'car'), menu: showMenu });
+}
+
+function pause() {
+  if (mode !== 'play') return;
+  mode = 'paused';
+  sound.setSiren(false);
+  showDialog(`
+    <h2>Pauze</h2>
+    <button class="btn primary" id="resume">Verder ▶</button>
+    <button class="btn small" id="restart">Opnieuw beginnen</button>
+    <button class="btn small" id="menu">Menu</button>
+  `, {
+    resume: () => {
+      hideDialog();
+      mode = 'play';
+    },
+    restart: () => start(mission, player.type),
+    menu: showMenu
+  });
+}
+
+$('menu-btn').addEventListener('click', pause);
+input.bindHoldButton($('brake-btn'), () => {
+  input.brakeButton = true;
+}, () => {
+  input.brakeButton = false;
 });
-window.addEventListener('keyup', (e) => {
-  if (e.key === 'ArrowLeft') keys.left = false;
-  if (e.key === 'ArrowRight') keys.right = false;
+input.bindHoldButton($('bell-btn'), () => {
+  sound.unlockAudio();
+  if (player?.isBike) sound.bell();
+  else sound.horn();
 });
+canvas.addEventListener('pointerdown', () => sound.unlockAudio());
+
+// ---------- Update ----------
+
+function playerObstacles() {
+  const list = [{ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 }];
+  for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
+  return list;
+}
+
+/** Pushes vehicle v out of the rectangle of another vehicle; returns true on contact */
+function pushOut(v, other, length, width) {
+  const c = Math.cos(other.angle);
+  const s = Math.sin(other.angle);
+  const r = v.spec.radius;
+  const centres = v.isBike ? [0] : [-1.2, 0, 1.2];
+  let hit = false;
+  for (const off of centres) {
+    const px = v.x + Math.cos(v.angle) * off;
+    const py = v.y + Math.sin(v.angle) * off;
+    const lx = (px - other.x) * c + (py - other.y) * s;
+    const ly = -(px - other.x) * s + (py - other.y) * c;
+    const cx = Math.max(-length / 2, Math.min(length / 2, lx));
+    const cy = Math.max(-width / 2, Math.min(width / 2, ly));
+    const dx = lx - cx;
+    const dy = ly - cy;
+    const d = Math.hypot(dx, dy);
+    if (d >= r) continue;
+    let nx;
+    let ny;
+    let push;
+    if (d > 1e-3) {
+      nx = dx / d;
+      ny = dy / d;
+      push = r - d;
+    } else {
+      // Centre inside the other vehicle: push out along the shortest side
+      const ex = length / 2 - Math.abs(lx);
+      const ey = width / 2 - Math.abs(ly);
+      if (ex < ey) {
+        nx = Math.sign(lx) || 1;
+        ny = 0;
+        push = ex + r;
+      } else {
+        nx = 0;
+        ny = Math.sign(ly) || 1;
+        push = ey + r;
+      }
+    }
+    const mx = (nx * c - ny * s) * push;
+    const my = (nx * s + ny * c) * push;
+    // Never push into a building or the water
+    if (!v.blocked(renderer, v.x + mx, v.y + my, v.angle)) {
+      v.x += mx;
+      v.y += my;
+    }
+    hit = true;
+  }
+  return hit;
+}
+
+function collideWithTraffic(v) {
+  for (const car of traffic.cars) {
+    if (Math.abs(car.x - v.x) > 9 || Math.abs(car.y - v.y) > 9) continue;
+    const width = car.type === 'bus' ? 2.5 : car.type === 'van' ? 2.0 : 1.85;
+    if (pushOut(v, car, car.length, width)) {
+      if (Math.abs(v.speed) > 2.5) sound.bump();
+      if (Math.abs(v.speed) > 1) car.pause = 1.5;
+      v.speed *= 0.5;
+    }
+  }
+}
 
 function update(dt) {
-  distance += SPEED * dt;
-
-  let dir = 0;
-  if (keys.left) dir -= 1;
-  if (keys.right) dir += 1;
-  if (dir === 0 && targetX !== null) {
-    const diff = targetX - car.x;
-    if (Math.abs(diff) > 4) dir = Math.sign(diff) * Math.min(1, Math.abs(diff) / 60);
+  time += dt;
+  lights.update(dt);
+  if (toastTimer > 0) {
+    toastTimer -= dt;
+    $('toast').classList.toggle('hidden', toastTimer <= 0);
   }
-  car.x += dir * STEER_SPEED * dt;
-  car.tilt += (dir * 0.25 - car.tilt) * Math.min(1, dt * 10);
 
-  const r = road();
-  const half = carSize().w / 2;
-  car.x = Math.max(r.left + half, Math.min(r.left + r.width - half, car.x));
+  if (mode !== 'play') {
+    // The town keeps living behind the menus
+    if (mode !== 'paused') traffic.update(dt, player, playerObstacles());
+    return;
+  }
+
+  if (frozen > 0) {
+    frozen -= dt;
+    player.update(dt, { brake: true }, renderer);
+  } else {
+    player.update(dt, input.control(), renderer);
+  }
+  if (player.bumped === 0) sound.bump();
+  collideWithTraffic(player);
+  // The police weave through traffic (no collisions with computer cars), so a queue never stops them
+  for (const u of police.units) {
+    if (pushOut(player, u, u.spec.length, u.spec.width)) player.speed *= 0.7;
+  }
+  traffic.update(dt, player, playerObstacles());
+
+  const offence = rules.update(dt, player);
+  if (offence) {
+    police.offence(player);
+    sound.whistle();
+    toast(`🚨 ${OFFENCES[offence].text}<small>${OFFENCES[offence].tip} De politie komt eraan!</small>`, 3.5, 'police');
+  }
+  const chase = police.update(dt, player);
+  if (chase === 'caught') {
+    sound.whistle();
+    frozen = 2.5;
+    if (mission) penalty += CAUGHT_PENALTY;
+    toast(`🚓 Aangehouden!<small>${mission ? `Je krijgt ${CAUGHT_PENALTY} seconden straftijd.` : 'Je krijgt een waarschuwing.'} Let goed op de verkeersregels!</small>`, 4, 'police');
+  } else if (chase === 'escaped') {
+    toast('😅 De politie is je kwijt!', 3);
+  }
+  sound.setSiren(police.active);
+
+  if (mission) {
+    elapsed += dt;
+    routeTimer -= dt;
+    if (routeTimer <= 0) {
+      routeTimer = 2.5;
+      const route = map.route(player.x, player.y, target.x, target.y, 'bike');
+      if (route) routeLine = route.points;
+    }
+    if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishMission();
+  }
 }
 
-function carSize() {
-  const w = Math.min(road().width * 0.22, 90);
-  return { w, h: w * 1.6 };
+// ---------- Drawing ----------
+
+function viewScale() {
+  const base = Math.max(5, Math.min(13, Math.min(width, height) / 72));
+  return base * cam.zoom;
 }
 
-function drawRoad() {
-  const r = road();
-  ctx.fillStyle = '#3a8f3a';
-  ctx.fillRect(0, 0, width, height);
-
-  // Cheese wedges along the roadside, scrolling past
-  const spacing = 220;
-  const offset = distance % spacing;
-  ctx.font = '40px system-ui, sans-serif';
+function drawTarget() {
+  if (!target) return;
+  const pulse = 1 + Math.sin(time * 4) * 0.15;
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, 7 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 214, 0, 0.3)';
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = '#ffd600';
+  ctx.stroke();
+  ctx.font = '7px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (let y = -spacing + offset; y < height + spacing; y += spacing) {
-    ctx.fillText('🧀', r.left / 2, y);
-    ctx.fillText('🌷', r.left + r.width + r.left / 2, y + spacing / 2);
-  }
-
-  ctx.fillStyle = '#555c66';
-  ctx.fillRect(r.left, 0, r.width, height);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(r.left, 0, 6, height);
-  ctx.fillRect(r.left + r.width - 6, 0, 6, height);
-
-  // Dashed centre line
-  const dash = 60;
-  const gap = 50;
-  const dashOffset = distance % (dash + gap);
-  ctx.fillStyle = '#f7e8a0';
-  for (let y = -dash - gap + dashOffset; y < height; y += dash + gap) {
-    ctx.fillRect(width / 2 - 4, y, 8, dash);
-  }
+  ctx.fillText(target.emoji, target.x, target.y - 1 - Math.abs(Math.sin(time * 3)) * 2);
 }
 
-function roundedRect(x, y, w, h, radius) {
+function drawRouteOnRoad() {
+  if (!routeLine) return;
   ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
+  ctx.moveTo(routeLine[0], routeLine[1]);
+  for (let i = 2; i < routeLine.length; i += 2) ctx.lineTo(routeLine[i], routeLine[i + 1]);
+  ctx.strokeStyle = 'rgba(255, 214, 0, 0.35)';
+  ctx.lineWidth = 0.9;
+  ctx.setLineDash([2, 2]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
-function drawCar() {
-  const { w, h } = carSize();
-  const y = height - h - Math.max(40, height * 0.08);
-
+function drawTargetArrow(scale) {
+  if (!target) return;
+  const sx = (target.x - cam.x) * scale + width / 2;
+  const sy = (target.y - cam.y) * scale + height / 2;
+  const margin = 70;
+  if (sx > margin && sx < width - margin && sy > margin && sy < height - margin) return;
+  const a = Math.atan2(sy - height / 2, sx - width / 2);
+  const rx = width / 2 - margin;
+  const ry = height / 2 - margin;
+  const k = Math.min(rx / Math.abs(Math.cos(a) || 1e-6), ry / Math.abs(Math.sin(a) || 1e-6));
+  const x = width / 2 + Math.cos(a) * k;
+  const y = height / 2 + Math.sin(a) * k;
   ctx.save();
-  ctx.translate(car.x, y + h / 2);
-  ctx.rotate(car.tilt);
-
-  // Wheels
-  ctx.fillStyle = '#222222';
-  const wheelW = w * 0.2;
-  const wheelH = h * 0.22;
-  for (const [wx, wy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    ctx.fillRect(wx * (w / 2 + wheelW * 0.1) - wheelW / 2, wy * h * 0.3 - wheelH / 2, wheelW, wheelH);
-  }
-
-  // Cheese body with holes
-  roundedRect(-w / 2, -h / 2, w, h, w * 0.3);
-  ctx.fillStyle = '#f7c948';
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.beginPath();
+  ctx.moveTo(26, 0);
+  ctx.lineTo(-14, -20);
+  ctx.lineTo(-6, 0);
+  ctx.lineTo(-14, 20);
+  ctx.closePath();
+  ctx.fillStyle = '#ffd600';
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#c98a1a';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#3a2304';
   ctx.stroke();
-
-  ctx.fillStyle = '#d9a62e';
-  for (const [hx, hy, hr] of [[-0.2, -0.25, 0.12], [0.22, -0.05, 0.09], [-0.1, 0.25, 0.1], [0.2, 0.32, 0.06]]) {
-    ctx.beginPath();
-    ctx.arc(hx * w, hy * h, hr * w, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Windscreen
-  ctx.fillStyle = 'rgba(80, 140, 200, 0.85)';
-  roundedRect(-w * 0.3, -h * 0.42, w * 0.6, h * 0.14, 6);
-  ctx.fill();
-
   ctx.restore();
+  const dist = Math.hypot(target.x - player.x, target.y - player.y);
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  const label = `${target.emoji} ${dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist / 10) * 10 + ' m'}`;
+  const lx = x - Math.cos(a) * 46;
+  const ly = y - Math.sin(a) * 46;
+  ctx.strokeText(label, lx, ly);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, lx, ly);
+}
+
+function drawMinimap() {
+  const cx = width - MINI_RADIUS - 14;
+  const cy = MINI_RADIUS + 14;
+  const b = map.bounds;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, MINI_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = '#2d4f2a';
+  ctx.fill();
+  ctx.clip();
+  ctx.drawImage(minimap, cx - (player.x - b.minX) * MINI_SCALE, cy - (player.y - b.minY) * MINI_SCALE);
+  const toMini = (x, y) => [cx + (x - player.x) * MINI_SCALE, cy + (y - player.y) * MINI_SCALE];
+  if (routeLine) {
+    ctx.beginPath();
+    for (let i = 0; i < routeLine.length; i += 2) {
+      const [x, y] = toMini(routeLine[i], routeLine[i + 1]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#ffd600';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  if (target) {
+    const [x, y] = toMini(target.x, target.y);
+    ctx.font = '20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const edge = MINI_RADIUS - 12;
+    const d = Math.hypot(x - cx, y - cy);
+    const k = d > edge ? edge / d : 1;
+    ctx.fillText(target.emoji, cx + (x - cx) * k, cy + (y - cy) * k);
+  }
+  if (Math.floor(time * 4) % 2 === 0) {
+    for (const u of police.units) {
+      const [x, y] = toMini(u.x, u.y);
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#2f7bff';
+      ctx.fill();
+    }
+  }
+  // Player arrow
+  ctx.translate(cx, cy);
+  ctx.rotate(player.angle);
+  ctx.beginPath();
+  ctx.moveTo(9, 0);
+  ctx.lineTo(-6, -6);
+  ctx.lineTo(-3, 0);
+  ctx.lineTo(-6, 6);
+  ctx.closePath();
+  ctx.fillStyle = '#ff3b30';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(cx, cy, MINI_RADIUS, 0, Math.PI * 2);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.stroke();
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', cx, cy - MINI_RADIUS + 12);
+}
+
+function draw(dt) {
+  // Camera: follow the player and look ahead; zoom out when driving fast
+  const speed = Math.abs(player.speed);
+  const wantZoom = player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
+  const look = player.isBike ? 1.2 : 1.0;
+  const tx = player.x + Math.cos(player.angle) * player.speed * look;
+  const ty = player.y + Math.sin(player.angle) * player.speed * look;
+  cam.x += (tx - cam.x) * Math.min(1, dt * 4);
+  cam.y += (ty - cam.y) * Math.min(1, dt * 4);
+
+  const scale = viewScale();
+  const view = {
+    minX: cam.x - width / 2 / scale,
+    maxX: cam.x + width / 2 / scale,
+    minY: cam.y - height / 2 / scale,
+    maxY: cam.y + height / 2 / scale
+  };
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (width / 2 - cam.x * scale), dpr * (height / 2 - cam.y * scale));
+  ctx.imageSmoothingEnabled = true;
+  renderer.draw(ctx, view);
+  const playing = mode === 'play' || mode === 'paused';
+  if (playing) drawRouteOnRoad();
+  drawTarget();
+  lights.draw(ctx, map, view);
+  traffic.draw(ctx, view, time);
+  police.draw(ctx, time);
+  player.draw(ctx, time);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (playing) {
+    drawTargetArrow(scale);
+    drawMinimap();
+    input.draw(ctx);
+  }
+}
+
+let bellRung = false;
+function updateHud() {
+  if (mode !== 'play') return;
+  $('speed').textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/u`;
+  const limitEl = $('limit');
+  if (!player.isBike && rules.limit) {
+    limitEl.classList.remove('hidden');
+    limitEl.textContent = rules.limit;
+  } else {
+    limitEl.classList.add('hidden');
+  }
+  const street = $('street');
+  street.classList.toggle('hidden', !rules.street);
+  street.textContent = rules.street;
+  const wanted = $('wanted');
+  wanted.classList.toggle('hidden', !police.active);
+  wanted.textContent = '🚨'.repeat(police.wanted);
+  if (mission) {
+    const left = par - elapsed - penalty;
+    const timer = $('timer');
+    timer.textContent = left >= 0 ? `🔔 ${formatTime(left)}` : `Te laat! +${formatTime(-left)}`;
+    timer.classList.toggle('late', left < 0);
+    if (left < 0 && !bellRung) sound.schoolBell();
+    bellRung = left < 0;
+  }
 }
 
 let last = performance.now();
@@ -163,8 +639,45 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   update(dt);
-  drawRoad();
-  drawCar();
+  draw(dt);
+  updateHud();
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+// ---------- Start ----------
+
+async function init() {
+  try {
+    map = await loadMap('/goudaracer/gouda-map.json');
+  } catch (err) {
+    $('loading-text').textContent = `Oeps, de kaart kon niet laden. ${err.message}`;
+    return;
+  }
+  $('loading-text').textContent = 'Stoplichten aanzetten…';
+  await new Promise((r) => setTimeout(r, 30));
+  renderer = new MapRenderer(map);
+  lights = new TrafficLights(map);
+  traffic = new Traffic(map, lights);
+  rules = new Rules(map, lights);
+  police = new Police(map, renderer);
+  minimap = renderer.buildMinimap(MINI_SCALE);
+  const home = placePoint(PLACES.home);
+  player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
+  cam.x = player.x;
+  cam.y = player.y;
+  // Fill the streets before the menu appears
+  for (let i = 0; i < 40; i++) traffic.trySpawn(player.x, player.y, 15, 200);
+  $('loading').classList.add('hidden');
+  if (progress.license && !progress.licenseShown) showLicense();
+  else showMenu();
+  requestAnimationFrame(frame);
+}
+
+// For testing from the browser console
+window.goudaracer = {
+  get state() {
+    return { mode, player, cam, map, renderer, traffic, police, lights, target, routeLine };
+  }
+};
+
+init();
