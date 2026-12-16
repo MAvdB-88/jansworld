@@ -1,28 +1,40 @@
 /**
  * Riding together: one player makes a race room and gets a 4-digit code, the other types it in (or opens
  * the shared link) and both ride in the same Gouda, seeing each other's bike or car and a dot on the
- * minimap. Traffic, police and pedestrians stay on each device. Races from A to B come later; this is the
- * lobby, the connection and drawing the other player.
+ * minimap. The host can start a race from one landmark to another (the sprints): both get the same
+ * countdown, each device times its own race from its own GO, and the room compares the finish times.
+ * Traffic, police and pedestrians stay on each device.
  */
 
 import { RaceClient, createRoom } from './raceClient.js';
 import { drawVehicle } from './vehicle.js';
+import { SPRINTS, LANDMARKS } from './sprints.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const OTHER = { shirt: '#2f7bff', helmet: '#ffffff', frame: '#1f4fbf', color: '#2f7bff' };
 const OTHER_DOT = '#2f7bff';
 
+function formatTime(t) {
+  const s = Math.max(0, t);
+  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+}
+
 export class Together {
   /**
    * deps: showDialog(html, handlers), back() to the menu, ride(vehicle) starts riding ('bike' or 'car'),
    * toast(html, seconds), name() your name, canDrive() whether you may drive a car, car() the car you
-   * drive ({ emoji, name })
+   * drive ({ emoji, name }), race(sprint) starts a race (countdown included)
    */
   constructor(deps) {
     this.deps = deps;
     this.client = null;
     this.inLobby = false;
+    this.inResult = false;
+    this.raceN = null; // number of the latest race this device knows of; null before the first room update
+    this.racing = false; // in a race (from the countdown until you finish)
+    this.myTime = null;
     this.seen = new Map(); // player id -> online, to tell when someone comes or goes
+    this.finished = new Set(); // players already at the finish of the current race
   }
 
   get active() {
@@ -101,6 +113,7 @@ export class Together {
   connect(code) {
     this.leave();
     this.seen.clear();
+    this.raceN = null;
     this.inLobby = true;
     this.client = new RaceClient(code, this.deps.name() || 'Speler', 'bike', {
       room: () => this.roomChanged(),
@@ -119,7 +132,25 @@ export class Together {
   roomChanged() {
     const client = this.client;
     if (!client) return;
-    if (this.inLobby) {
+    const race = client.room.race;
+    if (this.raceN === null) {
+      // Just joined: a race already under way is not yours
+      this.raceN = race?.n || 0;
+    } else if (race && race.n > this.raceN) {
+      this.startRace(race);
+      return;
+    }
+    if (this.racing && race?.n === this.raceN) {
+      for (const p of client.others) {
+        if (race.finish[p.id] !== undefined && !this.finished.has(p.id)) {
+          this.finished.add(p.id);
+          this.deps.toast(`🏁 ${esc(p.name)} is al bij de finish!<small>Rij door, wie weet wie de snelste tijd heeft!</small>`, 3);
+        }
+      }
+    }
+    if (this.inResult) {
+      this.result();
+    } else if (this.inLobby) {
       this.lobby();
     } else {
       // While riding: tell when the other player comes, drops out or leaves
@@ -139,14 +170,18 @@ export class Together {
   lobby() {
     const client = this.client;
     if (!client) return;
+    this.inLobby = true;
+    this.inResult = false;
     const code = client.code;
     const other = client.others[0];
     const host = client.room?.players.find((p) => p.id === client.room.host);
+    const ready = other?.online;
     let status;
     if (!client.room) status = '⏳ Verbinden…';
     else if (!other) status = '⏳ Wachten op je vriend…';
     else if (!other.online) status = `📵 ${esc(other.name)} is even weg…`;
-    else status = client.isHost ? `🎉 ${esc(other.name)} doet mee!` : `🎉 Je rijdt samen met ${esc(host?.name || other.name)}!`;
+    else status = client.isHost ? `🎉 ${esc(other.name)} doet mee! Kies een race:` : `🎉 Je rijdt samen met ${esc(host?.name || other.name)}!<br>${esc(host?.name || other.name)} kiest een race…`;
+    let races = '';
     const handlers = {
       'tg-bike': () => this.ride('bike'),
       'tg-stop': () => {
@@ -157,6 +192,17 @@ export class Together {
     const car = this.deps.car();
     const canDrive = this.deps.canDrive();
     if (canDrive) handlers['tg-car'] = () => this.ride('car');
+    if (client.isHost && other) {
+      races = SPRINTS.map((sp) => {
+        const from = LANDMARKS[sp.from];
+        const to = LANDMARKS[sp.to];
+        handlers[`tg-r-${sp.id}`] = () => ready && client.send({ type: 'race', sprint: sp.id });
+        return `<button class="btn ${ready ? '' : 'locked'}" id="tg-r-${sp.id}">
+          <span class="emoji">${sp.vehicle === 'car' ? car.emoji : '🚲'}</span>
+          <span class="label">${esc(sp.title)}<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">${from.emoji} ${esc(from.name)} → ${to.emoji} ${esc(to.name)}</small></span>
+        </button>`;
+      }).join('');
+    }
     let shareButton = '';
     if (client.isHost && !other) {
       handlers['tg-share'] = () => this.share(code);
@@ -170,7 +216,9 @@ export class Together {
       ${!other ? '<p>Geef deze code aan je vriend of vriendin. Die kiest <b>👫 Samen racen</b> en dan <b>Meedoen</b>.</p>' : ''}` : ''}
       ${shareButton}
       <div class="license" id="tg-status">${status}</div>
-      <button class="btn primary" id="tg-bike"><span class="emoji">🚲</span><span class="label">Samen fietsen</span></button>
+      ${races}
+      ${races ? '<h3 class="group">Of rij gewoon samen rond</h3>' : ''}
+      <button class="btn ${races ? '' : 'primary'}" id="tg-bike"><span class="emoji">🚲</span><span class="label">Samen fietsen</span></button>
       ${canDrive ? `<button class="btn" id="tg-car"><span class="emoji">${car.emoji}</span><span class="label">Samen rijden in de ${esc(car.name.toLowerCase())}</span></button>` : ''}
       <button class="btn small" id="tg-stop">Stoppen</button>
     `, handlers);
@@ -194,7 +242,98 @@ export class Together {
 
   ride(vehicle) {
     this.inLobby = false;
+    this.inResult = false;
+    this.racing = false;
     this.deps.ride(vehicle);
+  }
+
+  startRace(race) {
+    const sprint = SPRINTS.find((sp) => sp.id === race.sprint);
+    this.raceN = race.n;
+    if (!sprint) return;
+    this.inLobby = false;
+    this.inResult = false;
+    this.racing = true;
+    this.myTime = null;
+    this.finished = new Set(Object.keys(race.finish || {}));
+    this.seen = new Map(this.client.others.map((p) => [p.id, p.online]));
+    this.deps.race(sprint);
+  }
+
+  /** In a race against a friend (not Sem) */
+  get inRace() {
+    return this.racing && !!this.client;
+  }
+
+  /** Metres the other player still has to go, or null when unknown */
+  otherLeft() {
+    const other = this.client?.others[0];
+    if (!other) return null;
+    if (this.client.room.race?.finish[other.id] !== undefined) return 0;
+    return this.client.left(other.id);
+  }
+
+  /** The other player's name, for the HUD */
+  otherName() {
+    return this.client?.others[0]?.name || 'Je vriend';
+  }
+
+  /** Whether the other player has finished this race */
+  otherFinished() {
+    const other = this.client?.others[0];
+    return !!other && this.client.room.race?.finish[other.id] !== undefined;
+  }
+
+  /** You reached the finish after `time` seconds */
+  finish(time) {
+    this.racing = false;
+    this.myTime = time;
+    this.client?.send({ type: 'finish', n: this.raceN, time });
+    this.inResult = true;
+    this.result();
+  }
+
+  /** Who won, with both times; updated when the other player finishes too */
+  result() {
+    const client = this.client;
+    if (!client) return;
+    const race = client.room.race;
+    const me = { name: 'Jij', time: race?.finish[client.id] ?? this.myTime };
+    const other = client.others[0];
+    const them = other && { name: other.name, time: race?.finish[other.id], online: other.online };
+    const won = !them || them.time === undefined || me.time <= them.time;
+    const rows = [me, them].filter(Boolean)
+      .sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity))
+      .map((p, i) => `<div class="license" style="display:flex;justify-content:space-between;gap:12px;margin:6px 0">
+        <span>${p.time === undefined ? '🚲' : i === 0 ? '🥇' : '🥈'} ${esc(p.name)}</span>
+        <span>${p.time === undefined ? (p.online ? 'rijdt nog…' : 'is weg') : formatTime(p.time)}</span></div>`).join('');
+    let title;
+    if (!them) title = 'Je bent bij de finish!';
+    else if (won) title = them.time === undefined ? `Je bent eerst! ${esc(them.name)} rijdt nog…` : `Gewonnen! Je was sneller dan ${esc(them.name)}!`;
+    else title = `${esc(them.name)} was ${Math.max(0.1, me.time - them.time).toFixed(1)} s sneller!`;
+    const handlers = {
+      'tg-stop': () => {
+        this.leave();
+        this.deps.back();
+      }
+    };
+    let buttons;
+    if (client.isHost) {
+      const sprint = race?.sprint;
+      handlers['tg-again'] = () => client.others[0]?.online && client.send({ type: 'race', sprint });
+      handlers['tg-other'] = () => this.lobby();
+      buttons = `<button class="btn primary ${other?.online ? '' : 'locked'}" id="tg-again">Nog een keer! 🏁</button>
+        <button class="btn" id="tg-other">Andere race kiezen</button>`;
+    } else {
+      buttons = `<p>${esc(other?.name || 'Je vriend')} kiest de volgende race…</p>`;
+    }
+    this.deps.showDialog(`
+      <div class="big">${won ? '🏆' : '🥈'}</div>
+      <h2>${title}</h2>
+      ${rows}
+      ${buttons}
+      <button class="btn small" id="tg-stop">Stoppen</button>
+    `, handlers);
   }
 
   /** Text for the label at the top while riding together */
@@ -206,11 +345,13 @@ export class Together {
     this.client?.leave();
     this.client = null;
     this.inLobby = false;
+    this.inResult = false;
+    this.racing = false;
   }
 
-  /** Every frame while riding: sends where you are */
-  update(dt, player) {
-    if (this.client && !this.inLobby) this.client.update(dt, player);
+  /** Every frame while riding: sends where you are, and in a race the metres still to go */
+  update(dt, player, left = 0) {
+    if (this.client && !this.inLobby) this.client.update(dt, player, left);
   }
 
   /** The other players' bikes and cars with their names; ctx is in world metres */

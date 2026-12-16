@@ -1,8 +1,9 @@
 /**
  * GoudaRacer race rooms: two players who share a 4-digit code ride in the same Gouda. Each room is one
  * Durable Object (RaceRoom), found by its code. The Pages Functions in functions/jansworld/api/goudaracer/race/
- * claim a room for a new code and pass the players' WebSocket connections to it. The room only passes
- * messages on (where each player is); every device runs its own traffic, police and pedestrians.
+ * claim a room for a new code and pass the players' WebSocket connections to it. The room passes on where
+ * each player is, starts races (the host picks a sprint) and collects the finish times; every device runs
+ * its own traffic, police and pedestrians, and times its own race from its own GO.
  *
  * Deploy: npx wrangler deploy --config workers/goudaracer-race/wrangler.toml
  * The Pages project "jansworld" reaches it through the Durable Object binding RACE_ROOMS.
@@ -16,6 +17,7 @@ const SEAT_KEPT_MS = 60_000;
 /** A room nobody is connected to is cleared after this long */
 const IDLE_MS = 15 * 60_000;
 const MAX_MESSAGE = 1024;
+const MAX_RACE_TIME = 3600; // seconds
 
 const cleanName = (name) => String(name || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || 'Speler';
 const VEHICLES = ['bike', 'car', 'racecar', 'monster'];
@@ -101,7 +103,8 @@ export class RaceRoom extends DurableObject {
     const message = JSON.stringify({
       type: 'room',
       host: this.room.host,
-      players: this.room.players.map((p) => ({ id: p.id, name: p.name, vehicle: p.vehicle, online: online.has(p.id) }))
+      players: this.room.players.map((p) => ({ id: p.id, name: p.name, vehicle: p.vehicle, online: online.has(p.id) })),
+      race: this.room.race || null
     });
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === closing) continue;
@@ -126,7 +129,7 @@ export class RaceRoom extends DurableObject {
     if (msg.type === 'state') {
       // Where this player is: pass it straight on to the others
       const out = JSON.stringify({
-        type: 'state', id, t: +msg.t || 0, x: +msg.x || 0, y: +msg.y || 0, a: +msg.a || 0, s: +msg.s || 0,
+        type: 'state', id, t: +msg.t || 0, x: +msg.x || 0, y: +msg.y || 0, a: +msg.a || 0, s: +msg.s || 0, d: +msg.d || 0,
         v: VEHICLES.includes(msg.v) ? msg.v : 'bike'
       });
       for (const other of this.ctx.getWebSockets()) {
@@ -147,6 +150,19 @@ export class RaceRoom extends DurableObject {
     if (msg.type === 'hello') {
       player.name = cleanName(msg.name);
       if (VEHICLES.includes(msg.vehicle)) player.vehicle = msg.vehicle;
+      await this.save();
+      this.broadcastRoom();
+    } else if (msg.type === 'race') {
+      // The host starts a race: every device starts its countdown when this arrives
+      if (room.host !== id || typeof msg.sprint !== 'string' || !/^[a-z0-9-]{1,40}$/.test(msg.sprint)) return;
+      room.race = { n: (room.race?.n || 0) + 1, sprint: msg.sprint, finish: {} };
+      await this.save();
+      this.broadcastRoom();
+    } else if (msg.type === 'finish') {
+      const race = room.race;
+      const time = +msg.time;
+      if (!race || msg.n !== race.n || race.finish[id] !== undefined || !(time > 0 && time < MAX_RACE_TIME)) return;
+      race.finish[id] = Math.round(time * 100) / 100;
       await this.save();
       this.broadcastRoom();
     } else if (msg.type === 'leave') {

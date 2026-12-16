@@ -157,7 +157,7 @@ export class RaceClient {
       // Their clock in ours: the smallest (arrival - sent) seen is the quickest trip; drift slowly upwards
       track.offset = Math.min(track.offset + 0.02, now - msg.t);
       if (track.points.length && msg.t <= track.points[track.points.length - 1].t) return;
-      track.points.push({ t: msg.t, x: msg.x, y: msg.y, a: msg.a, s: msg.s, v: msg.v, at: now });
+      track.points.push({ t: msg.t, x: msg.x, y: msg.y, a: msg.a, s: msg.s, d: msg.d, v: msg.v, at: now });
       if (track.points.length > KEEP) track.points.shift();
       this.handlers.state?.(msg.id);
     } else if (msg.type === 'error') {
@@ -170,14 +170,20 @@ export class RaceClient {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg));
   }
 
-  /** Call every frame while riding; sends your position about ten times a second */
-  update(dt, vehicle) {
+  /** Call every frame while riding; sends your position (and in a race, the metres still to go) ten times a second */
+  update(dt, vehicle, left = 0) {
     this.vehicle = vehicle.type;
     this.sendTimer -= dt;
     if (this.sendTimer > 0) return;
     this.sendTimer = SEND_EVERY;
     const r = (n) => Math.round(n * 100) / 100;
-    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), v: vehicle.type });
+    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type });
+  }
+
+  /** Metres a player still had to go in their latest message, or null */
+  left(id) {
+    const pts = this.tracks.get(id)?.points;
+    return pts?.length ? pts[pts.length - 1].d : null;
   }
 
   /** Where a player is now (drawn slightly in the past), or null when they are not riding */
