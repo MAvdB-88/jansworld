@@ -23,6 +23,7 @@ import { showAccount } from './accountDialog.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import { People } from './people.js';
+import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
 import { Together } from './together.js';
 import * as sound from './audio.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
@@ -81,6 +82,14 @@ let people;
 let player;
 let mode = 'loading'; // loading, menu, account, play, paused, done
 let mission = null; // current mission, or null when riding freely
+let sprint = null; // current sprint (a race against the rival), or null
+let rival = null;
+let countdown = 0; // seconds until the sprint starts
+let rivalTime = null; // when the rival finished
+let playerLeft = 0; // metres of the player's route still to go in a sprint
+let leftTimer = 0;
+let leftBusy = false;
+let leading = true;
 let target = null; // { x, y, emoji, name }
 let elapsed = 0;
 let par = 0;
@@ -195,7 +204,7 @@ function account() {
     syncNow: syncProgress,
     summary: progressSummary,
     resetLocal: () => {
-      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [], cars: [], car: 'cheese' });
+      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [], cars: [], car: 'cheese', rivalSkill: 0 });
       saveProgress(progress);
     }
   });
@@ -220,7 +229,19 @@ function showMenu() {
   };
   const group = (vehicle, title) => `<h3 class="group">${title}</h3>` +
     MISSIONS.filter((m) => m.vehicle === vehicle).map(missionButton).join('');
-  const missionButtons = group('bike', '🚲 Fietsmissies') + group('car', '🚗 Automissies');
+  const sprintButton = (sp, i) => {
+    const open = sp.vehicle === 'bike' || progress.license;
+    const stars = progress.stars[sp.id] || 0;
+    const from = LANDMARKS[sp.from];
+    const to = LANDMARKS[sp.to];
+    return `<button class="btn ${open ? '' : 'locked'}" id="${sp.id}">
+      <span class="emoji">${open ? (sp.vehicle === 'car' ? '🚗' : '🚲') : '🔒'}</span>
+      <span class="label">${i + 1}. ${sp.title}<small style="display:block;font-weight:600;font-size:15px">${from.emoji} ${from.name} → ${to.emoji} ${to.name}</small></span>
+      <span class="stars">${stars ? starText(stars) : open ? 'Nieuw!' : ''}</span>
+    </button>`;
+  };
+  const missionButtons = group('bike', '🚲 Fietsmissies') + group('car', '🚗 Automissies') +
+    `<h3 class="group">🏁 Sprints tegen ${RIVAL_NAME}</h3>` + SPRINTS.map(sprintButton).join('');
   const license = progress.license
     ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
     : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
@@ -235,6 +256,9 @@ function showMenu() {
     garage: () => (progress.license ? showGarage() : needLicense())
   };
   const car = chosenCar(progress);
+  for (const sp of SPRINTS) {
+    handlers[sp.id] = () => (sp.vehicle === 'bike' || progress.license ? sprintBriefing(sp) : needLicense());
+  }
   MISSIONS.forEach((m, i) => {
     handlers[`m-${m.id}`] = () => {
       if (isUnlocked(progress, i)) briefing(m);
@@ -315,13 +339,31 @@ function briefing(m) {
   `, { go: () => start(m, m.vehicle), back: showMenu });
 }
 
+function sprintBriefing(sp) {
+  const from = LANDMARKS[sp.from];
+  const to = LANDMARKS[sp.to];
+  showDialog(`
+    <div class="big">🏁</div>
+    <h2>${sp.title}</h2>
+    <p>Race tegen Snelle ${RIVAL_NAME}! Van ${from.emoji} ${from.name} naar ${to.emoji} ${to.name}.</p>
+    <p>Er is geen gele lijn: kijk op het kaartje waar de finish is en zoek zelf de snelste weg.
+    ${RIVAL_NAME} stopt voor rood licht${sp.vehicle === 'car' ? ' en houdt zich aan de maximumsnelheid' : ''}. Doe jij dat ook, anders komt de politie!</p>
+    <button class="btn primary" id="go">Start! ${sp.vehicle === 'car' ? chosenCar(progress).emoji : '🚲'}</button>
+    <button class="btn small" id="back">Terug</button>
+  `, { go: () => startSprint(sp), back: showMenu });
+}
+
 // ---------- Playing ----------
 
-function start(m, vehicleType) {
+function start(m, vehicleType, fromPlace = null) {
   hideDialog();
   sound.unlockAudio();
   mission = m;
-  const from = placePoint(m ? PLACES[m.from] : PLACES.home, vehicleType);
+  sprint = null;
+  rival = null;
+  countdown = 0;
+  $('place').classList.add('hidden');
+  const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
   // vehicleType is how you travel (bike or car); the car is the one you picked in the garage
   const type = vehicleType === 'car' ? chosenCar(progress).type : 'bike';
   player = new Vehicle(type, from.x, from.y, Math.atan2(from.dy, from.dx));
@@ -395,6 +437,126 @@ function rideTogether(vehicleType) {
   }
 }
 
+/** A race against the rival from one landmark to another, without the yellow line */
+function startSprint(sp) {
+  start(null, sp.vehicle, LANDMARKS[sp.from]);
+  sprint = sp;
+  const to = LANDMARKS[sp.to];
+  const p = placePoint(to, sp.vehicle);
+  target = { x: p.x, y: p.y, emoji: to.emoji, name: to.name };
+  const route = map.route(player.x, player.y, target.x, target.y, sp.vehicle);
+  const points = route?.points || new Float32Array([player.x, player.y, target.x, target.y]);
+  // Face along the route, with the rival beside you (or just behind, when there is no room)
+  for (let i = 2; i < points.length; i += 2) {
+    if (Math.hypot(points[i] - player.x, points[i + 1] - player.y) > 3) {
+      player.angle = Math.atan2(points[i + 1] - player.y, points[i] - player.x);
+      break;
+    }
+  }
+  const c = Math.cos(player.angle);
+  const s = Math.sin(player.angle);
+  let rx = player.x;
+  let ry = player.y;
+  const beside = player.spec.width + 1.2;
+  for (const [d, side] of [[0, -beside], [0, beside], [-2, -beside], [-2, beside], [-7, 0], [-10, 0]]) {
+    const x = player.x + c * d - s * side;
+    const y = player.y + s * d + c * side;
+    if (!player.blocked(renderer, x, y, player.angle)) {
+      rx = x;
+      ry = y;
+      break;
+    }
+  }
+  rival = new Rival(map, renderer, lights, player.type, rx, ry, player.angle, points, progress.rivalSkill);
+  rivalTime = null;
+  playerLeft = rival.path.length;
+  leftTimer = 0;
+  leftBusy = false;
+  leading = true;
+  countdown = 3.5;
+  frozen = 3.5;
+  rotation.snap(player);
+  $('mission-label').textContent = `🏁 ${sp.title}`;
+  $('timer').classList.remove('hidden', 'late');
+  $('place').classList.remove('hidden');
+  toast(`🏁 Op naar ${to.emoji} ${to.name}!<small>Klaar voor de start…</small>`, 1.4);
+}
+
+function updateSprint(dt) {
+  if (countdown > 0) {
+    const before = Math.ceil(countdown - 0.5);
+    countdown -= dt;
+    const now = Math.ceil(countdown - 0.5);
+    if (now !== before && now >= 1 && now <= 3) {
+      sound.beep();
+      toast(`<span style="font-size:2em">${now}</span>`, 0.9);
+    } else if (countdown <= 0) {
+      sound.beep(true);
+      toast('<span style="font-size:2em">GO! 🏁</span>', 1);
+    }
+    return;
+  }
+  elapsed += dt;
+  // How far the player still has to go, found in the route worker now and then
+  leftTimer -= dt;
+  if (leftTimer <= 0 && !leftBusy) {
+    leftTimer = 1;
+    leftBusy = true;
+    routes.request(player.x, player.y, target.x, target.y, sprint.vehicle).then((route) => {
+      leftBusy = false;
+      if (route && sprint) playerLeft = route.length;
+    });
+  }
+  const gap = rival.remaining - playerLeft; // metres the player is ahead
+  rival.update(dt, gap, player);
+  const hit = collide(player.body(renderer), rival.v.body(renderer));
+  if (hit && hit.impact > 2.5) sound.bump();
+  if (leading && gap < -6) leading = false;
+  else if (!leading && gap > 6) leading = true;
+  if (rival.finished && rivalTime === null) {
+    rivalTime = elapsed;
+    leading = false;
+    toast(`😮 ${RIVAL_NAME} is al bij de finish!<small>Rij snel door, dan haal je nog sterren.</small>`, 3);
+  }
+  if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishSprint();
+}
+
+function finishSprint() {
+  mode = 'done';
+  sound.setSiren(false);
+  police.reset();
+  sound.fanfare();
+  const sp = sprint;
+  const won = rivalTime === null;
+  const behind = won ? 0 : elapsed - rivalTime;
+  // For Sem's next race: how much this one was won by, in seconds (roughly, when Sem was still driving)
+  const margin = won ? rival.remaining / (rival.v.spec.maxSpeed * 0.5) : behind;
+  progress.rivalSkill = nextSkill(progress.rivalSkill, won, margin);
+  const stars = sprintStars(won, behind);
+  const before = dragonCount(progress).total;
+  progress.stars[sp.id] = Math.max(progress.stars[sp.id] || 0, stars);
+  const earned = dragonCount(progress).total - before;
+  storeProgress();
+  const index = SPRINTS.indexOf(sp);
+  const next = SPRINTS[index + 1];
+  const handlers = { menu: showMenu, again: () => startSprint(sp) };
+  let nextButton = '';
+  if (next && (next.vehicle === 'bike' || progress.license)) {
+    nextButton = `<button class="btn primary" id="next">Volgende sprint: ${next.title} 🏁</button>`;
+    handlers.next = () => sprintBriefing(next);
+  }
+  const left = Math.round(rival.remaining / 10) * 10;
+  showDialog(`
+    <div class="big">${won ? '🏆' : '🥈'} ${starText(stars)}</div>
+    <h2>${won ? `Gewonnen! Je was sneller dan ${RIVAL_NAME}!` : behind < 10 ? `Net niet! ${RIVAL_NAME} was er ${Math.max(1, Math.round(behind))} s eerder.` : `${RIVAL_NAME} was er eerder. Probeer het nog eens!`}</h2>
+    <p>Jouw tijd: ${formatTime(elapsed)}${won && left > 0 ? `<br>${RIVAL_NAME} moest nog ${left} m.` : ''}</p>
+    ${earned ? `<p>🐉 Je verdient ${earned} ${earned === 1 ? 'draak' : 'draken'} voor je sterren!</p>` : ''}
+    ${nextButton}
+    <button class="btn small" id="again">Nog een keer</button>
+    <button class="btn small" id="menu">Menu</button>
+  `, handlers);
+}
+
 function finishMission() {
   mode = 'done';
   sound.setSiren(false);
@@ -465,7 +627,7 @@ function pause() {
       hideDialog();
       mode = 'play';
     },
-    restart: () => start(mission, player.isBike ? 'bike' : 'car'),
+    restart: () => (sprint ? startSprint(sprint) : start(mission, player.isBike ? 'bike' : 'car')),
     menu: showMenu
   });
 }
@@ -514,6 +676,7 @@ canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 function playerObstacles() {
   const list = [{ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 }];
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
+  if (rival) list.push({ x: rival.v.x, y: rival.v.y, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
   return list;
 }
 
@@ -525,6 +688,7 @@ function movers() {
   });
   add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
   for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
+  if (rival) add(rival.v.x, rival.v.y, rival.v.angle, rival.v.speed, rival.v.slideX, rival.v.slideY, rival.v.spec.length, rival.v.spec.width);
   for (const c of traffic.cars) add(c.x, c.y, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
   return list;
 }
@@ -608,6 +772,8 @@ function update(dt) {
       ? 'Overal in Gouda zijn draken verstopt: kijk op het kaartje naar de gekleurde stipjes. Met draken koop je auto\'s in de garage!'
       : `Je hebt nu ${wallet(progress)} draken.`}</small>`, first ? 5 : 2.5);
   }
+
+  if (sprint) updateSprint(dt);
 
   if (mission) {
     elapsed += dt;
@@ -777,6 +943,20 @@ function drawMinimap() {
     const k = d > edge ? edge / d : 1;
     ctx.fillText(target.emoji, cx + (x - cx) * k, cy + (y - cy) * k);
   }
+  if (rival) {
+    // The rival as a green dot, at the edge when out of range
+    const [x, y] = toMini(rival.v.x, rival.v.y);
+    const edge = MINI_RADIUS - 8;
+    const d = Math.hypot(x - cx, y - cy);
+    const k = d > edge ? edge / d : 1;
+    ctx.beginPath();
+    ctx.arc(cx + (x - cx) * k, cy + (y - cy) * k, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#18a558';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+  }
   if (Math.floor(time * 4) % 2 === 0) {
     for (const u of police.units) {
       const [x, y] = toMini(u.x, u.y);
@@ -843,6 +1023,7 @@ function draw(dt) {
   people.draw(ctx, view, time, rotation.angle);
   traffic.draw(ctx, view, time);
   dragons.draw(ctx, view, time, rotation.angle);
+  if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
   police.draw(ctx, time);
   if (playing) together.draw(ctx, time, rotation.angle);
   player.draw(ctx, time);
@@ -884,6 +1065,13 @@ function updateHud() {
     timer.classList.toggle('late', left < 0);
     if (left < 0 && !bellRung) sound.schoolBell();
     bellRung = left < 0;
+  }
+  if (sprint) {
+    $('timer').textContent = `⏱ ${formatTime(elapsed)}`;
+    const place = $('place');
+    const done = rivalTime !== null;
+    place.textContent = leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${RIVAL_NAME} is binnen` : `🥈 ${RIVAL_NAME} ligt voor`;
+    place.className = `pill ${leading ? 'ahead' : 'behind'}`;
   }
 }
 
@@ -942,7 +1130,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people, together };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people, sprint, rival, together };
   }
 };
 

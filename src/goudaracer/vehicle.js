@@ -298,6 +298,11 @@ export class Vehicle {
     }
   }
 
+  /** Draws this vehicle with another look, e.g. the rival in its own colour */
+  drawAs(ctx, type, opts) {
+    drawVehicle(ctx, type, this.x, this.y, this.angle, { ...opts, speed: this.speed, bounce: this.bounce });
+  }
+
   draw(ctx, time) {
     drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce });
   }
@@ -408,7 +413,7 @@ function drawDizzy(ctx, time, k) {
 }
 
 /** Race car from the garage: low and pointy, with wings front and back */
-function drawRaceCar(ctx, { speed = 0 }) {
+function drawRaceCar(ctx, { speed = 0, color = '#e2231a' }) {
   const ink = '#2a2230';
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   roundRect(ctx, -2.05, -0.75, 4.6, 1.75, 0.5);
@@ -434,7 +439,7 @@ function drawRaceCar(ctx, { speed = 0 }) {
   ctx.quadraticCurveTo(1.6, 0.55, 0.4, 0.72);
   ctx.lineTo(-2.0, 0.75);
   ctx.closePath();
-  ctx.fillStyle = '#e2231a';
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.strokeStyle = ink;
   ctx.lineWidth = 0.14;
@@ -473,7 +478,7 @@ function drawRaceCar(ctx, { speed = 0 }) {
 }
 
 /** Monster truck from the garage: huge wheels and a body up high, bouncing after driving over a car */
-function drawMonster(ctx, { time = 0, speed = 0, bounce = 0 }) {
+function drawMonster(ctx, { time = 0, speed = 0, bounce = 0, color = '#7b3fe4' }) {
   const ink = '#2a2230';
   const hop = bounce > 0 ? Math.sin((bounce / 0.5) * Math.PI) : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -494,7 +499,7 @@ function drawMonster(ctx, { time = 0, speed = 0, bounce = 0 }) {
   ctx.scale(1 + hop * 0.12, 1 + hop * 0.12);
   // Body
   roundRect(ctx, -2.3, -0.95, 4.6, 1.9, 0.45);
-  ctx.fillStyle = '#7b3fe4';
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.strokeStyle = ink;
   ctx.lineWidth = 0.16;
@@ -514,7 +519,9 @@ function drawMonster(ctx, { time = 0, speed = 0, bounce = 0 }) {
   }
   // Cab roof with windscreen, roll bar and lights on top
   roundRect(ctx, -0.6, -0.72, 1.7, 1.44, 0.3);
-  ctx.fillStyle = '#9a6af0';
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = 'rgba(25,40,60,0.85)';

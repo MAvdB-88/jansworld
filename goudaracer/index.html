@@ -89,6 +89,8 @@
       white-space: nowrap;
     }
     #timer.late { background: rgba(200, 30, 20, 0.8); }
+    #place.ahead { background: rgba(47, 143, 58, 0.85); }
+    #place.behind { background: rgba(200, 110, 20, 0.85); }
     #dragon-count {
       position: absolute;
       top: calc(env(safe-area-inset-top, 0px) + 10px * var(--u) + max(48px, calc(62px * var(--u))));
@@ -304,6 +306,7 @@
     <div id="mission-bar">
       <div id="mission-label" class="pill"></div>
       <div id="timer" class="pill hidden"></div>
+      <div id="place" class="pill hidden"></div>
     </div>
     <div id="dragon-count" class="pill">🐉 0</div>
     <div id="wanted" class="hidden"></div>

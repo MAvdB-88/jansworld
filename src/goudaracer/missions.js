@@ -56,13 +56,14 @@ export function loadProgress() {
         stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown,
         dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : [],
         cars: Array.isArray(p.cars) ? p.cars.filter((c) => typeof c === 'string') : [],
-        car: typeof p.car === 'string' ? p.car : 'cheese'
+        car: typeof p.car === 'string' ? p.car : 'cheese',
+        rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0 // 0: not raced yet
       };
     }
   } catch {
     // ignore broken saves
   }
-  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese' };
+  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese', rivalSkill: 0 };
 }
 
 export function saveProgress(p) {
