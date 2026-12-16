@@ -105,6 +105,13 @@ export class GoudaMap {
       road.bbox = bboxOf(pts, road.width / 2 + 4);
       return road;
     });
+    // Lanes per direction and their turn arrows: lists of lanes from left to right, each a list of turns
+    const turns = (d.turns || []).map((t) => (t ? t.split('|').map((lane) => lane.split(';').filter((x) => x && x !== 'none')) : null));
+    const lanes = d.lanes || [];
+    for (let i = 0; i < lanes.length; i += 5) {
+      const road = this.roads[lanes[i]];
+      road.lanes = { fwd: lanes[i + 1], bwd: lanes[i + 2], turnFwd: turns[lanes[i + 3]], turnBwd: turns[lanes[i + 4]] };
+    }
 
     this.areas = d.areas.map(([type, ...rings]) => {
       const decoded = rings.map((r) => decodeDelta(r, 0));
