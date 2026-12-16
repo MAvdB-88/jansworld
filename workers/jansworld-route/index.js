@@ -8,6 +8,11 @@ const ORIGIN = 'https://jansworld.pages.dev';
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    // The route is vandenberg.work/jansworld* (an exact pattern misses addresses with ?query); leave
+    // other paths that merely start with "jansworld" alone
+    if (url.pathname !== '/jansworld' && !url.pathname.startsWith('/jansworld/')) {
+      return new Response('Not found', { status: 404 });
+    }
     if (url.pathname === '/jansworld') {
       return Response.redirect(`${url.origin}/jansworld/${url.search}`, 301);
     }

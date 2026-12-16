@@ -7,6 +7,5 @@ compatibility_date = "2026-05-01"
 workers_dev = false
 
 routes = [
-  { pattern = "vandenberg.work/jansworld", zone_name = "vandenberg.work" },
-  { pattern = "vandenberg.work/jansworld/*", zone_name = "vandenberg.work" }
+  { pattern = "vandenberg.work/jansworld*", zone_name = "vandenberg.work" }
 ]
