@@ -13,7 +13,7 @@ export const CARS = [
   },
   {
     id: 'racecar', type: 'racecar', emoji: '🏎️', name: 'Raceauto', price: 12,
-    text: 'Supersnel: tot 120 km/u, en hij stuurt scherp. Pas op voor de politie!'
+    text: 'Supersnel: tot 120 km/u, en hij stuurt scherp. Pas op voor flitspalen en de politie!'
   },
   {
     id: 'monster', type: 'monster', emoji: '🛻', name: 'Monstertruck', price: 25,
