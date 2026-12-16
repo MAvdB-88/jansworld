@@ -369,6 +369,11 @@ input.bindHoldButton($('brake-btn'), () => {
 }, () => {
   input.brakeButton = false;
 });
+input.bindHoldButton($('reverse-btn'), () => {
+  input.reverseButton = true;
+}, () => {
+  input.reverseButton = false;
+});
 input.bindHoldButton($('bell-btn'), () => {
   sound.unlockAudio();
   if (player?.isBike) sound.bell();
