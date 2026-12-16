@@ -12,9 +12,10 @@ const LOSE_TIME = 6;
 const GIVE_UP = 70;
 
 export class Police {
-  constructor(map, world) {
+  constructor(map, world, routes) {
     this.map = map;
     this.world = world;
+    this.routes = routes;
     this.wanted = 0;
     this.units = [];
     this.chaseTime = 0;
@@ -75,13 +76,17 @@ export class Police {
       const dist = Math.hypot(player.x - u.x, player.y - u.y);
       nearest = Math.min(nearest, dist);
 
-      // Plan a route over the roads every few seconds
+      // Plan a route over the roads every few seconds (in the route worker; meanwhile keep driving)
       u.repath -= dt;
-      if (u.repath <= 0 && dist > 25) {
+      if (u.repath <= 0 && dist > 25 && !u.routing) {
         u.repath = 2;
-        const route = this.map.route(u.x, u.y, player.x, player.y, u.isBike ? 'police-bike' : 'police-car');
-        u.path = route ? route.points : null;
-        u.wp = 0;
+        u.routing = true;
+        this.routes.request(u.x, u.y, player.x, player.y, u.isBike ? 'police-bike' : 'police-car').then((route) => {
+          u.routing = false;
+          if (!this.units.includes(u)) return;
+          u.path = route ? route.points : null;
+          u.wp = 0;
+        });
       }
       let tx = player.x;
       let ty = player.y;

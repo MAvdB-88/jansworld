@@ -12,6 +12,7 @@ import { Vehicle } from './vehicle.js';
 import { Rules, OFFENCES } from './rules.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
+import { RouteService } from './routeService.js';
 import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
 import * as sound from './audio.js';
 
@@ -48,6 +49,7 @@ let lights;
 let traffic;
 let rules;
 let police;
+let routes;
 let minimap;
 let player;
 let mode = 'loading'; // loading, menu, play, paused, done
@@ -59,6 +61,8 @@ let penalty = 0;
 let frozen = 0;
 let routeLine = null;
 let routeTimer = 0;
+let routeRequest = 0; // number of the latest route request; older answers are ignored
+let routeBusy = false;
 let time = 0;
 const cam = { x: 0, y: 0, zoom: 1 };
 
@@ -174,6 +178,8 @@ function start(m, vehicleType) {
   penalty = 0;
   frozen = 0;
   routeLine = null;
+  routeRequest++;
+  routeBusy = false;
   target = null;
   if (m) {
     const to = PLACES[m.to];
@@ -412,11 +418,17 @@ function update(dt) {
 
   if (mission) {
     elapsed += dt;
+    // Keep the yellow line up to date; the route is found in a worker thread, so this never stutters
     routeTimer -= dt;
-    if (routeTimer <= 0) {
-      routeTimer = 2.5;
-      const route = map.route(player.x, player.y, target.x, target.y, 'bike');
-      if (route) routeLine = route.points;
+    if (routeTimer <= 0 && !routeBusy) {
+      routeTimer = 2;
+      routeBusy = true;
+      const request = ++routeRequest;
+      routes.request(player.x, player.y, target.x, target.y, 'bike').then((route) => {
+        if (request !== routeRequest) return;
+        routeBusy = false;
+        if (route && mode === 'play') routeLine = route.points;
+      });
     }
     if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishMission();
   }
@@ -445,11 +457,28 @@ function drawTarget() {
   ctx.fillText(target.emoji, target.x, target.y - 1 - Math.abs(Math.sin(time * 3)) * 2);
 }
 
-function drawRouteOnRoad() {
+/** Adds the parts of the route line inside the box to the current path */
+function traceRouteIn(minX, minY, maxX, maxY, toScreen = (x, y) => [x, y]) {
+  let pen = false;
+  for (let i = 0; i < routeLine.length - 2; i += 2) {
+    const x0 = routeLine[i];
+    const y0 = routeLine[i + 1];
+    const x1 = routeLine[i + 2];
+    const y1 = routeLine[i + 3];
+    if (Math.max(x0, x1) < minX || Math.min(x0, x1) > maxX || Math.max(y0, y1) < minY || Math.min(y0, y1) > maxY) {
+      pen = false;
+      continue;
+    }
+    if (!pen) ctx.moveTo(...toScreen(x0, y0));
+    ctx.lineTo(...toScreen(x1, y1));
+    pen = true;
+  }
+}
+
+function drawRouteOnRoad(view) {
   if (!routeLine) return;
   ctx.beginPath();
-  ctx.moveTo(routeLine[0], routeLine[1]);
-  for (let i = 2; i < routeLine.length; i += 2) ctx.lineTo(routeLine[i], routeLine[i + 1]);
+  traceRouteIn(view.minX - 5, view.minY - 5, view.maxX + 5, view.maxY + 5);
   ctx.strokeStyle = 'rgba(255, 214, 0, 0.35)';
   ctx.lineWidth = 0.9;
   ctx.setLineDash([2, 2]);
@@ -514,11 +543,8 @@ function drawMinimap() {
   const toMini = (x, y) => [cx + (x - player.x) * MINI_SCALE, cy + (y - player.y) * MINI_SCALE];
   if (routeLine) {
     ctx.beginPath();
-    for (let i = 0; i < routeLine.length; i += 2) {
-      const [x, y] = toMini(routeLine[i], routeLine[i + 1]);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
+    const r = MINI_RADIUS / MINI_SCALE + 20;
+    traceRouteIn(player.x - r, player.y - r, player.x + r, player.y + r, toMini);
     ctx.strokeStyle = '#ffd600';
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
@@ -590,9 +616,11 @@ function draw(dt) {
   };
   ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (width / 2 - cam.x * scale), dpr * (height / 2 - cam.y * scale));
   ctx.imageSmoothingEnabled = true;
-  renderer.draw(ctx, view);
+  // Where the player will be in a few seconds, so the map there can be prepared in advance
+  const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
+  renderer.draw(ctx, view, ahead);
   const playing = mode === 'play' || mode === 'paused';
-  if (playing) drawRouteOnRoad();
+  if (playing) drawRouteOnRoad(view);
   drawTarget();
   lights.draw(ctx, map, view);
   traffic.draw(ctx, view, time);
@@ -659,7 +687,8 @@ async function init() {
   lights = new TrafficLights(map);
   traffic = new Traffic(map, lights);
   rules = new Rules(map, lights);
-  police = new Police(map, renderer);
+  routes = new RouteService(map);
+  police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
@@ -676,7 +705,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, target, routeLine };
+    return { mode, player, cam, map, renderer, traffic, police, lights, target, routeLine, routes };
   }
 };
 
