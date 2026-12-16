@@ -117,6 +117,13 @@
       align-items: center;
       justify-content: center;
     }
+    #flitser {
+      font-size: 18px;
+      background: rgba(255, 196, 0, 0.92);
+      color: #111;
+      text-shadow: none;
+      animation: blink 0.5s infinite alternate;
+    }
     #street {
       position: absolute;
       bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
@@ -287,6 +294,7 @@
     <div id="speedo">
       <div id="speed" class="pill">0 km/u</div>
       <div id="limit" class="hidden">30</div>
+      <div id="flitser" class="pill hidden">📸 Flitspaal!</div>
     </div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>

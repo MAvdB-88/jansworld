@@ -299,7 +299,12 @@ export class GoudaMap {
 
   /** Edges whose paved surface covers (x, y) */
   edgesAt(x, y) {
-    const found = new Set();
+    return this.edgeHitsAt(x, y).map((hit) => hit.edge);
+  }
+
+  /** Like edgesAt, with the edge's direction there: [{ edge, dx, dy }] */
+  edgeHitsAt(x, y) {
+    const found = new Map();
     this.forEdgesNear(x, y, 1, (edge, i) => {
       if (found.has(edge)) return;
       const pts = edge.pts;
@@ -309,9 +314,12 @@ export class GoudaMap {
       const dy = pts[i * 2 + 3] - ay;
       const l2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
-      if (Math.hypot(x - ax - dx * t, y - ay - dy * t) <= edge.road.width / 2 + 0.3) found.add(edge);
+      if (Math.hypot(x - ax - dx * t, y - ay - dy * t) <= edge.road.width / 2 + 0.3) {
+        const l = Math.sqrt(l2);
+        found.set(edge, { edge, dx: dx / l, dy: dy / l });
+      }
     });
-    return [...found];
+    return [...found.values()];
   }
 
   // ---------- Traffic lights ----------
