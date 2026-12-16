@@ -12,10 +12,14 @@ The site hosts more than one game. Vite builds one page per entry in `vite.confi
 |---|---|---|
 | `/` | Landing page "Jan's spellen", to pick a game | `index.html` (plain HTML and CSS) |
 | `/jansworld/` | Jan's World (the platformer) | `jansworld/index.html`, `src/` (everything not under `src/goudaracer/`) |
-| `/goudaracer/` | GoudaRacer (for now a placeholder) | `goudaracer/index.html`, `src/goudaracer/` |
+| `/goudaracer/` | GoudaRacer (top-down racer on the real map of Gouda) | `goudaracer/index.html`, `src/goudaracer/` |
 
 - Files in `public/` are served from the site root (`/sprites/...`). Jan's World loads them with relative paths
   such as `'sprites/...'`; the Phaser config sets `loader.baseURL` to `/` so they resolve from the root.
+- GoudaRacer's map, `public/goudaracer/gouda-map.json`, is generated from OpenStreetMap: run
+  `node scripts/goudaracer/fetch-osm.mjs <raw.json>` (about 60 MB, do not commit it), then
+  `node scripts/goudaracer/build-map.mjs <raw.json>`. Keep the "© OpenStreetMap" credit in the game. Mission
+  places are in `src/goudaracer/missions.js`. In the browser console, `goudaracer.state` shows the live game state.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/api/goudaracer/`. All games share one origin, so the Jan's World login session in
   `localStorage` can be reused.
