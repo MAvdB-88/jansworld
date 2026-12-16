@@ -1,8 +1,9 @@
 import { ProgressManager } from '../ProgressManager.js';
 
 /**
- * Saving and loading the levels a player built. The server only ever returns the levels of the
- * logged-in account: every call sends the player's name and date of birth, like saveProgress.
+ * Saving and loading the levels a player built, and sharing them. The server returns the levels of
+ * the logged-in account and levels that other players chose to share; only the maker can change,
+ * share or delete a level. Every call sends the player's name and date of birth, like saveProgress.
  */
 
 async function call(action, extra = {}) {
@@ -53,4 +54,14 @@ export function saveLevel(id, name, data) {
 
 export function deleteLevel(id) {
   return call('delete', { id });
+}
+
+/** Levels other players share. @returns {Promise<{success: boolean, levels?: {id: number, name: string, maker: string}[], error?: string}>} */
+export function listSharedLevels() {
+  return call('listShared');
+}
+
+/** Share one of your own levels with every player, or stop sharing it. */
+export function shareLevel(id, shared) {
+  return call('share', { id, shared });
 }

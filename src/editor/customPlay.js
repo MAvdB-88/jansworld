@@ -5,12 +5,25 @@ import './editor.css';
  * Playing a level from the level builder in GameScene: a button to go back, and a finish screen
  * instead of the leaderboard (custom levels unlock nothing and have no high scores).
  *
- * scene.customLevel is { id, name, data, fromEditor }.
+ * scene.customLevel is { id, name, data, fromEditor, maker?, tab? }: maker is set for a level
+ * another player shares, tab is the tab of the level list it was started from.
  */
 
-/** Where the back button goes: the builder when testing, otherwise the list of levels */
+/**
+ * Where to go when the player stops: the builder when testing, otherwise the list of levels the
+ * level was picked from. Also used by the pause menu.
+ * @returns {{ key: string, data?: Object, label: string }}
+ */
+export function customLevelExit(customLevel) {
+  if (customLevel.fromEditor) return { key: 'EditorScene', label: '🛠️ Verder bouwen' };
+  return customLevel.tab === 'shared'
+    ? { key: 'MyLevelsScene', data: { tab: 'shared' }, label: '🌍 Levels van anderen' }
+    : { key: 'MyLevelsScene', data: { tab: 'mine' }, label: '📋 Mijn levels' };
+}
+
 function leave(scene) {
-  scene.scene.start(scene.customLevel.fromEditor ? 'EditorScene' : 'MyLevelsScene');
+  const exit = customLevelExit(scene.customLevel);
+  scene.scene.start(exit.key, exit.data);
 }
 
 /** A button at the top centre of the screen to stop playing */
@@ -46,19 +59,23 @@ export function showCustomLevelComplete(scene) {
     scene.scene.resume();
     scene.scene.start(key, data);
   };
+  const exit = customLevelExit(scene.customLevel);
   const buttons = [
     h('button', { class: 'ui-btn ui-btn-green', type: 'button',
       onclick: () => go('GameScene', { customLevel: scene.customLevel }) }, '🔁 Nog een keer'),
+    h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: () => go(exit.key, exit.data) }, exit.label),
     scene.customLevel.fromEditor
-      ? h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: () => go('EditorScene') }, '🛠️ Verder bouwen')
-      : null,
-    h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: () => go('MyLevelsScene') }, '📋 Mijn levels')
+      ? h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: () => go('MyLevelsScene') }, '📋 Mijn levels')
+      : null
   ].filter(Boolean);
+  const maker = scene.customLevel.maker;
 
   overlay.card.append(...[
     h('div', { class: 'ed-trophy', 'aria-hidden': 'true' }, '🏆'),
     h('h1', { class: 'ui-title', style: 'color:#44ff44' }, 'Gehaald!'),
-    h('p', { class: 'ui-subtitle' }, `Je hebt "${scene.customLevel.name}" uitgespeeld!`),
+    h('p', { class: 'ui-subtitle' }, maker
+      ? `Je hebt "${scene.customLevel.name}" van ${maker} uitgespeeld!`
+      : `Je hebt "${scene.customLevel.name}" uitgespeeld!`),
     time ? h('p', { class: 'lb-time' }, `Tijd: ${time}`) : null,
     h('div', { class: 'ui-row' }, buttons)
   ].filter(Boolean));

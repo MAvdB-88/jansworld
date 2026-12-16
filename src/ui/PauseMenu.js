@@ -1,4 +1,5 @@
 import { h, openOverlay, focusIfKeyboard } from './dom.js';
+import { customLevelExit } from '../editor/customPlay.js';
 
 /**
  * Pause button for the game scene (top left of the screen). Tapping it, or pressing Escape, pauses
@@ -63,13 +64,11 @@ function openPauseMenu(scene) {
     scene.releaseStuckTouchButtons();
   });
   // A level from the level builder goes back to the builder or to the player's own levels
-  const custom = scene.customLevel;
-  const target = custom ? (custom.fromEditor ? 'EditorScene' : 'MyLevelsScene') : 'LevelSelectScene';
-  const toLevels = () => leave(() => scene.scene.start(target));
+  const exit = scene.customLevel ? customLevelExit(scene.customLevel) : { key: 'LevelSelectScene', label: '🏠 Naar levels' };
+  const toLevels = () => leave(() => scene.scene.start(exit.key, exit.data));
 
   const resumeBtn = h('button', { class: 'ui-btn ui-btn-green', type: 'button', onclick: resume }, '▶ Verder spelen');
-  const levelsBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: toLevels },
-    custom ? (custom.fromEditor ? '🛠️ Verder bouwen' : '📋 Mijn levels') : '🏠 Naar levels');
+  const levelsBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button', onclick: toLevels }, exit.label);
 
   overlay.card.append(
     h('h1', { class: 'ui-title' }, '⏸ Pauze'),
