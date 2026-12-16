@@ -1,6 +1,6 @@
 /**
  * Save / update player progress
- * POST /api/saveProgress
+ * POST /jansworld/api/saveProgress
  * Body: { playerName: string, dateOfBirth: string, highestUnlockedLevel: number }
  * DOB is verified before updating to prevent unauthenticated level bumps.
  */

@@ -1601,7 +1601,7 @@ const config = {
   type: Phaser.AUTO,
   backgroundColor: '#222222',
   // The game lives at /jansworld/; asset paths like 'sprites/...' are relative to the site root
-  loader: { baseURL: '/' },
+  loader: { baseURL: import.meta.env.BASE_URL },
   scene: [LoginScene, LevelSelectScene, GameScene, MyLevelsScene, EditorScene],
   physics: {
     default: 'arcade',

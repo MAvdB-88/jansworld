@@ -1,9 +1,9 @@
 /**
- * Get player progress
- * GET /api/getProgress?playerName=...
- * Returns progress without DOB.
+ * Login a player
+ * POST /jansworld/api/loginPlayer
+ * Body: { playerName: string, dateOfBirth: string (YYYY-MM-DD) }
  */
-export async function onRequestGet(context) {
+export async function onRequestPost(context) {
   try {
     const { DB } = context.env;
     if (!DB) {
@@ -13,23 +13,30 @@ export async function onRequestGet(context) {
       });
     }
 
-    const url = new URL(context.request.url);
-    const playerName = url.searchParams.get('playerName');
+    const body = await context.request.json();
+    const { playerName, dateOfBirth } = body;
 
-    if (!playerName) {
-      return new Response(JSON.stringify({ error: 'playerName query parameter is required.' }), {
+    if (!playerName || !dateOfBirth) {
+      return new Response(JSON.stringify({ error: 'playerName and dateOfBirth are required.' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
     const player = await DB.prepare(
-      'SELECT player_name, highest_unlocked_level FROM player_progress WHERE player_name = ?'
+      'SELECT player_name, date_of_birth, highest_unlocked_level FROM player_progress WHERE player_name = ?'
     ).bind(playerName.trim()).first();
 
     if (!player) {
       return new Response(JSON.stringify({ error: 'Gebruiker niet gevonden.' }), {
-        status: 404,
+        status: 401,
+        headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+      });
+    }
+
+    if (player.date_of_birth !== dateOfBirth) {
+      return new Response(JSON.stringify({ error: 'Geboortedatum klopt niet.' }), {
+        status: 401,
         headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
       });
     }
@@ -43,8 +50,8 @@ export async function onRequestGet(context) {
       headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
     });
   } catch (error) {
-    console.error('Error fetching progress:', error);
-    return new Response(JSON.stringify({ error: 'Failed to fetch progress.', details: error.message }), {
+    console.error('Error logging in player:', error);
+    return new Response(JSON.stringify({ error: 'Failed to login.', details: error.message }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }
     });
@@ -55,7 +62,7 @@ export async function onRequestOptions() {
   return new Response(null, {
     headers: {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
     }
   });

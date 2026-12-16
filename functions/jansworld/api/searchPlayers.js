@@ -1,6 +1,6 @@
 /**
  * Search player names for autocomplete
- * GET /api/searchPlayers?q=...
+ * GET /jansworld/api/searchPlayers?q=...
  * Returns a list of matching player names only (no DOB or progress data).
  */
 export async function onRequestGet(context) {

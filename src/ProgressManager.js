@@ -49,7 +49,7 @@ export class ProgressManager {
    */
   async register(playerName, dateOfBirth) {
     try {
-      const res = await fetch('/api/registerPlayer', {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/registerPlayer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerName, dateOfBirth })
@@ -72,7 +72,7 @@ export class ProgressManager {
    */
   async login(playerName, dateOfBirth) {
     try {
-      const res = await fetch('/api/loginPlayer', {
+      const res = await fetch(`${import.meta.env.BASE_URL}api/loginPlayer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerName, dateOfBirth })
@@ -105,7 +105,7 @@ export class ProgressManager {
     this._saveSession(this._session);
 
     // Fire-and-forget backend sync
-    fetch('/api/saveProgress', {
+    fetch(`${import.meta.env.BASE_URL}api/saveProgress`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -132,7 +132,7 @@ export class ProgressManager {
    */
   async searchPlayers(query) {
     try {
-      const res = await fetch(`/api/searchPlayers?q=${encodeURIComponent(query)}`);
+      const res = await fetch(`${import.meta.env.BASE_URL}api/searchPlayers?q=${encodeURIComponent(query)}`);
       const data = await res.json();
       return data.players || [];
     } catch {

@@ -1,6 +1,6 @@
 /**
  * Save a score to the leaderboard
- * POST /api/saveScore
+ * POST /jansworld/api/saveScore
  * Body: { playerName: string (optional), completionTime: number (milliseconds) }
  */
 export async function onRequestPost(context) {
