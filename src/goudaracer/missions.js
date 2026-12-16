@@ -7,7 +7,7 @@ export const PLACES = {
   home: { name: 'Verzetslaan / Teldersstraat', lat: 52.0119463, lon: 4.7319188 },
   school: { name: 'Sint Aloysiusschool', lat: 52.0148281, lon: 4.7208576 },
   drum: { name: 'Cultuurhuis de Garenspinnerij', lat: 52.0080918, lon: 4.7051168 },
-  scouting: { name: 'Scouting WILO', lat: 52.0310309, lon: 4.6966867 }
+  scouting: { name: 'Waterscouting St. Willibrordus', lat: 52.02094, lon: 4.7456462 }
 };
 
 export const MISSIONS = [
@@ -23,7 +23,7 @@ export const MISSIONS = [
   },
   {
     id: 'scouting', emoji: '⛺', title: 'Naar scouting', from: 'drum', to: 'scouting', vehicle: 'bike',
-    intro: 'Pak je scoutingdas! Fiets naar je scoutinggroep aan de Bloemendaalseweg.',
+    intro: 'Pak je scoutingdas! Fiets naar Waterscouting St. Willibrordus aan de Vlietdijk.',
     done: 'Op tijd voor de opening van de opkomst!'
   }
 ];
