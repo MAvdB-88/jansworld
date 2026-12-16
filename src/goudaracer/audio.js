@@ -61,6 +61,11 @@ export function fanfare() {
   [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.35, { type: 'triangle', volume: 0.15 }));
 }
 
+/** Countdown beep: low for 3, 2, 1 and high for go */
+export function beep(high = false) {
+  tone(high ? 1320 : 660, 0, high ? 0.5 : 0.18, { type: 'square', volume: 0.06 });
+}
+
 /** Boing: the monster truck bounces over a car */
 export function boing() {
   tone(180, 0, 0.35, { type: 'triangle', volume: 0.2, endFreq: 520 });
