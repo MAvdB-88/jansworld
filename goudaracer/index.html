@@ -86,6 +86,14 @@
       white-space: nowrap;
     }
     #timer.late { background: rgba(200, 30, 20, 0.8); }
+    #dragon-count {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 72px);
+      left: calc(env(safe-area-inset-left, 0px) + 10px);
+      font-size: 20px;
+    }
+    #dragon-count.bump { animation: bump 0.5s; }
+    @keyframes bump { 40% { transform: scale(1.35); } }
     #wanted {
       position: absolute;
       top: calc(env(safe-area-inset-top, 0px) + 196px);
@@ -269,6 +277,7 @@
     .field input:focus { outline: none; border-color: #2f8f3a; }
     .form-error { min-height: 1.3em; color: #a3170e; font-weight: 800; font-size: 18px; }
     .btn:disabled { opacity: 0.6; }
+    .book { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; font-size: 18px; font-weight: 800; margin: 4px 0 10px; }
     .credits { font-size: 12px; opacity: 0.7; margin-top: 12px; }
     #loading { flex-direction: column; font-size: 24px; font-weight: 800; gap: 12px; }
   </style>
@@ -283,6 +292,7 @@
       <div id="mission-label" class="pill"></div>
       <div id="timer" class="pill hidden"></div>
     </div>
+    <div id="dragon-count" class="pill">🐉 0</div>
     <div id="wanted" class="hidden"></div>
     <div id="speedo">
       <div id="speed" class="pill">0 km/u</div>
