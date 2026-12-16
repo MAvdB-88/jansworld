@@ -59,6 +59,21 @@
       font-size: 26px;
       pointer-events: auto;
     }
+    #view-btn {
+      position: absolute;
+      top: calc(env(safe-area-inset-top, 0px) + 10px);
+      left: calc(env(safe-area-inset-left, 0px) + 72px);
+      width: 52px;
+      height: 52px;
+      border: 3px solid transparent;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.55);
+      color: #fff;
+      font-size: 26px;
+      pointer-events: auto;
+      padding: 0;
+    }
+    #view-btn.on { border-color: #ffd600; background: rgba(255, 214, 0, 0.45); }
     #mission-bar {
       position: absolute;
       top: calc(env(safe-area-inset-top, 0px) + 12px);
@@ -233,6 +248,7 @@
 
   <div id="hud" class="hidden">
     <button id="menu-btn" aria-label="Pauze">☰</button>
+    <button id="view-btn" aria-label="Kaart draait mee">🧭</button>
     <div id="mission-bar">
       <div id="mission-label" class="pill"></div>
       <div id="timer" class="pill hidden"></div>

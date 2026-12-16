@@ -58,14 +58,15 @@ export class Input {
     el.addEventListener('pointercancel', up);
   }
 
-  control() {
+  /** viewAngle: how far the map is turned on screen, so dragging up always means "up on the screen" */
+  control(viewAngle = 0) {
     const k = this.keys;
     const brake = this.brakeButton || k.has(' ');
     if (this.stick) {
       const dx = this.stick.x - this.stick.ox;
       const dy = this.stick.y - this.stick.oy;
       const d = Math.hypot(dx, dy);
-      if (d > 8) return { targetAngle: Math.atan2(dy, dx), throttle: Math.min(1, (d - 8) / RADIUS), brake };
+      if (d > 8) return { targetAngle: Math.atan2(dy, dx) - viewAngle, throttle: Math.min(1, (d - 8) / RADIUS), brake };
       return { throttle: 0, brake };
     }
     const steer = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('a') ? 1 : 0);
