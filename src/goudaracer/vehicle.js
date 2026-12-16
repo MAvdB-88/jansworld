@@ -125,7 +125,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger });
   }
 }
 
@@ -202,7 +202,7 @@ function drawBike(ctx, police, { time = 0, speed = 0 }) {
   }
 }
 
-function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0 }) {
+function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0, passenger = false }) {
   const police = type === 'police-car';
   const player = type === 'car';
   const van = type === 'van';
@@ -259,6 +259,30 @@ function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0 }) {
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fillRect(-L / 2 + 0.2, -W / 2 + 0.2, L * 0.5, W - 0.4);
     }
+  }
+  if (player && passenger) {
+    // Open sunroof: you on the left, your sister (with pigtails) on the right
+    ctx.fillStyle = 'rgba(25,40,60,0.85)';
+    roundRect(ctx, -0.75, -0.72, 1.3, 1.44, 0.2);
+    ctx.fill();
+    const head = (v, hair, skin) => {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.arc(-0.1, v, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.arc(0.02, v, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    head(-0.36, '#6b4226', '#f2c79b');
+    ctx.fillStyle = '#e8b04a';
+    for (const dv of [-0.3, 0.3]) {
+      ctx.beginPath();
+      ctx.arc(-0.2, 0.36 + dv, 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    head(0.36, '#e8b04a', '#f6d2ad');
   }
   // Headlights and brake lights
   ctx.fillStyle = '#fff6c0';

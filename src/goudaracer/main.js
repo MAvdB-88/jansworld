@@ -116,7 +116,8 @@ function showMenu() {
   mode = 'menu';
   sound.setSiren(false);
   $('hud').classList.add('hidden');
-  const missionButtons = MISSIONS.map((m, i) => {
+  const missionButton = (m) => {
+    const i = MISSIONS.indexOf(m);
     const open = isUnlocked(progress, i);
     const stars = progress.stars[m.id] || 0;
     return `<button class="btn ${open ? '' : 'locked'}" id="m-${m.id}">
@@ -124,7 +125,10 @@ function showMenu() {
       <span class="label">${i + 1}. ${m.title}</span>
       <span class="stars">${stars ? starText(stars) : open ? 'Nieuw!' : ''}</span>
     </button>`;
-  }).join('');
+  };
+  const group = (vehicle, title) => `<h3 class="group">${title}</h3>` +
+    MISSIONS.filter((m) => m.vehicle === vehicle).map(missionButton).join('');
+  const missionButtons = group('bike', '🚲 Fietsmissies') + group('car', '🚗 Automissies');
   const license = progress.license
     ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
     : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
@@ -138,6 +142,9 @@ function showMenu() {
   MISSIONS.forEach((m, i) => {
     handlers[`m-${m.id}`] = () => {
       if (isUnlocked(progress, i)) briefing(m);
+      else if (m.vehicle === 'car' && !progress.license) {
+        document.querySelector('.license').textContent = '🔒 Voor automissies heb je je rijbewijs nodig: doe eerst alle fietsmissies!';
+      }
     };
   });
   showDialog(`
@@ -157,8 +164,10 @@ function briefing(m) {
     <div class="big">${m.emoji}</div>
     <h2>Missie ${index + 1}: ${m.title}</h2>
     <p>${m.intro}</p>
-    <p>Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!</p>
-    <button class="btn primary" id="go">Start! 🚲</button>
+    <p>${m.vehicle === 'car'
+      ? 'Volg de gele lijn op het kaartje. Let op rode stoplichten en de maximumsnelheid, anders komt de politie!'
+      : 'Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!'}</p>
+    <button class="btn primary" id="go">Start! ${m.vehicle === 'car' ? '🚗' : '🚲'}</button>
     <button class="btn small" id="back">Terug</button>
   `, { go: () => start(m, m.vehicle), back: showMenu });
 }
@@ -171,6 +180,7 @@ function start(m, vehicleType) {
   mission = m;
   const from = placePoint(m ? PLACES[m.from] : PLACES.home, vehicleType);
   player = new Vehicle(vehicleType, from.x, from.y, Math.atan2(from.dy, from.dx));
+  player.passenger = !!m?.passenger;
   cam.x = player.x;
   cam.y = player.y;
   traffic.reset();
@@ -185,12 +195,13 @@ function start(m, vehicleType) {
   target = null;
   if (m) {
     const to = PLACES[m.to];
-    const p = placePoint(to);
+    const p = placePoint(to, vehicleType);
     target = { x: p.x, y: p.y, emoji: m.emoji, name: to.name };
-    const route = map.route(player.x, player.y, target.x, target.y, 'bike');
+    const route = map.route(player.x, player.y, target.x, target.y, vehicleType);
     routeLine = route?.points || null;
     const length = route?.length ?? Math.hypot(target.x - player.x, target.y - player.y) * 1.4;
-    par = Math.round(length / 5.5 + 25);
+    // Time until the bell rings: average speed with traffic lights and turns, plus a little extra
+    par = Math.round(length / (vehicleType === 'car' ? 8 : 5.5) + 25);
     // Face along the route
     if (routeLine) {
       for (let i = 2; i < routeLine.length; i += 2) {
@@ -245,6 +256,8 @@ function finishMission() {
   } else if (next) {
     nextButton = `<button class="btn primary" id="next">Volgende missie: ${next.title} ${next.emoji}</button>`;
     handlers.next = () => briefing(next);
+  } else if (!next) {
+    nextButton = '<p>Je hebt alle missies gedaan! Er komen nog meer aan… 🧀</p>';
   }
   showDialog(`
     <div class="big">${starText(stars)}</div>
@@ -258,6 +271,7 @@ function finishMission() {
 }
 
 function showLicense() {
+  const firstCar = MISSIONS.find((m) => m.vehicle === 'car');
   progress.licenseShown = true;
   saveProgress(progress);
   sound.fanfare();
@@ -266,9 +280,10 @@ function showLicense() {
     <h2>Je hebt je rijbewijs!</h2>
     <p>Goed gedaan! Je hebt alle fietsmissies gehaald. Nu mag je in de kaasauto door Gouda rijden.
     Let op de maximumsnelheid en blijf van het fietspad af!</p>
-    <button class="btn primary" id="drive">Instappen! 🧀🚗</button>
+    <button class="btn primary" id="first">Eerste automissie: ${firstCar.title} ${firstCar.emoji}</button>
+    <button class="btn small" id="drive">Vrij rijden in de kaasauto 🧀🚗</button>
     <button class="btn small" id="menu">Menu</button>
-  `, { drive: () => start(null, 'car'), menu: showMenu });
+  `, { first: () => briefing(firstCar), drive: () => start(null, 'car'), menu: showMenu });
 }
 
 function pause() {
@@ -437,7 +452,7 @@ function update(dt) {
       routeTimer = 2;
       routeBusy = true;
       const request = ++routeRequest;
-      routes.request(player.x, player.y, target.x, target.y, 'bike').then((route) => {
+      routes.request(player.x, player.y, target.x, target.y, mission.vehicle).then((route) => {
         if (request !== routeRequest) return;
         routeBusy = false;
         if (route && mode === 'play') routeLine = route.points;
