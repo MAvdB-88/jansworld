@@ -382,3 +382,53 @@ export function drawBikeSymbol(ctx, x, y, dx, dy) {
   ctx.stroke();
   ctx.restore();
 }
+
+// Where each turn's arrow branch ends, and the direction its head points (u forward, v to the right)
+const TURN_BRANCH = {
+  through: { end: [1.0, 0], dir: [1, 0] },
+  left: { ctrl: [0.75, 0], end: [0.85, -0.65], dir: [0.15, -1] },
+  right: { ctrl: [0.75, 0], end: [0.85, 0.65], dir: [0.15, 1] },
+  slight_left: { ctrl: [0.6, 0], end: [1.1, -0.45], dir: [0.7, -0.7] },
+  slight_right: { ctrl: [0.6, 0], end: [1.1, 0.45], dir: [0.7, 0.7] },
+  sharp_left: { ctrl: [0.5, -0.3], end: [0.2, -0.7], dir: [-0.5, -0.9] },
+  sharp_right: { ctrl: [0.5, 0.3], end: [0.2, 0.7], dir: [-0.5, 0.9] },
+  reverse: { ctrl: [1.3, -0.7], end: [-0.2, -0.75], dir: [-1, 0] },
+  merge_to_left: { from: [-2.1, 0.4], end: [1.1, -0.45], dir: [0.85, -0.5] },
+  merge_to_right: { from: [-2.1, -0.4], end: [1.1, 0.45], dir: [0.85, 0.5] }
+};
+
+/** A painted turn arrow in a lane; turns like ['left'] or ['through', 'right'], about 4.5 m long at size 1 */
+export function drawTurnArrow(ctx, x, y, dx, dy, turns, size = 1) {
+  const branches = turns.map((t) => TURN_BRANCH[t]).filter(Boolean);
+  if (!branches.length) return;
+  ctx.save();
+  ctx.transform(dx * size, dy * size, -dy * size, dx * size, x, y);
+  ctx.strokeStyle = ctx.fillStyle = 'rgba(251,251,245,0.92)';
+  ctx.lineWidth = 0.3;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  const merge = branches.find((b) => b.from);
+  ctx.beginPath();
+  for (const b of branches) {
+    const [fx, fy] = b.from || [-2.1, 0];
+    ctx.moveTo(fx, fy);
+    if (!b.from) ctx.lineTo(0, 0);
+    if (b.ctrl) ctx.quadraticCurveTo(b.ctrl[0], b.ctrl[1], b.end[0], b.end[1]);
+    else ctx.lineTo(b.end[0], b.end[1]);
+    if (merge) break;
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  for (const b of merge ? [merge] : branches) {
+    const l = Math.hypot(b.dir[0], b.dir[1]);
+    const ux = b.dir[0] / l;
+    const uy = b.dir[1] / l;
+    const [ex, ey] = b.end;
+    ctx.moveTo(ex + ux * 0.8, ey + uy * 0.8);
+    ctx.lineTo(ex - uy * 0.42, ey + ux * 0.42);
+    ctx.lineTo(ex + uy * 0.42, ey - ux * 0.42);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.restore();
+}

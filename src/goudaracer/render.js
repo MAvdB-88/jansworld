@@ -6,8 +6,9 @@
 import { F, SIDE } from './map.js';
 import {
   INK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, pointInRings, makePatterns, drawBuilding,
-  drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol
+  drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol, drawTurnArrow
 } from './style.js';
+import { buildRoadShapes, offsetLine, shapeAt, shapeLine, shapePieces, traceBand } from './roadShape.js';
 
 export const CHUNK = 80; // metres per chunk side
 const PPM = 12; // texture pixels per metre
@@ -37,31 +38,6 @@ function roadFill(road) {
   }
 }
 
-/** Polyline shifted sideways by off metres (positive = right of the direction of travel) */
-function offsetLine(pts, off) {
-  const n = pts.length >> 1;
-  const out = new Float32Array(pts.length);
-  for (let i = 0; i < n; i++) {
-    let nx = 0;
-    let ny = 0;
-    for (const j of [i - 1, i]) {
-      if (j < 0 || j >= n - 1) continue;
-      const dx = pts[j * 2 + 2] - pts[j * 2];
-      const dy = pts[j * 2 + 3] - pts[j * 2 + 1];
-      const l = Math.hypot(dx, dy) || 1;
-      nx += -dy / l;
-      ny += dx / l;
-    }
-    const l = Math.hypot(nx, ny) || 1;
-    // Inner points: the summed normals have length 2cos(a/2); the miter needs 1/cos(a/2), capped at sharp corners
-    const inner = i > 0 && i < n - 1;
-    const scale = inner ? Math.min(2.5, 2 / l) : 1;
-    out[i * 2] = pts[i * 2] + (nx / l) * off * scale;
-    out[i * 2 + 1] = pts[i * 2 + 1] + (ny / l) * off * scale;
-  }
-  return out;
-}
-
 export class MapRenderer {
   constructor(map) {
     this.map = map;
@@ -83,12 +59,31 @@ export class MapRenderer {
         for (let cx = cx0; cx <= cx1; cx++) this.bucket(cy * this.cols + cx)[list].push(item);
       }
     };
+    const pointBox = (x, y, r) => ({ minX: x - r, maxX: x + r, minY: y - r, maxY: y + r });
     map.areas.forEach((a) => add('areas', a, a.bbox));
     map.lines.forEach((l) => add('lines', l, l.bbox));
     const roads = [...map.roads].sort((r1, r2) => ROAD_ORDER.indexOf(r1.kind) - ROAD_ORDER.indexOf(r2.kind));
     roads.forEach((r) => add('roads', r, r.bbox));
+    const joints = buildRoadShapes(map, (r) => ROAD_ORDER.indexOf(r.kind) >= CAR_ROAD_MIN);
+    joints.forEach((j) => add('joints', j, pointBox(j.x, j.y, j.r + 1)));
+    // Where traffic stops on each road, as distances along the road, for the lane arrows
+    this.stopsOn = new Map();
+    for (const stop of map.stops) {
+      const shape = stop.road.shape;
+      if (!shape) continue;
+      let best = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < shape.cum.length; i++) {
+        const d = (shape.pts[i * 2] - stop.x) ** 2 + (shape.pts[i * 2 + 1] - stop.y) ** 2;
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+      if (!this.stopsOn.has(stop.road)) this.stopsOn.set(stop.road, []);
+      this.stopsOn.get(stop.road).push({ fwd: stop.fwd, along: shape.cum[best] });
+    }
     map.buildings.forEach((bld) => add('buildings', bld, bld.bbox));
-    const pointBox = (x, y, r) => ({ minX: x - r, maxX: x + r, minY: y - r, maxY: y + r });
     map.crossings.forEach((c) => add('crossings', c, pointBox(c.x, c.y, c.width)));
     map.stops.forEach((s) => add('stops', s, pointBox(s.x, s.y, 12)));
 
@@ -98,7 +93,7 @@ export class MapRenderer {
   }
 
   bucket(key) {
-    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [] });
+    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [], joints: [] });
     return this.buckets.get(key);
   }
 
@@ -212,7 +207,7 @@ export class MapRenderer {
     ctx.fillStyle = pat.grass;
     ctx.fillRect(o.x, o.y, CHUNK, CHUNK);
     if (!bucket) return;
-    const { areas, lines, roads, buildings, crossings, stops } = bucket;
+    const { areas, lines, roads, buildings, crossings, stops, joints } = bucket;
 
     for (const a of areas) {
       if (a.type === 'bridge' || a.type === 'water') continue;
@@ -258,7 +253,7 @@ export class MapRenderer {
     }
 
     const ground = roads.filter((r) => !(r.flags & F.BRIDGE));
-    this.paintRoads(ctx, ground, pat);
+    this.paintRoads(ctx, ground, pat, joints.filter((j) => !(j.road.flags & F.BRIDGE)));
     this.paintCrossings(ctx, crossings);
     this.paintStopLines(ctx, stops, false);
     this.paintBuildings(ctx, buildings);
@@ -274,16 +269,10 @@ export class MapRenderer {
     const bridges = roads.filter((r) => r.flags & F.BRIDGE);
     if (bridges.length) {
       for (const r of bridges) {
-        ctx.beginPath();
-        tracePath(ctx, r.pts, false);
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = this.totalWidth(r) + 1.4;
-        ctx.stroke();
-        ctx.strokeStyle = '#d9d2c4';
-        ctx.lineWidth = this.totalWidth(r) + 0.8;
-        ctx.stroke();
+        this.pave(ctx, r, this.totalWidth(r) - r.width + 1.4, INK);
+        this.pave(ctx, r, this.totalWidth(r) - r.width + 0.8, '#d9d2c4');
       }
-      this.paintRoads(ctx, bridges, pat);
+      this.paintRoads(ctx, bridges, pat, joints.filter((j) => j.road.flags & F.BRIDGE));
       this.paintCrossings(ctx, crossings);
       this.paintStopLines(ctx, stops, true);
     }
@@ -415,42 +404,62 @@ export class MapRenderer {
     return w;
   }
 
-  paintRoads(ctx, roads, pat) {
-    const sideOffset = (r, side, extra) => {
-      const left = side < 0;
-      const cycle = r.sides & (left ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT) ? 1.6 : 0;
-      return side * (r.width / 2 + cycle + extra);
-    };
+  /** Paints a road's carriageway, pad metres wider in all, in a colour or pattern */
+  pave(ctx, r, pad, style) {
+    ctx.beginPath();
+    if (r.shape?.tapered) {
+      traceBand(ctx, r.shape, pad / 2);
+      ctx.fillStyle = style;
+      ctx.fill();
+    } else {
+      tracePath(ctx, r.pts, false);
+      ctx.lineWidth = r.width + pad;
+      ctx.strokeStyle = style;
+      ctx.stroke();
+    }
+  }
+
+  paintRoads(ctx, roads, pat, joints = []) {
+    // Line along the side of a road: side -1 left, 1 right, extra metres beyond the edge of the carriageway
+    const sideLine = (r, side, extra) => (r.shape ? shapeLine(r.shape, side, side * extra) : offsetLine(r.pts, side * (r.width / 2 + extra)));
+    const cycleWidth = (r, side) => (r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT) ? 1.6 : 0);
     const minor = (r) => ROAD_ORDER.indexOf(r.kind) < CAR_ROAD_MIN && r.kind !== 'cycleway';
+    const disc = (j, extra) => {
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, j.r + extra, 0, Math.PI * 2);
+    };
     // 1. Ink outline around everything paved (carriageway, cycle lanes, sidewalks), like a cartoon drawing
     ctx.strokeStyle = INK;
     for (const r of roads) {
       const pad = minor(r) ? 0.35 : 0.6;
-      ctx.beginPath();
-      tracePath(ctx, r.pts, false);
-      ctx.lineWidth = r.width + pad;
-      ctx.stroke();
+      this.pave(ctx, r, pad, INK);
+      ctx.strokeStyle = INK;
       for (const side of [-1, 1]) {
         if (r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT)) {
           ctx.beginPath();
-          tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 + 0.8)), false);
+          tracePath(ctx, sideLine(r, side, 0.8), false);
           ctx.lineWidth = 1.7 + pad;
           ctx.stroke();
         }
         if (r.sides & (side < 0 ? SIDE.WALK_LEFT : SIDE.WALK_RIGHT)) {
           ctx.beginPath();
-          tracePath(ctx, offsetLine(r.pts, sideOffset(r, side, 0.9)), false);
+          tracePath(ctx, sideLine(r, side, cycleWidth(r, side) + 0.9), false);
           ctx.lineWidth = 1.9 + pad;
           ctx.stroke();
         }
       }
+    }
+    ctx.fillStyle = INK;
+    for (const j of joints) {
+      disc(j, 0.3);
+      ctx.fill();
     }
     // 2. Sidewalks with tiles
     for (const r of roads) {
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.WALK_LEFT : SIDE.WALK_RIGHT))) continue;
         ctx.beginPath();
-        tracePath(ctx, offsetLine(r.pts, sideOffset(r, side, 0.9)), false);
+        tracePath(ctx, sideLine(r, side, cycleWidth(r, side) + 0.9), false);
         ctx.lineWidth = 1.9;
         ctx.strokeStyle = '#e4dccd';
         ctx.stroke();
@@ -463,61 +472,64 @@ export class MapRenderer {
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT))) continue;
         ctx.beginPath();
-        tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 + 0.8)), false);
+        tracePath(ctx, sideLine(r, side, 0.8), false);
         ctx.strokeStyle = '#dc5040';
         ctx.lineWidth = 1.7;
         ctx.stroke();
       }
     }
     // 4. Kerbs between carriageway and the rest
-    ctx.strokeStyle = INK;
     for (const r of roads) {
       if (minor(r) || !(r.sides & (SIDE.WALK_LEFT | SIDE.WALK_RIGHT | SIDE.CYCLE_LEFT | SIDE.CYCLE_RIGHT))) continue;
-      ctx.beginPath();
-      tracePath(ctx, r.pts, false);
-      ctx.lineWidth = r.width + 0.3;
-      ctx.stroke();
+      this.pave(ctx, r, 0.3, INK);
     }
     // 5. Surfaces, with bricks for klinker streets and speckles for asphalt
+    const surface = (r) => (r.flags & F.STONES ? pat.bricks
+      : !minor(r) && r.kind !== 'cycleway' ? pat.asphalt
+        : r.kind === 'footway' || r.kind === 'pedestrian' ? pat.tiles : null);
     for (const r of roads) {
-      ctx.beginPath();
-      tracePath(ctx, r.pts, false);
-      ctx.lineWidth = r.width;
-      ctx.strokeStyle = roadFill(r);
-      ctx.stroke();
-      if (r.flags & F.STONES) {
-        ctx.strokeStyle = pat.bricks;
-        ctx.stroke();
-      } else if (!minor(r) && r.kind !== 'cycleway') {
-        ctx.strokeStyle = pat.asphalt;
-        ctx.stroke();
-      } else if (r.kind === 'footway' || r.kind === 'pedestrian') {
-        ctx.strokeStyle = pat.tiles;
-        ctx.stroke();
+      this.pave(ctx, r, 0, roadFill(r));
+      if (surface(r)) this.pave(ctx, r, 0, surface(r));
+    }
+    for (const j of joints) {
+      disc(j, 0);
+      ctx.fillStyle = roadFill(j.road);
+      ctx.fill();
+      if (surface(j.road)) {
+        ctx.fillStyle = surface(j.road);
+        ctx.fill();
       }
     }
-    // 6. Markings
+    // 6. Markings, which stop at junctions
     ctx.strokeStyle = '#fbfbf5';
     ctx.lineCap = 'round';
     for (const r of roads) {
+      const s = r.shape;
       const major = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'motorway_link', 'primary_link', 'secondary_link'].includes(r.kind);
-      if (!major || r.flags & F.STONES) continue;
-      if (!(r.flags & F.ONEWAY) && r.width >= 5.5) {
-        ctx.beginPath();
-        tracePath(ctx, r.pts, false);
+      if (!s || r.flags & F.STONES) continue;
+      if (major && !(r.flags & F.ONEWAY) && r.width >= 5.5) {
         ctx.lineWidth = 0.25;
         ctx.setLineDash([2.5, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (r.width >= 6) {
-        for (const side of [-1, 1]) {
+        for (const piece of shapePieces(s, s.trim0, s.len - s.trim1)) {
           ctx.beginPath();
-          tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 - 0.4)), false);
-          ctx.lineWidth = 0.18;
+          tracePath(ctx, shapeLine(piece, 0), false);
           ctx.stroke();
         }
+        ctx.setLineDash([]);
       }
+      // No edge lines on short pieces of road inside a junction
+      const insideJunction = s.trim0 && s.trim1 && s.len < 25;
+      if (major && r.width >= 6 && !insideJunction) {
+        ctx.lineWidth = 0.18;
+        for (const piece of shapePieces(s, s.trim0, s.len - s.trim1, s.gaps)) {
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            tracePath(ctx, shapeLine(piece, side, -side * 0.4), false);
+            ctx.stroke();
+          }
+        }
+      }
+      if (r.lanes) this.paintLanes(ctx, r);
     }
     ctx.lineCap = 'butt';
     // Dashed line between carriageway and cycle lane
@@ -526,7 +538,7 @@ export class MapRenderer {
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT))) continue;
         ctx.beginPath();
-        tracePath(ctx, offsetLine(r.pts, side * (r.width / 2)), false);
+        tracePath(ctx, sideLine(r, side, 0), false);
         ctx.lineWidth = 0.22;
         ctx.stroke();
       }
@@ -546,6 +558,61 @@ export class MapRenderer {
     for (const r of roads) {
       if (r.kind === 'cycleway' && r.width >= 2) this.paintBikeSymbols(ctx, r);
     }
+  }
+
+  /**
+   * Lane lines and turn arrows. Lane lines are dashed, and solid for the last stretch before the stop line
+   * where the lanes go different ways; arrows show which way each lane goes.
+   */
+  paintLanes(ctx, r) {
+    const s = r.shape;
+    const lanes = r.lanes;
+    const groups = r.flags & F.ONEWAY
+      ? [{ n: lanes.fwd, turns: lanes.turnFwd, a: -1, b: 1, fwd: true }]
+      : [{ n: lanes.fwd, turns: lanes.turnFwd, a: 0, b: 1, fwd: true }, { n: lanes.bwd, turns: lanes.turnBwd, a: 0, b: -1, fwd: false }];
+    // Lane lines only where the road has its full width and away from junctions
+    const s0 = Math.max(s.trim0, s.taper0);
+    const s1 = s.len - Math.max(s.trim1, s.taper1);
+    const stops = (this.stopsOn.get(r) || []);
+    for (const g of groups) {
+      if (!g.n) continue;
+      const laneWidth = (r.width / 2) * Math.abs(g.b - g.a) / g.n;
+      if (laneWidth < 2.2) continue;
+      // Where traffic in this direction stops: its stop line, or else the end of the road
+      const here = stops.filter((st) => st.fwd === g.fwd).map((st) => st.along);
+      const anchor = here.length ? (g.fwd ? Math.max(...here) : Math.min(...here)) : g.fwd ? s.len - s.trim1 : s.trim0;
+      const turns = g.turns && g.turns.length === g.n && g.turns.some((t) => t.length) ? g.turns : null;
+      const solid = turns ? 20 : 0;
+      ctx.lineWidth = 0.16;
+      ctx.lineCap = 'butt';
+      for (let k = 1; k < g.n; k++) {
+        const f = g.a + ((g.b - g.a) * k) / g.n;
+        const dashed = g.fwd ? [s0, anchor - solid] : [anchor + solid, s1];
+        const full = g.fwd ? [anchor - solid, Math.min(anchor, s1)] : [Math.max(anchor, s0), anchor + solid];
+        for (const [range, dash] of [[dashed, [3, 4]], [full, []]]) {
+          ctx.setLineDash(dash);
+          for (const piece of shapePieces(s, Math.max(range[0], s0), Math.min(range[1], s1), s.gaps)) {
+            ctx.beginPath();
+            tracePath(ctx, shapeLine(piece, f), false);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.setLineDash([]);
+      if (!turns) continue;
+      const size = Math.min(1, laneWidth / 3.1);
+      for (const dist of [6, 26]) {
+        const at = g.fwd ? anchor - dist : anchor + dist;
+        if (at - 2.6 < s.taper0 || at + 2.6 > s.len - s.taper1) continue;
+        const p = shapeAt(s, at);
+        const dir = g.fwd ? 1 : -1;
+        turns.forEach((laneTurns, k) => {
+          const off = p.sh + (g.a + ((g.b - g.a) * (k + 0.5)) / g.n) * p.hw;
+          drawTurnArrow(ctx, p.x - p.dy * off, p.y + p.dx * off, p.dx * dir, p.dy * dir, laneTurns, size);
+        });
+      }
+    }
+    ctx.lineCap = 'round';
   }
 
   /** A painted bike every 30 metres along a cycle path, measured from the start of the path */
@@ -657,13 +724,7 @@ export class MapRenderer {
       ctx.stroke();
     }
     const strokeRoads = (roads) => {
-      for (const r of roads) {
-        ctx.beginPath();
-        tracePath(ctx, r.pts, false);
-        ctx.strokeStyle = ROAD;
-        ctx.lineWidth = this.totalWidth(r);
-        ctx.stroke();
-      }
+      for (const r of roads) this.pave(ctx, r, this.totalWidth(r) - r.width, ROAD);
     };
     strokeRoads(bucket.roads.filter((r) => !(r.flags & F.BRIDGE)));
     ctx.fillStyle = WALL;

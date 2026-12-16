@@ -4,6 +4,8 @@
 //
 // Road entries: [kind, width (dm), flags, maxspeed, name, sides, ...nodes]; sides bits: 1 cycle lane left,
 // 2 cycle lane right, 4 sidewalk left, 8 sidewalk right (relative to the stored node order).
+// Lanes: flat [road, lanes forward, lanes backward, turn forward, turn backward, ...]; turn values index
+// `turns`, which holds OSM turn:lanes strings ("left|through|through;right"), lanes listed left to right.
 // Coordinates are projected to metres around ORIGIN (x east, y south, so north is up on screen) and
 // stored as whole decimetres. Polygons and lines are delta-encoded: [x0, y0, dx1, dy1, ...].
 // Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
@@ -234,7 +236,8 @@ const F_TUNNEL = 128;
 const F_SERVICE_MINOR = 256;
 
 function defaultWidth(kind, tags, oneway) {
-  const lanes = parseInt(tags.lanes, 10);
+  const turnLanes = (key) => (tags[key] ? tags[key].split('|').length : 0);
+  const lanes = parseInt(tags.lanes, 10) || (oneway ? turnLanes('turn:lanes') : turnLanes('turn:lanes:forward') + turnLanes('turn:lanes:backward'));
   const perLane = { motorway: 3.6, motorway_link: 3.8, trunk: 3.5, trunk_link: 3.6, primary: 3.3, primary_link: 3.5, secondary: 3.2, secondary_link: 3.4, tertiary: 3.0, tertiary_link: 3.2 }[kind];
   if (perLane) {
     const n = lanes > 0 ? lanes : (oneway || kind.endsWith('_link') ? 1 : 2);
@@ -264,6 +267,41 @@ const nodeIdx = (id) => {
   }
   return roadNodeIndex.get(id);
 };
+
+// Lanes per direction and their turn arrows (turn:lanes), relative to the stored node order
+const turnTable = table();
+turnTable.id('');
+const laneInfo = [];
+function addLanes(roadIndex, tags, oneway, reversed) {
+  const count = (v) => parseInt(v, 10) || 0;
+  const turnCount = (v) => (v ? v.split('|').length : 0);
+  let fwd;
+  let bwd;
+  let turnFwd;
+  let turnBwd;
+  if (oneway) {
+    turnFwd = tags['turn:lanes'] || tags['turn:lanes:forward'] || '';
+    fwd = turnCount(turnFwd) || count(tags.lanes);
+    bwd = 0;
+    turnBwd = '';
+  } else {
+    turnFwd = tags['turn:lanes:forward'] || '';
+    turnBwd = tags['turn:lanes:backward'] || '';
+    fwd = turnCount(turnFwd) || count(tags['lanes:forward']);
+    bwd = turnCount(turnBwd) || count(tags['lanes:backward']);
+    const total = count(tags.lanes);
+    if (!fwd && !bwd && total >= 2 && total % 2 === 0) fwd = bwd = total / 2;
+    else if (!fwd && bwd && total > bwd) fwd = total - bwd;
+    else if (fwd && !bwd && total > fwd) bwd = total - fwd;
+    if (reversed) {
+      [fwd, bwd] = [bwd, fwd];
+      [turnFwd, turnBwd] = [turnBwd, turnFwd];
+    }
+  }
+  // One lane per direction needs no lane lines and no arrows
+  if (fwd < 2 && bwd < 2 && !/[a-z]/.test(turnFwd + turnBwd)) return;
+  laneInfo.push(roadIndex, Math.min(fwd, 8), Math.min(bwd, 8), turnTable.id(turnFwd), turnTable.id(turnBwd));
+}
 
 const roads = [];
 const roadWayOf = new Map(); // OSM way id -> road nodes (in stored order), for traffic lights
@@ -299,6 +337,7 @@ for (const way of ways.values()) {
   const width = w >= 1 && w <= 30 ? w : defaultWidth(kind, tags, oneway);
   const maxspeed = parseInt(tags.maxspeed, 10) || 0;
   const name = names.id(tags.name || tags['bridge:name'] || '');
+  if (carKind && !(flags & F_NO_CARS)) addLanes(roads.length, tags, oneway, tags.oneway === '-1');
   roads.push([kindTable.id(kind), Math.round(width * 10), flags, maxspeed, name, (left ? 1 : 0) | (right ? 2 : 0) | (walkLeft ? 4 : 0) | (walkRight ? 8 : 0), ...ids.map(nodeIdx)]);
   roadWayOf.set(way.id, ids);
 }
@@ -377,6 +416,8 @@ const map = {
   roads,
   signals,
   crossings,
+  turns: turnTable.list,
+  lanes: laneInfo,
   areas: areaOut,
   lines,
   buildings
