@@ -33,6 +33,13 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   places are in `src/goudaracer/missions.js`. In the browser console, `goudaracer.state` shows the live game state.
   Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
   are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
+- GoudaRacer's "Samen racen" (two players join with a 4-digit code) uses race rooms: a Durable Object in the
+  Worker `workers/goudaracer-race/`, reached through `functions/jansworld/api/goudaracer/race/` and the
+  binding `RACE_ROOMS`, which is set on the Pages project (production and preview) in Cloudflare, not in
+  `wrangler.toml`. A merge does not deploy that Worker: after changing it, run
+  `npx wrangler deploy --config workers/goudaracer-race/wrangler.toml`. To test locally, run that Worker with
+  `npx wrangler dev --config workers/goudaracer-race/wrangler.toml` next to
+  `npx wrangler pages dev dist --do RACE_ROOMS=RaceRoom@goudaracer-race`.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`. All games share one origin, so the Jan's World login
   session in `localStorage` can be reused.

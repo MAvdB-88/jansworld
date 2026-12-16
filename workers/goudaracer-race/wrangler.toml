@@ -1,0 +1,15 @@
+# GoudaRacer race rooms (Durable Objects), used by the Pages project "jansworld" through the binding
+# RACE_ROOMS (set on the Pages project, production and preview). A merge does not deploy this Worker:
+# deploy it with npx wrangler deploy --config workers/goudaracer-race/wrangler.toml
+name = "goudaracer-race"
+main = "index.js"
+compatibility_date = "2026-05-01"
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "RACE_ROOMS"
+class_name = "RaceRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RaceRoom"]

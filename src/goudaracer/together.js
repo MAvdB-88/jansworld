@@ -1,0 +1,260 @@
+/**
+ * Riding together: one player makes a race room and gets a 4-digit code, the other types it in (or opens
+ * the shared link) and both ride in the same Gouda, seeing each other's bike or car and a dot on the
+ * minimap. Traffic, police and pedestrians stay on each device. Races from A to B come later; this is the
+ * lobby, the connection and drawing the other player.
+ */
+
+import { RaceClient, createRoom } from './raceClient.js';
+import { drawVehicle } from './vehicle.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const OTHER = { shirt: '#2f7bff', helmet: '#ffffff', frame: '#1f4fbf', color: '#2f7bff' };
+const OTHER_DOT = '#2f7bff';
+
+export class Together {
+  /**
+   * deps: showDialog(html, handlers), back() to the menu, ride(vehicle) starts riding ('bike' or 'car'),
+   * toast(html, seconds), name() your name, canDrive() whether you may drive a car, car() the car you
+   * drive ({ emoji, name })
+   */
+  constructor(deps) {
+    this.deps = deps;
+    this.client = null;
+    this.inLobby = false;
+    this.seen = new Map(); // player id -> online, to tell when someone comes or goes
+  }
+
+  get active() {
+    return !!this.client;
+  }
+
+  get isHost() {
+    return !!this.client?.isHost;
+  }
+
+  /** "Samen racen" from the menu */
+  open() {
+    this.leave();
+    this.deps.showDialog(`
+      <div class="big">👫</div>
+      <h2>Samen racen</h2>
+      <p>Rijd samen met een vriend of vriendin door Gouda, ieder op een eigen iPad, telefoon of computer.</p>
+      <button class="btn primary" id="tg-new"><span class="emoji">✨</span><span class="label">Nieuwe race maken</span></button>
+      <button class="btn" id="tg-join"><span class="emoji">🔢</span><span class="label">Meedoen met een code</span></button>
+      <div class="form-error" id="tg-error"></div>
+      <button class="btn small" id="tg-back">Terug</button>
+    `, {
+      'tg-new': () => this.create(),
+      'tg-join': () => this.askCode(),
+      'tg-back': () => this.deps.back()
+    });
+  }
+
+  async create() {
+    const button = document.getElementById('tg-new');
+    if (button) button.disabled = true;
+    try {
+      const code = await createRoom();
+      this.connect(code);
+    } catch (err) {
+      if (button) button.disabled = false;
+      const el = document.getElementById('tg-error');
+      if (el) el.textContent = err.message;
+    }
+  }
+
+  askCode(error = '', code = '') {
+    this.leave();
+    const submit = () => {
+      const value = (document.getElementById('tg-code')?.value || '').replace(/\D/g, '');
+      if (value.length !== 4) {
+        this.askCode('Een code heeft 4 cijfers.', value);
+        return;
+      }
+      this.connect(value);
+    };
+    this.deps.showDialog(`
+      <div class="big">🔢</div>
+      <h2>Meedoen</h2>
+      <p>Typ de code die je vriend of vriendin op het scherm ziet.</p>
+      <label class="field">Code
+        <input id="tg-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"
+          value="${esc(code)}" style="text-align:center;letter-spacing:0.4em;font-size:max(16px, calc(32px * var(--m)))">
+      </label>
+      <div class="form-error">${esc(error)}</div>
+      <button class="btn primary" id="tg-go">Meedoen! 👫</button>
+      <button class="btn small" id="tg-back">Terug</button>
+    `, { 'tg-go': submit, 'tg-back': () => this.open() });
+    const input = document.getElementById('tg-code');
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit();
+    });
+    input.focus();
+  }
+
+  /** Opened from a shared link (?race=1234) */
+  joinFromLink(code) {
+    if (/^\d{4}$/.test(code)) this.connect(code);
+  }
+
+  connect(code) {
+    this.leave();
+    this.seen.clear();
+    this.inLobby = true;
+    this.client = new RaceClient(code, this.deps.name() || 'Speler', 'bike', {
+      room: () => this.roomChanged(),
+      status: () => this.inLobby && this.lobby(),
+      error: (reason) => {
+        this.client = null;
+        this.inLobby = false;
+        this.askCode(reason === 'full'
+          ? 'Er rijden al twee spelers in die race.'
+          : 'Die code bestaat niet (meer). Kijk nog eens goed?', code);
+      }
+    });
+    this.lobby();
+  }
+
+  roomChanged() {
+    const client = this.client;
+    if (!client) return;
+    if (this.inLobby) {
+      this.lobby();
+    } else {
+      // While riding: tell when the other player comes, drops out or leaves
+      for (const p of client.others) {
+        const was = this.seen.get(p.id);
+        if (was === undefined) this.deps.toast(`👫 ${esc(p.name)} doet mee!`, 3);
+        else if (was && !p.online) this.deps.toast(`📵 ${esc(p.name)} is even weg…`, 3);
+        else if (!was && p.online) this.deps.toast(`👋 ${esc(p.name)} is er weer!`, 3);
+      }
+      for (const id of this.seen.keys()) {
+        if (!client.others.some((p) => p.id === id)) this.deps.toast('👋 Je vriend is gestopt met racen.', 3);
+      }
+    }
+    this.seen = new Map(client.others.map((p) => [p.id, p.online]));
+  }
+
+  lobby() {
+    const client = this.client;
+    if (!client) return;
+    const code = client.code;
+    const other = client.others[0];
+    const host = client.room?.players.find((p) => p.id === client.room.host);
+    let status;
+    if (!client.room) status = '⏳ Verbinden…';
+    else if (!other) status = '⏳ Wachten op je vriend…';
+    else if (!other.online) status = `📵 ${esc(other.name)} is even weg…`;
+    else status = client.isHost ? `🎉 ${esc(other.name)} doet mee!` : `🎉 Je rijdt samen met ${esc(host?.name || other.name)}!`;
+    const handlers = {
+      'tg-bike': () => this.ride('bike'),
+      'tg-stop': () => {
+        this.leave();
+        this.deps.back();
+      }
+    };
+    const car = this.deps.car();
+    const canDrive = this.deps.canDrive();
+    if (canDrive) handlers['tg-car'] = () => this.ride('car');
+    let shareButton = '';
+    if (client.isHost && !other) {
+      handlers['tg-share'] = () => this.share(code);
+      shareButton = '<button class="btn" id="tg-share"><span class="emoji">📤</span><span class="label">Stuur de code</span></button>';
+    }
+    this.deps.showDialog(`
+      <div class="big">👫</div>
+      <h2>Samen racen</h2>
+      ${client.isHost || !client.room ? `<p>Jouw code:</p>
+      <div style="font-size:calc(56px * var(--m));font-weight:900;letter-spacing:0.25em;margin:-6px 0 4px">${esc(code)}</div>
+      ${!other ? '<p>Geef deze code aan je vriend of vriendin. Die kiest <b>👫 Samen racen</b> en dan <b>Meedoen</b>.</p>' : ''}` : ''}
+      ${shareButton}
+      <div class="license" id="tg-status">${status}</div>
+      <button class="btn primary" id="tg-bike"><span class="emoji">🚲</span><span class="label">Samen fietsen</span></button>
+      ${canDrive ? `<button class="btn" id="tg-car"><span class="emoji">${car.emoji}</span><span class="label">Samen rijden in de ${esc(car.name.toLowerCase())}</span></button>` : ''}
+      <button class="btn small" id="tg-stop">Stoppen</button>
+    `, handlers);
+  }
+
+  async share(code) {
+    const url = `${location.origin}${import.meta.env.BASE_URL}goudaracer/?race=${code}`;
+    const text = `Race je mee in GoudaRacer? Mijn code is ${code}.`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'GoudaRacer', text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      const el = document.getElementById('tg-status');
+      if (el) el.textContent = '📋 Gekopieerd! Plak het in een berichtje.';
+    } catch {
+      // Sharing cancelled: nothing to do
+    }
+  }
+
+  ride(vehicle) {
+    this.inLobby = false;
+    this.deps.ride(vehicle);
+  }
+
+  /** Text for the label at the top while riding together */
+  label(vehicle) {
+    return vehicle === 'car' ? `👫 Samen rijden` : '👫 Samen fietsen';
+  }
+
+  leave() {
+    this.client?.leave();
+    this.client = null;
+    this.inLobby = false;
+  }
+
+  /** Every frame while riding: sends where you are */
+  update(dt, player) {
+    if (this.client && !this.inLobby) this.client.update(dt, player);
+  }
+
+  /** The other players' bikes and cars with their names; ctx is in world metres */
+  draw(ctx, time, viewAngle) {
+    const client = this.client;
+    if (!client) return;
+    for (const p of client.others) {
+      const pose = client.pose(p.id);
+      if (!pose) continue;
+      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER });
+      // Name above, kept upright when the map turns
+      ctx.save();
+      ctx.translate(pose.x, pose.y);
+      ctx.rotate(-viewAngle);
+      ctx.font = 'bold 1.6px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 0.35;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.strokeText(p.name, 0, -2.8);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(p.name, 0, -2.8);
+      ctx.restore();
+    }
+  }
+
+  /** A blue dot for each other player, kept at the edge when they are far away */
+  drawOnMinimap(ctx, toMini, cx, cy, radius) {
+    const client = this.client;
+    if (!client) return;
+    for (const p of client.others) {
+      const pose = client.pose(p.id);
+      if (!pose) continue;
+      const [x, y] = toMini(pose.x, pose.y);
+      const edge = radius - 8;
+      const d = Math.hypot(x - cx, y - cy);
+      const k = d > edge ? edge / d : 1;
+      ctx.beginPath();
+      ctx.arc(cx + (x - cx) * k, cy + (y - cy) * k, 6, 0, Math.PI * 2);
+      ctx.fillStyle = OTHER_DOT;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    }
+  }
+}
