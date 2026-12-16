@@ -4,6 +4,10 @@
  */
 
 import { F, SIDE } from './map.js';
+import {
+  INK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, pointInRings, makePatterns, drawBuilding,
+  drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol
+} from './style.js';
 
 export const CHUNK = 80; // metres per chunk side
 const PPM = 12; // texture pixels per metre
@@ -13,23 +17,6 @@ const MAX_TERRAIN = 400;
 
 export const TERRAIN = { GROUND: 0, ROAD: 1, WATER: 2, BLOCKED: 3 };
 
-const GROUND_COLOR = '#93b96a';
-const AREA_COLOR = {
-  residential: '#a9bd86', commercial: '#c9c2b3', industrial: '#bdb7ad', farmland: '#a6c56f', allotments: '#8fb35f',
-  cemetery: '#86a96a', grass: '#8cc063', wetland: '#7fae78', park: '#7fbf5a', wood: '#4f8a43', sports: '#b9c49a',
-  pitch: '#6fae4f', playground: '#c9b98f', water: '#3f80c2', parking: '#8a8d91', plaza: '#cfc2a8', platform: '#b7b2a8',
-  bridge: '#8c8984'
-};
-
-const ROOF_COLORS = [
-  ['#a8553b', '#97463a', '#7a4636', '#8a5a45', '#b0653f', '#6a5b58', '#5e5f66'], // houses: tiles
-  ['#9ca1a6', '#8b9198', '#a7a192', '#b0aaa0'], // flats
-  ['#b9bdc1', '#a7aeb4', '#c5bfb2', '#9fa6a0'], // shops, offices, industry
-  ['#566070', '#5d6672'], // church, monument
-  ['#6d6257', '#7b7267', '#5f625f'], // sheds
-  ['#c49a62', '#b78c58'] // schools
-];
-
 // Draw order of roads, lowest first; major roads are drawn over minor ones at junctions
 const ROAD_ORDER = ['steps', 'path', 'footway', 'bridleway', 'track', 'pedestrian', 'cycleway', 'service', 'busway',
   'living_street', 'residential', 'unclassified', 'tertiary_link', 'tertiary', 'secondary_link', 'secondary',
@@ -38,27 +25,15 @@ const CAR_ROAD_MIN = ROAD_ORDER.indexOf('service');
 
 function roadFill(road) {
   switch (road.kind) {
-    case 'cycleway': return '#b5483d';
-    case 'footway': case 'path': case 'bridleway': return '#d3cbbb';
-    case 'steps': return '#b9b3a7';
-    case 'track': return '#b8a47d';
-    case 'pedestrian': return '#d6c9ae';
+    case 'cycleway': return '#dc5040';
+    case 'footway': case 'path': case 'bridleway': return '#eadfc8';
+    case 'steps': return '#cfc6b6';
+    case 'track': return '#d2b47c';
+    case 'pedestrian': return '#f0ddb4';
     default:
-      if (road.flags & F.STONES) return road.kind === 'living_street' || road.kind === 'residential' || road.kind === 'service' ? '#9c8476' : '#7c7470';
-      return '#575b61';
+      if (road.flags & F.STONES) return road.kind === 'living_street' || road.kind === 'residential' || road.kind === 'service' ? '#c9876a' : '#a88676';
+      return '#5f6573';
   }
-}
-
-function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
-  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
-}
-
-function tracePath(ctx, pts, close) {
-  ctx.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  if (close) ctx.closePath();
 }
 
 /** Polyline shifted sideways by off metres (positive = right of the direction of travel) */
@@ -96,6 +71,7 @@ export class MapRenderer {
     this.tiles = new Map();
     this.terrain = new Map();
     this.frame = 0;
+    this.stats = { tiles: 0, ms: 0 }; // tile drawing time, for testing
 
     const add = (list, item, bbox) => {
       const cx0 = Math.max(0, Math.floor((bbox.minX - b.minX) / CHUNK));
@@ -145,7 +121,7 @@ export class MapRenderer {
     ctx.fillStyle = '#2d4f2a';
     ctx.fillRect(view.minX, view.minY, view.maxX - view.minX, view.maxY - view.minY);
 
-    let budget = 3; // new chunk textures per frame, so moving never stalls for long
+    let budget = 2; // new chunk textures per frame, so moving never stalls for long
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = cy * this.cols + cx;
@@ -199,62 +175,70 @@ export class MapRenderer {
     ctx.setTransform(PPM, 0, 0, PPM, -o.x * PPM, -o.y * PPM);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
+    const t0 = performance.now();
     this.paint(ctx, this.buckets.get(key), o);
+    this.stats.tiles++;
+    this.stats.ms += performance.now() - t0;
     const tile = { canvas, used: this.frame };
     this.tiles.set(key, tile);
     return tile;
   }
 
   paint(ctx, bucket, o) {
+    const pat = this.patterns || (this.patterns = makePatterns(ctx));
     ctx.fillStyle = GROUND_COLOR;
+    ctx.fillRect(o.x, o.y, CHUNK, CHUNK);
+    ctx.fillStyle = pat.grass;
     ctx.fillRect(o.x, o.y, CHUNK, CHUNK);
     if (!bucket) return;
     const { areas, lines, roads, buildings, crossings, stops } = bucket;
 
     for (const a of areas) {
-      if (a.type === 'bridge') continue;
+      if (a.type === 'bridge' || a.type === 'water') continue;
       this.fillArea(ctx, a, AREA_COLOR[a.type]);
-      if (a.type === 'water') {
-        ctx.strokeStyle = '#356fa9';
-        ctx.lineWidth = 0.6;
+      if (GREEN_AREAS.has(a.type)) {
+        ctx.fillStyle = pat.grass;
+        ctx.fill('evenodd');
+      } else if (a.type === 'plaza' || a.type === 'platform') {
+        ctx.fillStyle = pat.tiles;
+        ctx.fill('evenodd');
+      }
+      if (a.type === 'pitch' || a.type === 'playground' || a.type === 'parking') {
+        ctx.strokeStyle = a.type === 'pitch' ? 'rgba(255,255,255,0.8)' : INK;
+        ctx.lineWidth = a.type === 'pitch' ? 0.3 : 0.25;
         ctx.stroke();
       }
     }
+    this.paintWater(ctx, areas, lines, pat);
 
-    ctx.lineCap = 'round';
-    for (const l of lines) {
-      if (l.type !== 'water') continue;
-      ctx.beginPath();
-      tracePath(ctx, l.pts, false);
-      ctx.strokeStyle = AREA_COLOR.water;
-      ctx.lineWidth = l.width;
-      ctx.stroke();
-    }
     ctx.lineCap = 'butt';
     for (const l of lines) {
       if (l.type !== 'rail') continue;
       ctx.beginPath();
       tracePath(ctx, l.pts, false);
-      ctx.strokeStyle = '#8f877b';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = l.width + 0.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#b3a593';
       ctx.lineWidth = l.width;
       ctx.stroke();
-      ctx.setLineDash([0.25, 0.45]);
-      ctx.strokeStyle = '#6b5a4a';
+      ctx.setLineDash([0.3, 0.5]);
+      ctx.strokeStyle = '#7a5a40';
       ctx.lineWidth = 2.4;
       ctx.stroke();
       ctx.setLineDash([]);
       for (const off of [-0.72, 0.72]) {
         ctx.beginPath();
         tracePath(ctx, offsetLine(l.pts, off), false);
-        ctx.strokeStyle = '#4a4a4f';
-        ctx.lineWidth = 0.14;
+        ctx.strokeStyle = '#555a66';
+        ctx.lineWidth = 0.18;
         ctx.stroke();
       }
     }
 
     const ground = roads.filter((r) => !(r.flags & F.BRIDGE));
-    this.paintRoads(ctx, ground);
-    this.paintCrossings(ctx, crossings, false);
+    this.paintRoads(ctx, ground, pat);
+    this.paintCrossings(ctx, crossings);
     this.paintStopLines(ctx, stops, false);
     this.paintBuildings(ctx, buildings);
 
@@ -262,7 +246,7 @@ export class MapRenderer {
     for (const a of areas) {
       if (a.type !== 'bridge') continue;
       this.fillArea(ctx, a, AREA_COLOR.bridge);
-      ctx.strokeStyle = '#4b4945';
+      ctx.strokeStyle = INK;
       ctx.lineWidth = 0.5;
       ctx.stroke();
     }
@@ -271,14 +255,127 @@ export class MapRenderer {
       for (const r of bridges) {
         ctx.beginPath();
         tracePath(ctx, r.pts, false);
-        ctx.strokeStyle = '#3f3d3a';
-        ctx.lineWidth = this.totalWidth(r) + 1.2;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = this.totalWidth(r) + 1.4;
+        ctx.stroke();
+        ctx.strokeStyle = '#d9d2c4';
+        ctx.lineWidth = this.totalWidth(r) + 0.8;
         ctx.stroke();
       }
-      this.paintRoads(ctx, bridges);
-      this.paintCrossings(ctx, crossings, true);
+      this.paintRoads(ctx, bridges, pat);
+      this.paintCrossings(ctx, crossings);
       this.paintStopLines(ctx, stops, true);
     }
+    this.paintNature(ctx, o);
+  }
+
+  paintWater(ctx, areas, lines, pat) {
+    const shapes = [];
+    for (const a of areas) {
+      if (a.type !== 'water') continue;
+      shapes.push(() => {
+        ctx.beginPath();
+        for (const ring of a.rings) tracePath(ctx, ring, true);
+      });
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const waterLines = lines.filter((l) => l.type === 'water');
+    // Dark bank, then water, then waves and a light shore line just inside the edge
+    ctx.strokeStyle = INK;
+    for (const draw of shapes) {
+      draw();
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+    for (const l of waterLines) {
+      ctx.beginPath();
+      tracePath(ctx, l.pts, false);
+      ctx.lineWidth = l.width + 0.7;
+      ctx.stroke();
+    }
+    ctx.fillStyle = AREA_COLOR.water;
+    ctx.strokeStyle = AREA_COLOR.water;
+    for (const draw of shapes) {
+      draw();
+      ctx.fill('evenodd');
+    }
+    for (const l of waterLines) {
+      ctx.beginPath();
+      tracePath(ctx, l.pts, false);
+      ctx.lineWidth = l.width;
+      ctx.stroke();
+    }
+    for (const draw of shapes) {
+      draw();
+      ctx.save();
+      ctx.clip('evenodd');
+      ctx.fillStyle = pat.waves;
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(200,240,255,0.75)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.lineCap = 'butt';
+  }
+
+  /** Trees in parks, woods and gardens, and ducks on the water, scattered the same way in every tile */
+  paintNature(ctx, o) {
+    const SPACING = 6;
+    const MARGIN = 5; // trees near the tile edge are drawn in both tiles, so they are never cut off
+    const trees = [];
+    const ducks = [];
+    const gx0 = Math.floor((o.x - MARGIN) / SPACING);
+    const gx1 = Math.floor((o.x + CHUNK + MARGIN) / SPACING);
+    const gy0 = Math.floor((o.y - MARGIN) / SPACING);
+    const gy1 = Math.floor((o.y + CHUNK + MARGIN) / SPACING);
+    const DENSITY = { wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        const r = hash(gx, gy, 1);
+        if (r > 0.8) continue;
+        const x = (gx + 0.15 + hash(gx, gy, 2) * 0.7) * SPACING;
+        const y = (gy + 0.15 + hash(gx, gy, 3) * 0.7) * SPACING;
+        const kind = this.areaTypeAt(x, y);
+        if (kind === 'water') {
+          if (hash(gx, gy, 9) < 0.012 && this.clearOf(x, y, 1.5, 2)) ducks.push({ x, y, angle: hash(gx, gy, 4) * Math.PI * 2 });
+          continue;
+        }
+        const density = DENSITY[kind] ?? 0.04;
+        if (r > density) continue;
+        const radius = (kind === 'wood' ? 2.6 : 1.8) + hash(gx, gy, 5) * 1.6;
+        if (!this.clearOf(x, y, Math.min(2.2, radius * 0.7), 0)) continue;
+        trees.push({ x, y, r: radius, kind: Math.floor(hash(gx, gy, 6) * 3), spin: hash(gx, gy, 7) * 6 });
+      }
+    }
+    for (const d of ducks) drawDuck(ctx, d.x, d.y, d.angle);
+    ctx.fillStyle = 'rgba(20,50,10,0.28)';
+    for (const t of trees) drawTreeShadow(ctx, t);
+    for (const t of trees) drawTree(ctx, t);
+  }
+
+  /** Is the terrain at (x, y) and r metres around it of this type? */
+  clearOf(x, y, r, type) {
+    for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) {
+      if (this.terrainAt(x + dx, y + dy) !== type) return false;
+    }
+    return true;
+  }
+
+  /** The topmost area type at a point (using the bucket of the chunk the point is in) */
+  areaTypeAt(x, y) {
+    const b = this.map.bounds;
+    const key = Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK);
+    const bucket = this.buckets.get(key);
+    if (!bucket) return null;
+    for (let i = bucket.areas.length - 1; i >= 0; i--) {
+      const a = bucket.areas[i];
+      const bb = a.bbox;
+      if (x < bb.minX || x > bb.maxX || y < bb.minY || y > bb.maxY) continue;
+      if (pointInRings(a.rings, x, y)) return a.type;
+    }
+    return null;
   }
 
   fillArea(ctx, a, color) {
@@ -297,72 +394,111 @@ export class MapRenderer {
     return w;
   }
 
-  paintRoads(ctx, roads) {
+  paintRoads(ctx, roads, pat) {
     const sideOffset = (r, side, extra) => {
       const left = side < 0;
       const cycle = r.sides & (left ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT) ? 1.6 : 0;
       return side * (r.width / 2 + cycle + extra);
     };
-    // 1. Sidewalks
+    const minor = (r) => ROAD_ORDER.indexOf(r.kind) < CAR_ROAD_MIN && r.kind !== 'cycleway';
+    // 1. Ink outline around everything paved (carriageway, cycle lanes, sidewalks), like a cartoon drawing
+    ctx.strokeStyle = INK;
+    for (const r of roads) {
+      const pad = minor(r) ? 0.35 : 0.6;
+      ctx.beginPath();
+      tracePath(ctx, r.pts, false);
+      ctx.lineWidth = r.width + pad;
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        if (r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT)) {
+          ctx.beginPath();
+          tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 + 0.8)), false);
+          ctx.lineWidth = 1.7 + pad;
+          ctx.stroke();
+        }
+        if (r.sides & (side < 0 ? SIDE.WALK_LEFT : SIDE.WALK_RIGHT)) {
+          ctx.beginPath();
+          tracePath(ctx, offsetLine(r.pts, sideOffset(r, side, 0.9)), false);
+          ctx.lineWidth = 1.9 + pad;
+          ctx.stroke();
+        }
+      }
+    }
+    // 2. Sidewalks with tiles
     for (const r of roads) {
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.WALK_LEFT : SIDE.WALK_RIGHT))) continue;
         ctx.beginPath();
         tracePath(ctx, offsetLine(r.pts, sideOffset(r, side, 0.9)), false);
-        ctx.strokeStyle = '#c9c3b6';
         ctx.lineWidth = 1.9;
+        ctx.strokeStyle = '#e4dccd';
+        ctx.stroke();
+        ctx.strokeStyle = pat.tiles;
         ctx.stroke();
       }
     }
-    // 2. Cycle lanes (red strips beside the carriageway)
+    // 3. Cycle lanes (red strips beside the carriageway)
     for (const r of roads) {
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT))) continue;
         ctx.beginPath();
         tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 + 0.8)), false);
-        ctx.strokeStyle = '#b5483d';
+        ctx.strokeStyle = '#dc5040';
         ctx.lineWidth = 1.7;
         ctx.stroke();
       }
     }
-    // 3. Kerbs, then 4. surfaces
+    // 4. Kerbs between carriageway and the rest
+    ctx.strokeStyle = INK;
     for (const r of roads) {
-      if (ROAD_ORDER.indexOf(r.kind) < CAR_ROAD_MIN && r.kind !== 'cycleway') continue;
+      if (minor(r) || !(r.sides & (SIDE.WALK_LEFT | SIDE.WALK_RIGHT | SIDE.CYCLE_LEFT | SIDE.CYCLE_RIGHT))) continue;
       ctx.beginPath();
       tracePath(ctx, r.pts, false);
-      ctx.strokeStyle = r.kind === 'cycleway' ? '#8e3a31' : '#3c3f44';
-      ctx.lineWidth = r.width + 0.35;
+      ctx.lineWidth = r.width + 0.3;
       ctx.stroke();
     }
+    // 5. Surfaces, with bricks for klinker streets and speckles for asphalt
     for (const r of roads) {
       ctx.beginPath();
       tracePath(ctx, r.pts, false);
-      ctx.strokeStyle = roadFill(r);
       ctx.lineWidth = r.width;
+      ctx.strokeStyle = roadFill(r);
       ctx.stroke();
+      if (r.flags & F.STONES) {
+        ctx.strokeStyle = pat.bricks;
+        ctx.stroke();
+      } else if (!minor(r) && r.kind !== 'cycleway') {
+        ctx.strokeStyle = pat.asphalt;
+        ctx.stroke();
+      } else if (r.kind === 'footway' || r.kind === 'pedestrian') {
+        ctx.strokeStyle = pat.tiles;
+        ctx.stroke();
+      }
     }
-    // 5. Markings
-    ctx.strokeStyle = '#f2f2ee';
+    // 6. Markings
+    ctx.strokeStyle = '#fbfbf5';
+    ctx.lineCap = 'round';
     for (const r of roads) {
       const major = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'motorway_link', 'primary_link', 'secondary_link'].includes(r.kind);
       if (!major || r.flags & F.STONES) continue;
       if (!(r.flags & F.ONEWAY) && r.width >= 5.5) {
         ctx.beginPath();
         tracePath(ctx, r.pts, false);
-        ctx.lineWidth = 0.15;
-        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 0.25;
+        ctx.setLineDash([2.5, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       if (r.width >= 6) {
         for (const side of [-1, 1]) {
           ctx.beginPath();
-          tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 - 0.35)), false);
-          ctx.lineWidth = 0.12;
+          tracePath(ctx, offsetLine(r.pts, side * (r.width / 2 - 0.4)), false);
+          ctx.lineWidth = 0.18;
           ctx.stroke();
         }
       }
     }
+    ctx.lineCap = 'butt';
     // Dashed line between carriageway and cycle lane
     ctx.setLineDash([1, 1]);
     for (const r of roads) {
@@ -370,22 +506,49 @@ export class MapRenderer {
         if (!(r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT))) continue;
         ctx.beginPath();
         tracePath(ctx, offsetLine(r.pts, side * (r.width / 2)), false);
-        ctx.lineWidth = 0.18;
+        ctx.lineWidth = 0.22;
         ctx.stroke();
       }
     }
     ctx.setLineDash([]);
-    // Centre line on two-way cycle paths
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+    // Centre line on two-way cycle paths, and painted bike symbols
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
     ctx.setLineDash([1, 2]);
     for (const r of roads) {
       if (r.kind !== 'cycleway' || r.flags & F.ONEWAY || r.width < 2.5) continue;
       ctx.beginPath();
       tracePath(ctx, r.pts, false);
-      ctx.lineWidth = 0.1;
+      ctx.lineWidth = 0.12;
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    for (const r of roads) {
+      if (r.kind === 'cycleway' && r.width >= 2) this.paintBikeSymbols(ctx, r);
+    }
+  }
+
+  /** A painted bike every 30 metres along a cycle path, measured from the start of the path */
+  paintBikeSymbols(ctx, r) {
+    const pts = r.pts;
+    let next = 12;
+    let walked = 0;
+    const off = r.flags & F.ONEWAY ? 0 : r.width / 4;
+    for (let i = 0; i < pts.length - 2; i += 2) {
+      const dx = pts[i + 2] - pts[i];
+      const dy = pts[i + 3] - pts[i + 1];
+      const len = Math.hypot(dx, dy);
+      if (!len) continue;
+      while (next <= walked + len) {
+        const t = (next - walked) / len;
+        const ux = dx / len;
+        const uy = dy / len;
+        // One symbol per direction on two-way paths, each on its own side
+        drawBikeSymbol(ctx, pts[i] + dx * t - uy * off, pts[i + 1] + dy * t + ux * off, ux, uy);
+        if (off) drawBikeSymbol(ctx, pts[i] + dx * t + uy * off, pts[i + 1] + dy * t - ux * off, -ux, -uy);
+        next += 30;
+      }
+      walked += len;
+    }
   }
 
   paintCrossings(ctx, crossings) {
@@ -419,27 +582,9 @@ export class MapRenderer {
   }
 
   paintBuildings(ctx, buildings) {
-    ctx.fillStyle = 'rgba(20, 30, 20, 0.28)';
-    for (const bld of buildings) {
-      const off = Math.min(4, 0.4 + bld.levels * 0.45);
-      ctx.save();
-      ctx.translate(off, off);
-      ctx.beginPath();
-      tracePath(ctx, bld.pts, true);
-      ctx.fill();
-      ctx.restore();
-    }
-    for (const bld of buildings) {
-      const palette = ROOF_COLORS[bld.style] || ROOF_COLORS[0];
-      const color = palette[bld.seed % palette.length];
-      ctx.beginPath();
-      tracePath(ctx, bld.pts, true);
-      ctx.fillStyle = color;
-      ctx.fill();
-      ctx.strokeStyle = shade(color, 0.7);
-      ctx.lineWidth = 0.35;
-      ctx.stroke();
-    }
+    ctx.fillStyle = 'rgba(20, 40, 10, 0.3)';
+    for (const bld of buildings) drawBuildingShadow(ctx, bld);
+    for (const bld of buildings) drawBuilding(ctx, bld);
   }
 
   // ---------- Terrain for collisions ----------
