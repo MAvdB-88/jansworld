@@ -349,3 +349,14 @@
 @media (max-width: 420px) {
   .quiz-options { grid-template-columns: 1fr; }
 }
+
+/* Link back to the game picker, on the login screen */
+.ui-btn-other-games {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  margin: 1em auto 0;
+  background: #553388;
+  text-decoration: none;
+}
