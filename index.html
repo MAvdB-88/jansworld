@@ -3,88 +3,116 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#222222">
+  <meta name="theme-color" content="#1b2a4a">
   <!-- Full screen when started from the home screen -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Jan's World</title>
+  <title>Jan's spellen</title>
   <style>
     * {
       box-sizing: border-box;
     }
     html, body {
       margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background-color: #222222;
-      overflow: hidden;
-      /* Prevent pull-to-refresh and scroll chaining on mobile */
+      min-height: 100%;
+      background: linear-gradient(160deg, #1b2a4a 0%, #2d4f8a 100%);
       overscroll-behavior: none;
     }
     body {
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #ffffff;
       -webkit-text-size-adjust: 100%;
-      /* No text selection, callouts or grey tap flashes while playing */
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
-      /* Disables double-tap zoom without blocking scrolling in overlays */
       touch-action: manipulation;
-    }
-    /* The game fills the screen, minus notches and the home indicator */
-    #game {
-      position: fixed;
-      top: env(safe-area-inset-top, 0px);
-      right: env(safe-area-inset-right, 0px);
-      bottom: env(safe-area-inset-bottom, 0px);
-      left: env(safe-area-inset-left, 0px);
-      touch-action: none;
-    }
-    #game canvas {
-      display: block;
-      touch-action: none;
-    }
-    /* "Turn your phone" hint, only for touch screens held upright on screens that need landscape */
-    #rotate-hint {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 2000000;
-      background: #111122;
-      color: #ffffff;
+      display: flex;
       flex-direction: column;
       align-items: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding:
+        calc(env(safe-area-inset-top, 0px) + 24px)
+        calc(env(safe-area-inset-right, 0px) + 24px)
+        calc(env(safe-area-inset-bottom, 0px) + 24px)
+        calc(env(safe-area-inset-left, 0px) + 24px);
+    }
+    h1 {
+      margin: 8px 0 28px;
+      font-size: clamp(36px, 7vw, 64px);
+      text-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+    }
+    .games {
+      display: flex;
+      flex-wrap: wrap;
       justify-content: center;
       gap: 24px;
-      padding: 32px;
+      width: 100%;
+      max-width: 900px;
+    }
+    .game {
+      flex: 1 1 280px;
+      max-width: 400px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 28px 20px;
+      border-radius: 24px;
+      text-decoration: none;
+      color: #ffffff;
+      box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
+      transition: transform 0.1s;
+    }
+    .game:active {
+      transform: translateY(4px) scale(0.98);
+    }
+    .game .picture {
+      height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 96px;
+      line-height: 1;
+    }
+    .game .picture img {
+      height: 120px;
+      image-rendering: pixelated;
+    }
+    .game .name {
+      font-size: 32px;
+      font-weight: 800;
+    }
+    .game .tagline {
+      font-size: 18px;
+      opacity: 0.9;
       text-align: center;
-      font-size: 22px;
     }
-    #rotate-hint .rotate-icon {
-      font-size: 72px;
-      animation: rotate-hint 2s ease-in-out infinite;
+    .jansworld {
+      background: linear-gradient(180deg, #5ec2f0 0%, #3a8f3a 100%);
     }
-    @keyframes rotate-hint {
-      0%, 20%   { transform: rotate(0deg); }
-      50%, 80%  { transform: rotate(-90deg); }
-      100%      { transform: rotate(0deg); }
-    }
-    @media (orientation: portrait) and (pointer: coarse) {
-      body.landscape-only #rotate-hint {
-        display: flex;
-      }
+    .goudaracer {
+      background: linear-gradient(180deg, #f7c948 0%, #d9822b 100%);
     }
   </style>
 </head>
 <body>
-  <div id="game"></div>
-  <div id="rotate-hint" role="alert">
-    <div class="rotate-icon" aria-hidden="true">📱</div>
-    <div>Draai je telefoon een kwartslag om te spelen.</div>
-  </div>
-  <script type="module" src="/src/main.js"></script>
+  <h1>Jan's spellen</h1>
+  <main class="games">
+    <a class="game jansworld" href="/jansworld/">
+      <div class="picture">
+        <img src="/sprites/Extra%20animations%20and%20enemies/Alien%20sprites/alienBeige_stand.png" alt="">
+      </div>
+      <div class="name">Jan's World</div>
+      <div class="tagline">Spring, verzamel sterren en versla de monsters</div>
+    </a>
+    <a class="game goudaracer" href="/goudaracer/">
+      <div class="picture" aria-hidden="true">🧀🏎️</div>
+      <div class="name">GoudaRacer</div>
+      <div class="tagline">Racen met kaas! Binnenkort…</div>
+    </a>
+  </main>
 </body>
 </html>

@@ -4,6 +4,23 @@ A Phaser 3 platformer built with Vite and deployed to Cloudflare Pages (project 
 `jansworld-db`). It is playtested on an iPad against the deployed site, so ship small, playable changes often,
 and make sure everything works with touch controls in iPad Safari.
 
+## Site layout
+
+The site hosts more than one game. Vite builds one page per entry in `vite.config.js`:
+
+| URL | Page | Code |
+|---|---|---|
+| `/` | Landing page "Jan's spellen", to pick a game | `index.html` (plain HTML and CSS) |
+| `/jansworld/` | Jan's World (the platformer) | `jansworld/index.html`, `src/` (everything not under `src/goudaracer/`) |
+| `/goudaracer/` | GoudaRacer (for now a placeholder) | `goudaracer/index.html`, `src/goudaracer/` |
+
+- Files in `public/` are served from the site root (`/sprites/...`). Jan's World loads them with relative paths
+  such as `'sprites/...'`; the Phaser config sets `loader.baseURL` to `/` so they resolve from the root.
+- Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
+  endpoints under `functions/api/goudaracer/`. All games share one origin, so the Jan's World login session in
+  `localStorage` can be reused.
+- A new game gets its own `<name>/index.html`, an entry in `vite.config.js` and a tile on the landing page.
+
 ## Working with several agents at the same time
 
 More than one agent can work on this repository at the same time. To keep them from getting in each other's
