@@ -36,7 +36,7 @@ const $ = (id) => document.getElementById(id);
 const MINI_SCALE = 0.3; // minimap pixels per metre
 const MINI_RADIUS = 82;
 const CAUGHT_PENALTY = 20;
-const CAUGHT_WAIT_DUO = 10; // seconds you stand still when the police catch you in a race against a friend
+const CAUGHT_WAIT = 10; // seconds you stand still when the police catch you in a sprint (against Sem or a friend)
 const ARRIVE_DIST = 10;
 
 let width = 0;
@@ -819,11 +819,11 @@ function update(dt) {
     toast(offenceMessage(offence, rules), 3.5, 'police');
   }
   const chase = police.update(dt, player);
-  if (chase === 'caught' && duo) {
-    // Racing a friend: no penalty seconds, you have to wait while your friend rides on
+  if (chase === 'caught' && sprint) {
+    // In a sprint (against Sem or a friend): no penalty seconds, you have to wait while the others ride on
     sound.whistle();
-    frozen = CAUGHT_WAIT_DUO;
-    toast(`🚓 Aangehouden!<small>Je moet ${CAUGHT_WAIT_DUO} seconden wachten. Let goed op de verkeersregels!</small>`, 4, 'police');
+    frozen = CAUGHT_WAIT;
+    toast(`🚓 Aangehouden!<small>Je moet ${CAUGHT_WAIT} seconden wachten. Let goed op de verkeersregels!</small>`, 4, 'police');
   } else if (chase === 'caught') {
     sound.whistle();
     frozen = 2.5;
@@ -1148,7 +1148,7 @@ function updateHud() {
     const place = $('place');
     const name = duo ? together.otherName() : RIVAL_NAME;
     const done = duo ? together.otherFinished() : rivalTime !== null;
-    if (duo && frozen > 0 && countdown <= 0) place.textContent = `🚓 Nog ${Math.ceil(frozen)} s wachten…`;
+    if (frozen > 0 && countdown <= 0) place.textContent = `🚓 Nog ${Math.ceil(frozen)} s wachten…`;
     else place.textContent = leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${name} is binnen` : `🥈 ${name} ligt voor`;
     place.className = `pill ${leading ? 'ahead' : 'behind'}`;
   }
