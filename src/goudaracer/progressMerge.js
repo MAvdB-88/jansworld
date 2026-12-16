@@ -7,7 +7,7 @@
 
 const FLAGS = ['license', 'licenseShown', 'hintShown'];
 const MAX_MISSIONS = 100;
-const MAX_DRAGONS = 300;
+const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
 const ID = /^[a-z0-9_-]{1,40}$/i;
 

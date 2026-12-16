@@ -15,7 +15,7 @@ GoudaRacer. Ticked items are in the game.
 - [ ] **Speed traps**: pass a camera point as fast as you can and beat your best speed there.
 
 ## Collecting and exploring
-- [x] **Collectibles across the map**: coloured dragons hidden all over Gouda.
+- [x] **Collectibles across the map**: 350 coloured dragons hidden all over Gouda; the nearest ones always show on the minimap.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels, rooftop routes.
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
