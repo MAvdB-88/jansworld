@@ -13,6 +13,7 @@ import { Rules, OFFENCES } from './rules.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
 import { RouteService } from './routeService.js';
+import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
 import * as sound from './audio.js';
 
@@ -65,6 +66,7 @@ let routeRequest = 0; // number of the latest route request; older answers are i
 let routeBusy = false;
 let time = 0;
 const cam = { x: 0, y: 0, zoom: 1 };
+const rotation = new ViewRotation(); // north up, or the map turns with you
 
 // ---------- Helpers ----------
 
@@ -206,6 +208,7 @@ function start(m, vehicleType) {
     $('mission-label').textContent = vehicleType === 'car' ? '🚗 Vrij rijden' : '🚲 Vrij fietsen';
     $('timer').classList.add('hidden');
   }
+  rotation.snap(player);
   for (let i = 0; i < 30; i++) traffic.trySpawn(player.x, player.y, 25, 220);
   routeTimer = 3;
   mode = 'play';
@@ -288,6 +291,16 @@ function pause() {
 }
 
 $('menu-btn').addEventListener('click', pause);
+function showRotation() {
+  $('view-btn').classList.toggle('on', rotation.enabled);
+}
+$('view-btn').addEventListener('click', (e) => {
+  e.currentTarget.blur(); // so the space bar brakes instead of pressing this button again
+  const on = rotation.toggle();
+  showRotation();
+  toast(on ? '🧭 De kaart draait mee!<small>Vooruit is nu altijd boven.</small>' : '🧭 Noorden boven<small>De kaart staat weer stil.</small>', 2.5);
+});
+showRotation();
 input.bindHoldButton($('brake-btn'), () => {
   input.brakeButton = true;
 }, () => {
@@ -389,7 +402,7 @@ function update(dt) {
     frozen -= dt;
     player.update(dt, { brake: true }, renderer);
   } else {
-    player.update(dt, input.control(), renderer);
+    player.update(dt, input.control(rotation.angle), renderer);
   }
   if (player.bumped === 0) sound.bump();
   collideWithTraffic(player);
@@ -454,7 +467,12 @@ function drawTarget() {
   ctx.font = '7px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(target.emoji, target.x, target.y - 1 - Math.abs(Math.sin(time * 3)) * 2);
+  // Keep the emoji upright when the map is turned
+  ctx.save();
+  ctx.translate(target.x, target.y);
+  ctx.rotate(-rotation.angle);
+  ctx.fillText(target.emoji, 0, -1 - Math.abs(Math.sin(time * 3)) * 2);
+  ctx.restore();
 }
 
 /** Adds the parts of the route line inside the box to the current path */
@@ -490,8 +508,7 @@ function drawRouteOnRoad(view) {
 
 function drawTargetArrow(scale) {
   if (!target) return;
-  const sx = (target.x - cam.x) * scale + width / 2;
-  const sy = (target.y - cam.y) * scale + height / 2;
+  const [sx, sy] = rotation.toScreen(target.x, target.y, width, height, cam, scale);
   const margin = 70;
   if (sx > margin && sx < width - margin && sy > margin && sy < height - margin) return;
   const a = Math.atan2(sy - height / 2, sx - width / 2);
@@ -539,8 +556,19 @@ function drawMinimap() {
   ctx.fillStyle = '#2d4f2a';
   ctx.fill();
   ctx.clip();
-  ctx.drawImage(minimap, cx - (player.x - b.minX) * MINI_SCALE, cy - (player.y - b.minY) * MINI_SCALE);
-  const toMini = (x, y) => [cx + (x - player.x) * MINI_SCALE, cy + (y - player.y) * MINI_SCALE];
+  // The minimap turns along with the big map
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rotation.angle);
+  ctx.drawImage(minimap, -(player.x - b.minX) * MINI_SCALE, -(player.y - b.minY) * MINI_SCALE);
+  ctx.restore();
+  const rc = Math.cos(rotation.angle);
+  const rs = Math.sin(rotation.angle);
+  const toMini = (x, y) => {
+    const dx = (x - player.x) * MINI_SCALE;
+    const dy = (y - player.y) * MINI_SCALE;
+    return [cx + dx * rc - dy * rs, cy + dx * rs + dy * rc];
+  };
   if (routeLine) {
     ctx.beginPath();
     const r = MINI_RADIUS / MINI_SCALE + 20;
@@ -572,7 +600,7 @@ function drawMinimap() {
   }
   // Player arrow
   ctx.translate(cx, cy);
-  ctx.rotate(player.angle);
+  ctx.rotate(player.angle + rotation.angle);
   ctx.beginPath();
   ctx.moveTo(9, 0);
   ctx.lineTo(-6, -6);
@@ -593,7 +621,10 @@ function drawMinimap() {
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
-  ctx.fillText('N', cx, cy - MINI_RADIUS + 12);
+  ctx.textBaseline = 'middle';
+  // N shows where north is, also when the map is turned
+  const north = rotation.angle - Math.PI / 2;
+  ctx.fillText('N', cx + Math.cos(north) * (MINI_RADIUS - 10), cy + Math.sin(north) * (MINI_RADIUS - 10));
 }
 
 function draw(dt) {
@@ -601,20 +632,16 @@ function draw(dt) {
   const speed = Math.abs(player.speed);
   const wantZoom = player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
-  const look = player.isBike ? 1.2 : 1.0;
-  const tx = player.x + Math.cos(player.angle) * player.speed * look;
-  const ty = player.y + Math.sin(player.angle) * player.speed * look;
+  const scale = viewScale();
+  const look = (player.isBike ? 1.2 : 1.0) * player.speed + rotation.lookAhead(height, scale);
+  const tx = player.x + Math.cos(player.angle) * look;
+  const ty = player.y + Math.sin(player.angle) * look;
   cam.x += (tx - cam.x) * Math.min(1, dt * 4);
   cam.y += (ty - cam.y) * Math.min(1, dt * 4);
+  rotation.update(dt, player);
 
-  const scale = viewScale();
-  const view = {
-    minX: cam.x - width / 2 / scale,
-    maxX: cam.x + width / 2 / scale,
-    minY: cam.y - height / 2 / scale,
-    maxY: cam.y + height / 2 / scale
-  };
-  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * (width / 2 - cam.x * scale), dpr * (height / 2 - cam.y * scale));
+  const view = rotation.viewBox(width, height, cam, scale);
+  rotation.apply(ctx, dpr, width, height, cam, scale);
   ctx.imageSmoothingEnabled = true;
   // Where the player will be in a few seconds, so the map there can be prepared in advance
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
@@ -694,6 +721,7 @@ async function init() {
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   cam.x = player.x;
   cam.y = player.y;
+  rotation.snap(player);
   // Fill the streets before the menu appears
   for (let i = 0; i < 40; i++) traffic.trySpawn(player.x, player.y, 15, 200);
   $('loading').classList.add('hidden');
