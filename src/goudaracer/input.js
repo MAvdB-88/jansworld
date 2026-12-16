@@ -12,6 +12,7 @@ export class Input {
     this.brakeButton = false;
 
     window.addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input, textarea')) return; // typing in a form, e.g. the login
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
       this.keys.add(e.key.toLowerCase());
     });
