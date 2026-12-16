@@ -1,0 +1,12 @@
+# Worker that serves vandenberg.work/jansworld/... from the Pages project "jansworld".
+# Deploy: npx wrangler deploy --config workers/jansworld-route/wrangler.toml
+# Needs a proxied DNS record for vandenberg.work (for example AAAA @ 100::) so the routes receive traffic.
+name = "jansworld-route"
+main = "index.js"
+compatibility_date = "2026-05-01"
+workers_dev = false
+
+routes = [
+  { pattern = "vandenberg.work/jansworld", zone_name = "vandenberg.work" },
+  { pattern = "vandenberg.work/jansworld/*", zone_name = "vandenberg.work" }
+]
