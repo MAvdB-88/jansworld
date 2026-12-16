@@ -25,6 +25,7 @@ import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
 import { Together } from './together.js';
+import { POLICE_STATION, Strikes, stationDialog } from './station.js';
 import * as sound from './audio.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 
@@ -106,6 +107,7 @@ let routeBusy = false;
 let time = 0;
 const cam = { x: 0, y: 0, zoom: 1 };
 const rotation = new ViewRotation(); // north up, or the map turns with you
+const strikes = new Strikes(); // times pulled over while riding freely on your own
 
 // ---------- Helpers ----------
 
@@ -440,6 +442,30 @@ function rideTogether(vehicleType) {
     cam.x = x;
     cam.y = y;
   }
+}
+
+/** Pulled over too often: the police take you to the station, and you ride on from there */
+function toPoliceStation() {
+  const p = placePoint(POLICE_STATION, player.isBike ? 'bike' : 'car');
+  player = new Vehicle(player.type, p.x, p.y, Math.atan2(p.dy, p.dx));
+  cam.x = player.x;
+  cam.y = player.y;
+  rotation.snap(player);
+  traffic.reset();
+  people.reset();
+  police.reset();
+  rules.reset();
+  for (let i = 0; i < 30; i++) traffic.trySpawn(player.x, player.y, 25, 220);
+  people.fill(player.x, player.y);
+  frozen = 0;
+  mode = 'paused';
+  sound.setSiren(false);
+  showDialog(stationDialog, {
+    'station-go': () => {
+      hideDialog();
+      mode = 'play';
+    }
+  });
 }
 
 /**
@@ -802,7 +828,12 @@ function update(dt) {
     sound.whistle();
     frozen = 2.5;
     if (mission) penalty += CAUGHT_PENALTY;
-    toast(`🚓 Aangehouden!<small>${mission ? `Je krijgt ${CAUGHT_PENALTY} seconden straftijd.` : 'Je krijgt een waarschuwing.'} Let goed op de verkeersregels!</small>`, 4, 'police');
+    if (!mission && !sprint && !together.active) {
+      if (strikes.caught()) toPoliceStation();
+      else toast(strikes.warning(), 4, 'police');
+    } else {
+      toast(`🚓 Aangehouden!<small>${mission ? `Je krijgt ${CAUGHT_PENALTY} seconden straftijd.` : 'Je krijgt een waarschuwing.'} Let goed op de verkeersregels!</small>`, 4, 'police');
+    }
   } else if (chase === 'escaped') {
     toast('😅 De politie is je kwijt!', 3);
   }
