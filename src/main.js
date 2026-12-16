@@ -17,6 +17,7 @@ import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { showHighscores } from './ui/HighscoreOverlay.js';
 import { addPauseButton } from './ui/PauseMenu.js';
+import { goToOtherGames, otherGamesLink, OTHER_GAMES_LABEL } from './ui/otherGames.js';
 import { requestFullscreen } from './ui/fullscreen.js';
 import { ProgressManager } from './ProgressManager.js';
 import { JumpInput } from './JumpInput.js';
@@ -81,7 +82,8 @@ class LoginScene extends Phaser.Scene {
     overlay.card.append(
       h('h1', { class: 'ui-title' }, "Jan's World"),
       h('p', { class: 'ui-subtitle' }, 'Inloggen of registreren'),
-      form
+      form,
+      otherGamesLink()
     );
     keepVisibleOnFocus(nameInput);
     keepVisibleOnFocus(dobInput);
@@ -312,6 +314,13 @@ class LevelSelectScene extends Phaser.Scene {
       progressManager.logout();
       this.scene.start('LoginScene');
     });
+
+    // Back to the game picker (bottom left), mirrors the logout button
+    const otherW = Math.round(260 * s);
+    const other = addTextButton(this, 20 + otherW / 2, h - 20 - logoutH / 2, otherW, logoutH, OTHER_GAMES_LABEL, {
+      fontSize: px(22), fill: 0x553388, hover: 0x7744aa
+    });
+    other.on('pointerdown', goToOtherGames);
 
     const fsSize = Math.round(56 * s);
     addFullscreenButton(this, 20 + fsSize / 2, 20 + fsSize / 2, fsSize);
