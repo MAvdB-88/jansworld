@@ -31,6 +31,8 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   `node scripts/goudaracer/fetch-osm.mjs <raw.json>` (about 60 MB, do not commit it), then
   `node scripts/goudaracer/build-map.mjs <raw.json>`. Keep the "© OpenStreetMap" credit in the game. Mission
   places are in `src/goudaracer/missions.js`. In the browser console, `goudaracer.state` shows the live game state.
+  Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
+  are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`. All games share one origin, so the Jan's World login
   session in `localStorage` can be reused.

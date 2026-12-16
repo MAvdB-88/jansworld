@@ -5,6 +5,8 @@
  * World units are metres; x points east, y points south (north is up on screen).
  */
 
+import { buildGraph, createRouter } from './routing.js';
+
 export const F = {
   ONEWAY: 1,
   BRIDGE: 2,
@@ -349,127 +351,34 @@ export class GoudaMap {
 
   // ---------- Route finding ----------
 
+  /** The road graph as typed arrays, for the route finder (also sent to the route worker) */
+  get graph() {
+    if (!this._graph) this._graph = buildGraph(this, F);
+    return this._graph;
+  }
+
+  /** Route finder on the main thread: router(mode, start, end), see routing.js */
+  get router() {
+    if (!this._router) this._router = createRouter(this.graph);
+    return this._router;
+  }
+
+  /** The nearest usable roads to the start and end points, as { start, end } of { edge (id), along, x, y } */
+  routeEnds(x0, y0, x1, y1, mode) {
+    const allowed = (e) => (mode === 'car' || mode === 'police-car' ? e.road.carOK : e.road.bikeOK);
+    const start = this.nearestEdge(x0, y0, 80, allowed);
+    const end = this.nearestEdge(x1, y1, 80, allowed);
+    if (!start || !end) return null;
+    const pick = (hit) => ({ edge: hit.edge.id, along: hit.along, x: hit.x, y: hit.y });
+    return { start: pick(start), end: pick(end) };
+  }
+
   /**
-   * Shortest route over the road graph from (x0, y0) to (x1, y1) for a travel mode.
-   * Returns { points: [x, y, ...], length } or null.
+   * Shortest route from (x0, y0) to (x1, y1) for a travel mode, found on the main thread.
+   * Returns { points: Float32Array [x, y, ...], length } or null. Use RouteService for repeated routes.
    */
   route(x0, y0, x1, y1, mode) {
-    const allowed = (e) => (mode === 'car' || mode === 'police-car' ? e.road.carOK : e.road.bikeOK);
-    const startHit = this.nearestEdge(x0, y0, 80, allowed);
-    const endHit = this.nearestEdge(x1, y1, 80, allowed);
-    if (!startHit || !endHit) return null;
-
-    // Dijkstra/A* from both ends of the start edge
-    const dist = new Map();
-    const prev = new Map();
-    const heap = new MinHeap();
-    const h = (node) => Math.hypot(this.nx[node] - x1, this.ny[node] - y1);
-    const seed = (node, cost) => {
-      if (cost < (dist.get(node) ?? Infinity)) {
-        dist.set(node, cost);
-        prev.set(node, null);
-        heap.push(cost + h(node), node);
-      }
-    };
-    if (this.canTravel(startHit.edge, false, mode)) seed(startHit.edge.a, startHit.along);
-    if (this.canTravel(startHit.edge, true, mode)) seed(startHit.edge.b, startHit.edge.len - startHit.along);
-    const goals = new Map();
-    if (this.canTravel(endHit.edge, true, mode)) goals.set(endHit.edge.a, endHit.along);
-    if (this.canTravel(endHit.edge, false, mode)) goals.set(endHit.edge.b, endHit.edge.len - endHit.along);
-
-    let bestGoal = null;
-    let bestCost = Infinity;
-    let expanded = 0;
-    while (heap.size && expanded < 60000) {
-      const [f, node] = heap.pop();
-      const g = dist.get(node);
-      if (f - h(node) > g + 1e-6) continue;
-      if (g >= bestCost) break;
-      expanded++;
-      if (goals.has(node) && g + goals.get(node) < bestCost) {
-        bestCost = g + goals.get(node);
-        bestGoal = node;
-      }
-      for (const { edge, fwd } of this.adj.get(node) || []) {
-        if (!this.canTravel(edge, fwd, mode)) continue;
-        const next = fwd ? edge.b : edge.a;
-        const cost = g + edge.len;
-        if (cost < (dist.get(next) ?? Infinity)) {
-          dist.set(next, cost);
-          prev.set(next, { edge, fwd, from: node });
-          heap.push(cost + h(next), next);
-        }
-      }
-    }
-    if (bestGoal === null) {
-      if (startHit.edge === endHit.edge) {
-        return { points: [startHit.x, startHit.y, endHit.x, endHit.y], length: Math.abs(startHit.along - endHit.along) };
-      }
-      return null;
-    }
-
-    const steps = [];
-    for (let node = bestGoal; prev.get(node); node = prev.get(node).from) steps.unshift(prev.get(node));
-    // Through the node where the route leaves the start edge, also when that node is already the goal
-    const first = steps.length ? steps[0].from : bestGoal;
-    const points = [startHit.x, startHit.y, this.nx[first], this.ny[first]];
-    for (const { edge, fwd } of steps) {
-      const n = edge.pts.length >> 1;
-      for (let k = 0; k < n; k++) {
-        const idx = fwd ? k : n - 1 - k;
-        points.push(edge.pts[idx * 2], edge.pts[idx * 2 + 1]);
-      }
-    }
-    points.push(endHit.x, endHit.y);
-    return { points, length: bestCost };
-  }
-}
-
-class MinHeap {
-  constructor() {
-    this.keys = [];
-    this.vals = [];
-  }
-
-  get size() {
-    return this.keys.length;
-  }
-
-  push(key, val) {
-    const { keys, vals } = this;
-    let i = keys.length;
-    keys.push(key);
-    vals.push(val);
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (keys[p] <= key) break;
-      keys[i] = keys[p];
-      vals[i] = vals[p];
-      i = p;
-    }
-    keys[i] = key;
-    vals[i] = val;
-  }
-
-  pop() {
-    const { keys, vals } = this;
-    const top = [keys[0], vals[0]];
-    const key = keys.pop();
-    const val = vals.pop();
-    if (keys.length) {
-      let i = 0;
-      for (;;) {
-        let c = i * 2 + 1;
-        if (c >= keys.length) break;
-        if (c + 1 < keys.length && keys[c + 1] < keys[c]) c++;
-        if (keys[c] >= key) break;
-        keys[i] = keys[c];
-        vals[i] = vals[c];
-        i = c;
-      }
-      keys[i] = key;
-      vals[i] = val;
-    }
-    return top;
+    const ends = this.routeEnds(x0, y0, x1, y1, mode);
+    return ends ? this.router(mode, ends.start, ends.end) : null;
   }
 }

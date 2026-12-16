@@ -12,7 +12,8 @@ import {
 export const CHUNK = 80; // metres per chunk side
 const PPM = 12; // texture pixels per metre
 const TERRAIN_PPM = 2; // terrain cells per metre
-const MAX_TILES = 26;
+const MAX_TILES = 32;
+const TILE_BUDGET_MS = 6; // time per frame for drawing new map tiles
 const MAX_TERRAIN = 400;
 
 export const TERRAIN = { GROUND: 0, ROAD: 1, WATER: 2, BLOCKED: 3 };
@@ -109,9 +110,13 @@ export class MapRenderer {
 
   // ---------- Visible map ----------
 
-  /** Draws the visible part of the map; ctx is already transformed to world metres */
-  draw(ctx, view) {
+  /**
+   * Draws the visible part of the map; ctx is already transformed to world metres. ahead is where the player
+   * will be in a few seconds: map tiles there are prepared in advance, a little each frame.
+   */
+  draw(ctx, view, ahead) {
     this.frame++;
+    const started = performance.now();
     const b = this.map.bounds;
     const cx0 = Math.max(0, Math.floor((view.minX - b.minX) / CHUNK));
     const cx1 = Math.min(this.cols - 1, Math.floor((view.maxX - b.minX) / CHUNK));
@@ -121,14 +126,15 @@ export class MapRenderer {
     ctx.fillStyle = '#2d4f2a';
     ctx.fillRect(view.minX, view.minY, view.maxX - view.minX, view.maxY - view.minY);
 
-    let budget = 2; // new chunk textures per frame, so moving never stalls for long
+    // Missing tiles on screen: at least one per frame, more only while within the time budget
+    let drawn = 0;
     for (let cy = cy0; cy <= cy1; cy++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = cy * this.cols + cx;
         let tile = this.tiles.get(key);
-        if (!tile && budget > 0) {
-          budget--;
+        if (!tile && (drawn === 0 || performance.now() - started < TILE_BUDGET_MS)) {
           tile = this.renderTile(key);
+          drawn++;
         }
         const o = this.chunkOrigin(key);
         if (tile) {
@@ -140,19 +146,34 @@ export class MapRenderer {
         }
       }
     }
-    // Prepare one chunk just outside the view
-    if (budget > 0) {
-      for (let cy = cy0 - 1; cy <= cy1 + 1 && budget > 0; cy++) {
-        for (let cx = cx0 - 1; cx <= cx1 + 1 && budget > 0; cx++) {
-          if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) continue;
+
+    // In quiet frames, prepare one tile just off screen, preferring the direction the player is heading
+    if (drawn === 0 && performance.now() - started < TILE_BUDGET_MS / 2) {
+      const cxMid = (view.minX + view.maxX) / 2;
+      const cyMid = (view.minY + view.maxY) / 2;
+      const target = ahead || { x: cxMid, y: cyMid };
+      const shiftX = Math.max(-CHUNK, Math.min(CHUNK, target.x - cxMid));
+      const shiftY = Math.max(-CHUNK, Math.min(CHUNK, target.y - cyMid));
+      const px0 = Math.max(0, Math.floor((Math.min(view.minX, view.minX + shiftX) - CHUNK / 2 - b.minX) / CHUNK));
+      const px1 = Math.min(this.cols - 1, Math.floor((Math.max(view.maxX, view.maxX + shiftX) + CHUNK / 2 - b.minX) / CHUNK));
+      const py0 = Math.max(0, Math.floor((Math.min(view.minY, view.minY + shiftY) - CHUNK / 2 - b.minY) / CHUNK));
+      const py1 = Math.min(this.rows - 1, Math.floor((Math.max(view.maxY, view.maxY + shiftY) + CHUNK / 2 - b.minY) / CHUNK));
+      let best = -1;
+      let bestDist = Infinity;
+      for (let cy = py0; cy <= py1; cy++) {
+        for (let cx = px0; cx <= px1; cx++) {
           const key = cy * this.cols + cx;
-          if (!this.tiles.has(key)) {
-            budget = 0;
-            this.renderTile(key).used = this.frame;
+          if (this.tiles.has(key)) continue;
+          const d = Math.abs(b.minX + (cx + 0.5) * CHUNK - target.x) + Math.abs(b.minY + (cy + 0.5) * CHUNK - target.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = key;
           }
         }
       }
+      if (best >= 0) this.renderTile(best);
     }
+    // Tiles drawn off screen this frame count as used, so they are not evicted straight away
     this.evict(this.tiles, MAX_TILES, (t) => {
       t.canvas.width = t.canvas.height = 0; // frees the memory right away in Safari
     });
