@@ -1,25 +1,42 @@
 /**
- * Watches the player for traffic offences: running a red light, speeding (by car), driving a car on a
- * cycle path or pavement, and cycling on the motorway.
+ * Watches the player for traffic offences: running a red light, speeding past a speed camera (by car),
+ * going the wrong way in a one-way street, driving a car on a cycle path or pavement, and cycling on the
+ * motorway.
  */
 
+import { goingWrongWay } from './oneway.js';
+import { cameraFlash } from './audio.js';
+
 const COOLDOWN = 8; // seconds before the same offence counts again
+const WRONG_WAY_TIME = 1.2; // seconds of going the wrong way before it counts
 
 export const OFFENCES = {
   red: { text: 'Je reed door rood!', tip: 'Stop altijd voor een rood stoplicht.' },
-  speed: { text: 'Je reed te hard!', tip: 'Houd je aan de maximumsnelheid op het bord.' },
+  speed: { text: '📸 Geflitst! Je reed te hard!', tip: 'Houd je aan de maximumsnelheid op het bord.' },
+  wrongway: { text: 'Je reed de verkeerde kant op!', tip: 'Dit is eenrichtingsverkeer: rij mee met de witte pijlen.' },
   bikepath: { text: 'Auto op het fietspad!', tip: 'Met de auto blijf je op de rijbaan.' },
   motorway: { text: 'Fietsen op de snelweg mag niet!', tip: 'Op de snelweg mogen geen fietsers.' }
 };
 
+/** The toast for an offence (HTML); for speeding it says how fast you went */
+export function offenceMessage(key, rules) {
+  const o = OFFENCES[key];
+  const tip = key === 'speed' && rules.ticket
+    ? `Je reed ${rules.ticket.kmh} km/u, hier mag je ${rules.ticket.limit}.`
+    : o.tip;
+  return `🚨 ${o.text}<small>${tip} De politie komt eraan!</small>`;
+}
+
 export class Rules {
-  constructor(map, lights) {
+  constructor(map, lights, cameras) {
     this.map = map;
     this.lights = lights;
+    this.cameras = cameras;
     this.last = {};
     this.time = 0;
-    this.speeding = 0;
+    this.wrongWay = 0;
     this.wrongRoad = 0;
+    this.ticket = null; // { kmh, limit } of the last speed camera photo
     this.prev = null;
     this.limit = null;
     this.street = '';
@@ -27,7 +44,7 @@ export class Rules {
 
   reset() {
     this.prev = null;
-    this.speeding = 0;
+    this.wrongWay = 0;
     this.wrongRoad = 0;
   }
 
@@ -53,6 +70,15 @@ export class Rules {
         if (side < stop.from - 0.5 || side > stop.to + 0.5) continue;
         if (this.lights.state(stop) === 'red') report('red');
       }
+      // Speed cameras only see cars; going too fast past one means a photo and the police
+      const camera = player.isBike ? null : this.cameras.passed(this.prev, player.x, player.y);
+      const kmh = Math.round(Math.abs(player.speed) * 3.6);
+      if (camera && this.cameras.tooFast(camera, kmh)) {
+        this.cameras.shoot(camera);
+        cameraFlash();
+        this.ticket = { kmh, limit: camera.limit };
+        report('speed');
+      }
     }
     this.prev = { x: player.x, y: player.y };
 
@@ -63,10 +89,14 @@ export class Rules {
     const carEdges = edges.filter((e) => e.road.carOK);
     this.limit = carEdges.length ? Math.max(...carEdges.map((e) => e.road.limit)) : null;
 
+    // Wrong way in a one-way street (driving forwards; backing up a little is fine)
+    const mode = player.isBike ? 'bike' : 'car';
+    const wrong = player.speed > 1.5 &&
+      goingWrongWay(this.map, player.x, player.y, Math.cos(player.angle), Math.sin(player.angle), mode);
+    this.wrongWay = wrong ? this.wrongWay + dt : Math.max(0, this.wrongWay - dt * 2);
+    if (this.wrongWay > WRONG_WAY_TIME) report('wrongway');
+
     if (!player.isBike) {
-      if (this.limit && player.speed * 3.6 > this.limit + 9) this.speeding += dt;
-      else this.speeding = 0;
-      if (this.speeding > 1.5) report('speed');
       const onlyBikePaths = edges.length > 0 && !carEdges.length && edges.some((e) => ['cycleway', 'footway', 'path'].includes(e.road.kind));
       this.wrongRoad = onlyBikePaths && Math.abs(player.speed) > 1 ? this.wrongRoad + dt : 0;
       if (this.wrongRoad > 1.2) report('bikepath');

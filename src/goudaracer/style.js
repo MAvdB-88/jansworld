@@ -432,3 +432,24 @@ export function drawTurnArrow(ctx, x, y, dx, dy, turns, size = 1) {
   ctx.fill();
   ctx.restore();
 }
+
+/** "No entry" sign seen from above, beside the road; (dx, dy) is the allowed direction of travel */
+export function drawNoEntrySign(ctx, x, y, dx, dy) {
+  ctx.save();
+  ctx.transform(dx, dy, -dy, dx, x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.arc(0.25, 0.25, 0.95, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e0261d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.88, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-0.18, -0.62, 0.36, 1.24); // the white bar lies across the road
+  ctx.restore();
+}

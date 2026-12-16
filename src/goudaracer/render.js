@@ -6,8 +6,9 @@
 import { F, SIDE } from './map.js';
 import {
   INK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, pointInRings, makePatterns, drawBuilding,
-  drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol, drawTurnArrow
+  drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol, drawTurnArrow, drawNoEntrySign
 } from './style.js';
+import { noEntrySigns } from './oneway.js';
 import { buildRoadShapes, offsetLine, shapeAt, shapeLine, shapePieces, traceBand } from './roadShape.js';
 
 export const CHUNK = 80; // metres per chunk side
@@ -86,6 +87,7 @@ export class MapRenderer {
     map.buildings.forEach((bld) => add('buildings', bld, bld.bbox));
     map.crossings.forEach((c) => add('crossings', c, pointBox(c.x, c.y, c.width)));
     map.stops.forEach((s) => add('stops', s, pointBox(s.x, s.y, 12)));
+    noEntrySigns(map).forEach((s) => add('signs', s, pointBox(s.x, s.y, 1.5)));
 
     this.terrainCanvas = document.createElement('canvas');
     this.terrainCanvas.width = this.terrainCanvas.height = CHUNK * TERRAIN_PPM;
@@ -93,7 +95,7 @@ export class MapRenderer {
   }
 
   bucket(key) {
-    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [], joints: [] });
+    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [], joints: [], signs: [] });
     return this.buckets.get(key);
   }
 
@@ -207,7 +209,7 @@ export class MapRenderer {
     ctx.fillStyle = pat.grass;
     ctx.fillRect(o.x, o.y, CHUNK, CHUNK);
     if (!bucket) return;
-    const { areas, lines, roads, buildings, crossings, stops, joints } = bucket;
+    const { areas, lines, roads, buildings, crossings, stops, joints, signs } = bucket;
 
     for (const a of areas) {
       if (a.type === 'bridge' || a.type === 'water') continue;
@@ -257,6 +259,7 @@ export class MapRenderer {
     this.paintCrossings(ctx, crossings);
     this.paintStopLines(ctx, stops, false);
     this.paintBuildings(ctx, buildings);
+    for (const sign of signs) drawNoEntrySign(ctx, sign.x, sign.y, sign.dx, sign.dy);
 
     // Bridges go over water and buildings
     for (const a of areas) {
@@ -531,6 +534,9 @@ export class MapRenderer {
       }
       if (r.lanes) this.paintLanes(ctx, r);
     }
+    for (const r of roads) {
+      if (r.shape && r.flags & F.ONEWAY) this.paintOnewayArrows(ctx, r);
+    }
     ctx.lineCap = 'butt';
     // Dashed line between carriageway and cycle lane
     ctx.setLineDash([1, 1]);
@@ -615,6 +621,37 @@ export class MapRenderer {
     ctx.lineCap = 'round';
   }
 
+  /**
+   * Straight arrows in the direction of travel on one-way roads, every 40 metres, in each lane; not in
+   * junctions and not where the lanes already have turn arrows.
+   */
+  paintOnewayArrows(ctx, r) {
+    const s = r.shape;
+    const s0 = s.trim0 + 6;
+    const s1 = s.len - s.trim1 - 6;
+    if (s1 <= s0) return;
+    const lanes = r.lanes?.fwd >= 2 && r.width / r.lanes.fwd >= 2.2 ? r.lanes.fwd : r.width > 6 ? 2 : 1;
+    const size = Math.min(1, r.width / lanes / 3.1);
+    // Keep clear of the turn arrows before a stop line or the end of the road
+    const turnArrows = r.lanes?.turnFwd?.some((t) => t.length);
+    const stops = (this.stopsOn.get(r) || []).filter((st) => st.fwd).map((st) => st.along);
+    const anchor = stops.length ? Math.max(...stops) : s.len - s.trim1;
+    const step = 40;
+    const count = Math.max(1, Math.floor((s1 - s0) / step) + 1);
+    const first = (s0 + s1) / 2 - ((count - 1) * step) / 2;
+    for (let k = 0; k < count; k++) {
+      const at = first + k * step;
+      if (at - 2.6 < s.taper0 || at + 2.6 > s.len - s.taper1) continue;
+      if (turnArrows && at > anchor - 32 && at < anchor + 3) continue;
+      if (s.gaps.some(([g0, g1]) => at + 3 > g0 && at - 3 < g1)) continue;
+      const p = shapeAt(s, at);
+      for (let lane = 0; lane < lanes; lane++) {
+        const off = p.sh + (-1 + (2 * (lane + 0.5)) / lanes) * p.hw;
+        drawTurnArrow(ctx, p.x - p.dy * off, p.y + p.dx * off, p.dx, p.dy, ['through'], size);
+      }
+    }
+  }
+
   /** A painted bike every 30 metres along a cycle path, measured from the start of the path */
   paintBikeSymbols(ctx, r) {
     const pts = r.pts;
@@ -633,6 +670,10 @@ export class MapRenderer {
         // One symbol per direction on two-way paths, each on its own side
         drawBikeSymbol(ctx, pts[i] + dx * t - uy * off, pts[i + 1] + dy * t + ux * off, ux, uy);
         if (off) drawBikeSymbol(ctx, pts[i] + dx * t + uy * off, pts[i + 1] + dy * t - ux * off, -ux, -uy);
+        else if (r.flags & F.ONEWAY && next + 3 <= walked + len) {
+          // One-way cycle path: an arrow just after the bike shows which way to ride
+          drawTurnArrow(ctx, pts[i] + dx * t + ux * 2.4, pts[i + 1] + dy * t + uy * 2.4, ux, uy, ['through'], 0.4);
+        }
         next += 30;
       }
       walked += len;
