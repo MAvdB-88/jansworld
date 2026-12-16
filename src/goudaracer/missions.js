@@ -54,13 +54,15 @@ export function loadProgress() {
     if (p && typeof p === 'object') {
       return {
         stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown,
-        dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : []
+        dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : [],
+        cars: Array.isArray(p.cars) ? p.cars.filter((c) => typeof c === 'string') : [],
+        car: typeof p.car === 'string' ? p.car : 'cheese'
       };
     }
   } catch {
     // ignore broken saves
   }
-  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [] };
+  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese' };
 }
 
 export function saveProgress(p) {

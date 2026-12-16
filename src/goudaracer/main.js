@@ -9,7 +9,7 @@ import { MapRenderer } from './render.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Vehicle } from './vehicle.js';
-import { collide } from './crash.js';
+import { collide, touching } from './crash.js';
 import { Rules, OFFENCES } from './rules.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
@@ -20,6 +20,7 @@ import { CloudSave } from './cloudSave.js';
 import { mergeProgress, sameProgress } from './progressMerge.js';
 import { showAccount } from './accountDialog.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
+import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import * as sound from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -143,9 +144,9 @@ function progressSummary() {
 }
 
 let shownDragons = -1;
-/** The dragon counter in the corner; it jumps when it goes up */
+/** The dragon counter in the corner (dragons you can still spend); it jumps when it goes up */
 function showDragonCount() {
-  const n = dragonCount(progress).total;
+  const n = wallet(progress);
   if (n === shownDragons) return;
   const el = $('dragon-count');
   el.textContent = `🐉 ${n}`;
@@ -164,7 +165,7 @@ function dragonBook() {
   const book = dragons.book();
   const parts = Object.keys(KINDS).filter((k) => book[k].total)
     .map((k) => `<span>${DOTS[k]} ${book[k].found}/${book[k].total}</span>`);
-  return `<div class="book">🐉 ${dragonCount(progress).total} draken ·${parts.join('')}</div>`;
+  return `<div class="book">🐉 ${wallet(progress)} draken ·${parts.join('')}</div>`;
 }
 
 function account() {
@@ -176,7 +177,7 @@ function account() {
     syncNow: syncProgress,
     summary: progressSummary,
     resetLocal: () => {
-      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [] });
+      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [], cars: [], car: 'cheese' });
       saveProgress(progress);
     }
   });
@@ -204,14 +205,16 @@ function showMenu() {
   const license = progress.license
     ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
     : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
+  const needLicense = () => {
+    document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle fietsmissies!';
+  };
   const handlers = {
     account,
     'free-bike': () => start(null, 'bike'),
-    'free-car': () => {
-      if (progress.license) start(null, 'car');
-      else document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle fietsmissies!';
-    }
+    'free-car': () => (progress.license ? start(null, 'car') : needLicense()),
+    garage: () => (progress.license ? showGarage() : needLicense())
   };
+  const car = chosenCar(progress);
   MISSIONS.forEach((m, i) => {
     handlers[`m-${m.id}`] = () => {
       if (isUnlocked(progress, i)) briefing(m);
@@ -229,9 +232,51 @@ function showMenu() {
     : '💾 Voortgang bewaren'}</button>
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
-    <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? '🚗' : '🔒'}</span><span class="label">Rijden in de kaasauto</span></button>
+    <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? car.emoji : '🔒'}</span><span class="label">Vrij rijden in de ${car.name.toLowerCase()}</span></button>
+    <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Garage</span><span class="stars">🐉 ${wallet(progress)}</span></button>
     <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
     <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
+  `, handlers);
+}
+
+function showGarage(message = '') {
+  mode = 'menu';
+  const current = chosenCar(progress);
+  const coins = wallet(progress);
+  const handlers = { back: showMenu, drive: () => start(null, 'car') };
+  const rows = CARS.map((c) => {
+    const owned = ownsCar(progress, c.id);
+    let action;
+    if (c === current) action = '✅ Rijdt nu';
+    else if (owned) action = 'Kiezen';
+    else if (coins >= c.price) action = `Koop: ${c.price} 🐉`;
+    else action = `🔒 ${c.price} 🐉`;
+    handlers[`car-${c.id}`] = () => {
+      if (owned) {
+        progress.car = c.id;
+        saveProgress(progress);
+        showGarage(`${c.emoji} Je rijdt nu in de ${c.name.toLowerCase()}!`);
+      } else if (buyCar(progress, c.id)) {
+        sound.fanfare();
+        storeProgress();
+        showGarage(`🎉 Gekocht! Je hebt nu een ${c.name.toLowerCase()}!`);
+      } else {
+        showGarage(`Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor de ${c.name.toLowerCase()}. Zoek ze op de kaart of haal sterren!`);
+      }
+    };
+    return `<button class="btn ${owned || coins >= c.price ? '' : 'locked'}" id="car-${c.id}">
+      <span class="emoji">${c.emoji}</span>
+      <span class="label">${c.name}<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">${c.text}</small></span>
+      <span class="stars">${action}</span>
+    </button>`;
+  }).join('');
+  showDialog(`
+    <div class="big">🔧</div>
+    <h2>Garage</h2>
+    <div class="license">${message || `Je hebt 🐉 ${coins} ${coins === 1 ? 'draak' : 'draken'} om uit te geven.`}</div>
+    ${rows}
+    <button class="btn primary" id="drive">Rijden in de ${current.name.toLowerCase()}! ${current.emoji}</button>
+    <button class="btn small" id="back">Terug</button>
   `, handlers);
 }
 
@@ -256,7 +301,9 @@ function start(m, vehicleType) {
   sound.unlockAudio();
   mission = m;
   const from = placePoint(m ? PLACES[m.from] : PLACES.home, vehicleType);
-  player = new Vehicle(vehicleType, from.x, from.y, Math.atan2(from.dy, from.dx));
+  // vehicleType is how you travel (bike or car); the car is the one you picked in the garage
+  const type = vehicleType === 'car' ? chosenCar(progress).type : 'bike';
+  player = new Vehicle(type, from.x, from.y, Math.atan2(from.dy, from.dx));
   player.passenger = !!m?.passenger;
   cam.x = player.x;
   cam.y = player.y;
@@ -293,7 +340,7 @@ function start(m, vehicleType) {
     $('mission-label').textContent = `${m.emoji} ${m.title}`;
     $('timer').classList.remove('hidden');
   } else {
-    $('mission-label').textContent = vehicleType === 'car' ? '🚗 Vrij rijden' : '🚲 Vrij fietsen';
+    $('mission-label').textContent = vehicleType === 'car' ? `${chosenCar(progress).emoji} Vrij rijden` : '🚲 Vrij fietsen';
     $('timer').classList.add('hidden');
   }
   rotation.snap(player);
@@ -380,7 +427,7 @@ function pause() {
       hideDialog();
       mode = 'play';
     },
-    restart: () => start(mission, player.type),
+    restart: () => start(mission, player.isBike ? 'bike' : 'car'),
     menu: showMenu
   });
 }
@@ -424,6 +471,15 @@ function playerObstacles() {
 function collideWithTraffic(v) {
   for (const car of traffic.cars) {
     if (Math.abs(car.x - v.x) > 9 || Math.abs(car.y - v.y) > 9) continue;
+    // The monster truck drives right over cars and vans (not buses); slowly, it pushes them aside
+    if (v.type === 'monster' && car.type !== 'bus' && Math.abs(v.speed) > 3) {
+      if (touching(v.body(renderer), traffic.body(car)) && traffic.squash(car)) {
+        v.bounce = 0.5;
+        v.speed *= 0.85;
+        sound.boing();
+      }
+      if (car.squash > 0) continue;
+    }
     const hit = collide(v.body(renderer), traffic.body(car));
     if (hit && hit.impact > 2.5) sound.bump();
   }
@@ -480,11 +536,10 @@ function update(dt) {
     const kind = KINDS[found.kind];
     sound.chime();
     storeProgress();
-    const { total } = dragonCount(progress);
     const first = progress.dragons.length === 1;
     toast(`🐉 Een ${kind.name} draak! +${kind.value}<small>${first
-      ? 'Er zijn overal in Gouda draken verstopt. Kijk op het kaartje naar de gekleurde stipjes!'
-      : `Je hebt nu ${total} draken.`}</small>`, first ? 5 : 2.5);
+      ? 'Overal in Gouda zijn draken verstopt: kijk op het kaartje naar de gekleurde stipjes. Met draken koop je auto\'s in de garage!'
+      : `Je hebt nu ${wallet(progress)} draken.`}</small>`, first ? 5 : 2.5);
   }
 
   if (mission) {

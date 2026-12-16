@@ -30,7 +30,7 @@ GoudaRacer. Ticked items are in the game.
 - [ ] **Collect and return**: round up runaway sheep or chickens into a pen.
 
 ## Customization and progression
-- [ ] **Garage**: unlock new cars, each handling a little differently (fast but slippery, slow but bouncy).
+- [x] **Garage**: unlock new cars, each handling a little differently: a race car and a monster truck, bought with dragons.
 - [ ] **Paint and stickers**: colours, decals, horns, trails (sparkles, rainbows), wheel styles.
 - [ ] **Upgrades**: better grip, bigger boost, higher jumps.
 - [x] **Star ratings per challenge**: 1 to 3 stars, which brings players back to try again.

@@ -71,6 +71,11 @@ function contact(a, b) {
   return best;
 }
 
+/** Do a and b touch? (Without moving or pushing them) */
+export function touching(a, b) {
+  return !!contact(a, b);
+}
+
 const inertia = (body) => (body.mass * (body.length * body.length + body.width * body.width)) / 12;
 const clampSpin = (w) => Math.max(-MAX_SPIN, Math.min(MAX_SPIN, w));
 

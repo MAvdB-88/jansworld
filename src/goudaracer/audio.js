@@ -55,6 +55,12 @@ export function fanfare() {
   [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.35, { type: 'triangle', volume: 0.15 }));
 }
 
+/** Boing: the monster truck bounces over a car */
+export function boing() {
+  tone(180, 0, 0.35, { type: 'triangle', volume: 0.2, endFreq: 520 });
+  tone(90, 0, 0.2, { type: 'square', volume: 0.05, endFreq: 60 });
+}
+
 /** A sparkly run of notes: you found a dragon */
 export function chime() {
   [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.06, 0.3, { type: 'triangle', volume: 0.1 }));
