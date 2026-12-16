@@ -10,7 +10,8 @@ import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Vehicle } from './vehicle.js';
 import { collide } from './crash.js';
-import { Rules, OFFENCES } from './rules.js';
+import { Rules, offenceMessage } from './rules.js';
+import { SpeedCameras } from './cameras.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
 import { RouteService } from './routeService.js';
@@ -55,6 +56,7 @@ let renderer;
 let lights;
 let traffic;
 let rules;
+let cameras;
 let police;
 let routes;
 let minimap;
@@ -432,6 +434,7 @@ function collideWithTraffic(v) {
 function update(dt) {
   time += dt;
   lights.update(dt);
+  cameras.update(dt);
   if (toastTimer > 0) {
     toastTimer -= dt;
     $('toast').classList.toggle('hidden', toastTimer <= 0);
@@ -462,7 +465,7 @@ function update(dt) {
   if (offence) {
     police.offence(player);
     sound.whistle();
-    toast(`🚨 ${OFFENCES[offence].text}<small>${OFFENCES[offence].tip} De politie komt eraan!</small>`, 3.5, 'police');
+    toast(offenceMessage(offence, rules), 3.5, 'police');
   }
   const chase = police.update(dt, player);
   if (chase === 'caught') {
@@ -709,12 +712,14 @@ function draw(dt) {
   if (playing) drawRouteOnRoad(view);
   drawTarget();
   lights.draw(ctx, map, view);
+  cameras.draw(ctx, view);
   traffic.draw(ctx, view, time);
   dragons.draw(ctx, view, time, rotation.angle);
   police.draw(ctx, time);
   player.draw(ctx, time);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cameras.drawScreenFlash(ctx, width, height);
   if (playing) {
     drawTargetArrow(scale);
     drawMinimap();
@@ -734,6 +739,7 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
+  $('flitser').classList.toggle('hidden', player.isBike || !cameras.ahead(player));
   const street = $('street');
   street.classList.toggle('hidden', !rules.street);
   street.textContent = rules.street;
@@ -774,7 +780,8 @@ async function init() {
   renderer = new MapRenderer(map);
   lights = new TrafficLights(map);
   traffic = new Traffic(map, lights, renderer);
-  rules = new Rules(map, lights);
+  cameras = new SpeedCameras(map);
+  rules = new Rules(map, lights, cameras);
   routes = new RouteService(map);
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
@@ -796,7 +803,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, target, routeLine, routes, dragons, progress };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress };
   }
 };
 

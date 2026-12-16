@@ -47,6 +47,12 @@ export function whistle() {
   tone(2800, 0.3, 0.5, { volume: 0.12, endFreq: 2600 });
 }
 
+/** Click and whine of a speed camera flash */
+export function cameraFlash() {
+  tone(1200, 0, 0.05, { type: 'square', volume: 0.08 });
+  tone(900, 0.04, 0.45, { volume: 0.1, endFreq: 3800 });
+}
+
 export function bump() {
   tone(110, 0, 0.18, { type: 'triangle', volume: 0.25, endFreq: 60 });
 }
