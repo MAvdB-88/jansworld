@@ -205,10 +205,60 @@ function buildingStyle(tags) {
   return 0;
 }
 
+// A building that is up in the air (an overpass, a canopy) would block the road beneath it, so it is left out:
+// building=bridge, or a building that a car road tagged covered=yes runs through (such as the overpass over
+// Schielands Hoge Zeedijk). layer=1 alone is not enough: in Gouda it is also on houses and a windmill.
+const isElevated = (tags) => tags.building === 'bridge';
+
+const coveredRoadSegments = [];
+for (const way of ways.values()) {
+  const tags = way.tags || {};
+  if (tags.covered !== 'yes' || (tags.tunnel && tags.tunnel !== 'no') || !tags.highway) continue;
+  if (!['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
+    'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service'].includes(tags.highway)) continue;
+  const pts = wayPoints(way);
+  for (let i = 1; i < pts.length; i++) coveredRoadSegments.push([pts[i - 1], pts[i]]);
+}
+
+function segmentsCross(a, b, c, d) {
+  const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+function pointInRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether a covered car road runs through the building outline (ring: closed list of points) */
+function overRoad(ring) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of ring) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  for (const [a, b] of coveredRoadSegments) {
+    if (Math.max(a[0], b[0]) < minX || Math.min(a[0], b[0]) > maxX || Math.max(a[1], b[1]) < minY || Math.min(a[1], b[1]) > maxY) continue;
+    if (pointInRing(a, ring) || pointInRing(b, ring)) return true;
+    for (let i = 1; i < ring.length; i++) if (segmentsCross(a, b, ring[i - 1], ring[i])) return true;
+  }
+  return false;
+}
+
 const buildings = [];
+let overhead = 0;
 for (const way of ways.values()) {
   const tags = way.tags;
   if (!tags?.building || !isClosed(way) || tags.building === 'construction' || tags.layer < 0) continue;
+  if (isElevated(tags) || overRoad(wayPoints(way))) {
+    overhead++;
+    continue;
+  }
   const pts = simplifyRing(wayPoints(way), 2.5);
   if (pts.length < 4) continue;
   const levels = Math.max(1, Math.min(12, Math.round(parseFloat(tags['building:levels']) || (buildingStyle(tags) === 4 ? 1 : 2))));
@@ -425,4 +475,4 @@ const map = {
 const json = JSON.stringify(map);
 await writeFile(output, json);
 console.log(`Wrote ${output}: ${(json.length / 1e6).toFixed(2)} MB, ${roads.length} roads, ${signals.length / 2} traffic lights, ` +
-  `${buildings.length} buildings, ${areaOut.length} areas, ${lines.length} lines`);
+  `${buildings.length} buildings (${overhead} over a road left out), ${areaOut.length} areas, ${lines.length} lines`);
