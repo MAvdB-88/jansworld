@@ -99,7 +99,7 @@ export function nudge(el) {
 
 /**
  * Screens that only work in landscape show a "turn your phone" hint when a touch device is held
- * upright (see #rotate-hint in index.html).
+ * upright (see #rotate-hint in jansworld/index.html).
  */
 export function setLandscapeOnly(enabled) {
   document.body.classList.toggle('landscape-only', enabled);

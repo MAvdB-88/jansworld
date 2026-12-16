@@ -1591,6 +1591,8 @@ class GameScene extends Phaser.Scene {
 const config = {
   type: Phaser.AUTO,
   backgroundColor: '#222222',
+  // The game lives at /jansworld/; asset paths like 'sprites/...' are relative to the site root
+  loader: { baseURL: '/' },
   scene: [LoginScene, LevelSelectScene, GameScene, MyLevelsScene, EditorScene],
   physics: {
     default: 'arcade',
@@ -1604,7 +1606,7 @@ const config = {
     autoCenter: Phaser.Scale.CENTER_BOTH,
     width: 1600,
     height: 800,
-    // #game fills the screen inside the safe area (notch, home indicator), see index.html
+    // #game fills the screen inside the safe area (notch, home indicator), see jansworld/index.html
     parent: 'game',
     expandParent: false,
     // Fullscreen the whole page so the HTML overlays (quiz, leaderboard) stay visible
