@@ -52,12 +52,15 @@ export function loadProgress() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY));
     if (p && typeof p === 'object') {
-      return { stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown };
+      return {
+        stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown,
+        dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : []
+      };
     }
   } catch {
     // ignore broken saves
   }
-  return { stars: {}, license: false, licenseShown: false, hintShown: false };
+  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [] };
 }
 
 export function saveProgress(p) {

@@ -55,6 +55,12 @@ export function fanfare() {
   [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.13, 0.35, { type: 'triangle', volume: 0.15 }));
 }
 
+/** A sparkly run of notes: you found a dragon */
+export function chime() {
+  [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.06, 0.3, { type: 'triangle', volume: 0.1 }));
+  tone(2637, 0.32, 0.45, { volume: 0.06 });
+}
+
 export function schoolBell() {
   for (let i = 0; i < 6; i++) tone(1400, i * 0.09, 0.08, { type: 'square', volume: 0.04 });
 }
