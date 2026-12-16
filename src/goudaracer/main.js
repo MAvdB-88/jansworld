@@ -24,6 +24,7 @@ import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
+import { Together } from './together.js';
 import * as sound from './audio.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 
@@ -55,6 +56,16 @@ resize();
 const input = new Input(canvas);
 const progress = loadProgress();
 const cloud = new CloudSave(); // progress in the cloud with the Jan's World account
+// Riding together with a friend on another device, who joins with a code
+const together = new Together({
+  showDialog,
+  back: showMenu,
+  ride: rideTogether,
+  toast,
+  name: () => cloud.playerName,
+  canDrive: () => progress.license,
+  car: () => chosenCar(progress)
+});
 
 // Game state
 let map;
@@ -149,7 +160,7 @@ async function syncProgress() {
   if (!sameProgress(progress, saved)) {
     Object.assign(progress, mergeProgress(progress, saved));
     saveProgress(progress);
-    if (mode === 'menu') showMenu(); // stars or missions earned on another device
+    if (mode === 'menu' && !together.active) showMenu(); // stars or missions earned on another device
   }
   return true;
 }
@@ -203,6 +214,7 @@ function account() {
 
 function showMenu() {
   mode = 'menu';
+  together.leave();
   sound.setSiren(false);
   $('hud').classList.add('hidden');
   const missionButton = (m) => {
@@ -238,6 +250,7 @@ function showMenu() {
   };
   const handlers = {
     account,
+    together: () => together.open(),
     'free-bike': () => start(null, 'bike'),
     'free-car': () => (progress.license ? start(null, 'car') : needLicense()),
     garage: () => (progress.license ? showGarage() : needLicense())
@@ -261,6 +274,7 @@ function showMenu() {
     <button class="btn small" id="account">${cloud.playerName
     ? `☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}`
     : '💾 Voortgang bewaren'}</button>
+    <button class="btn" id="together"><span class="emoji">👫</span><span class="label">Samen racen</span></button>
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? car.emoji : '🔒'}</span><span class="label">Vrij rijden in de ${car.name.toLowerCase()}</span></button>
@@ -390,7 +404,8 @@ function start(m, vehicleType, fromPlace = null) {
     $('mission-label').textContent = `${m.emoji} ${m.title}`;
     $('timer').classList.remove('hidden');
   } else {
-    $('mission-label').textContent = vehicleType === 'car' ? `${chosenCar(progress).emoji} Vrij rijden` : '🚲 Vrij fietsen';
+    $('mission-label').textContent = together.active ? together.label(vehicleType)
+      : vehicleType === 'car' ? `${chosenCar(progress).emoji} Vrij rijden` : '🚲 Vrij fietsen';
     $('timer').classList.add('hidden');
   }
   rotation.snap(player);
@@ -405,6 +420,20 @@ function start(m, vehicleType, fromPlace = null) {
     storeProgress();
   } else if (m) {
     toast(`Op naar ${target.name}!`, 3);
+  }
+}
+
+/** Starts riding with a friend; the one who joined starts a little behind, so you don't overlap */
+function rideTogether(vehicleType) {
+  start(null, vehicleType);
+  if (together.isHost) return;
+  const x = player.x - Math.cos(player.angle) * 9;
+  const y = player.y - Math.sin(player.angle) * 9;
+  if (!player.blocked(renderer, x, y, player.angle)) {
+    player.x = x;
+    player.y = y;
+    cam.x = x;
+    cam.y = y;
   }
 }
 
@@ -690,6 +719,7 @@ function update(dt) {
     $('toast').classList.toggle('hidden', toastTimer <= 0);
   }
 
+  if (mode === 'play' || mode === 'paused') together.update(dt, player);
   if (mode !== 'play') {
     // The town keeps living behind the menus
     if (mode !== 'paused') {
@@ -936,6 +966,7 @@ function drawMinimap() {
       ctx.fill();
     }
   }
+  together.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS);
   // Player arrow
   ctx.translate(cx, cy);
   ctx.rotate(player.angle + rotation.angle);
@@ -994,6 +1025,7 @@ function draw(dt) {
   dragons.draw(ctx, view, time, rotation.angle);
   if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
   police.draw(ctx, time);
+  if (playing) together.draw(ctx, time, rotation.angle);
   player.draw(ctx, time);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1085,6 +1117,12 @@ async function init() {
   $('loading').classList.add('hidden');
   if (progress.license && !progress.licenseShown) showLicense();
   else showMenu();
+  // Opened from a link a friend sent: join their race
+  const raceCode = new URLSearchParams(location.search).get('race');
+  if (raceCode) {
+    history.replaceState(null, '', location.pathname);
+    together.joinFromLink(raceCode);
+  }
   syncProgress(); // brings in what was earned on another device
   requestAnimationFrame(frame);
 }
@@ -1092,7 +1130,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people, sprint, rival };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people, sprint, rival, together };
   }
 };
 
