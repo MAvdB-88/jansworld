@@ -20,6 +20,7 @@ import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCycling
 import { CloudSave } from './cloudSave.js';
 import { mergeProgress, sameProgress } from './progressMerge.js';
 import { showAccount } from './accountDialog.js';
+import { Dragons, KINDS, dragonCount } from './dragons.js';
 import * as sound from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -59,6 +60,7 @@ let cameras;
 let police;
 let routes;
 let minimap;
+let dragons;
 let player;
 let mode = 'loading'; // loading, menu, account, play, paused, done
 let mission = null; // current mission, or null when riding freely
@@ -139,7 +141,32 @@ async function syncProgress() {
 
 function progressSummary() {
   const stars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
-  return `⭐ ${stars} ${stars === 1 ? 'ster' : 'sterren'}${progress.license ? ' · 🪪 rijbewijs' : ''}`;
+  return `⭐ ${stars} ${stars === 1 ? 'ster' : 'sterren'} · 🐉 ${dragonCount(progress).total}${progress.license ? ' · 🪪 rijbewijs' : ''}`;
+}
+
+let shownDragons = -1;
+/** The dragon counter in the corner; it jumps when it goes up */
+function showDragonCount() {
+  const n = dragonCount(progress).total;
+  if (n === shownDragons) return;
+  const el = $('dragon-count');
+  el.textContent = `🐉 ${n}`;
+  if (shownDragons >= 0 && n > shownDragons) {
+    el.classList.remove('bump');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('bump');
+  }
+  shownDragons = n;
+}
+
+const DOTS = { green: '🟢', blue: '🔵', red: '🔴', gold: '🟡', rainbow: '🌈' };
+
+/** Found dragons per colour, for the menu */
+function dragonBook() {
+  const book = dragons.book();
+  const parts = Object.keys(KINDS).filter((k) => book[k].total)
+    .map((k) => `<span>${DOTS[k]} ${book[k].found}/${book[k].total}</span>`);
+  return `<div class="book">🐉 ${dragonCount(progress).total} draken ·${parts.join('')}</div>`;
 }
 
 function account() {
@@ -151,7 +178,7 @@ function account() {
     syncNow: syncProgress,
     summary: progressSummary,
     resetLocal: () => {
-      Object.assign(progress, { stars: {}, license: false, licenseShown: false });
+      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [] });
       saveProgress(progress);
     }
   });
@@ -198,6 +225,7 @@ function showMenu() {
   showDialog(`
     <h1>🧀 GoudaRacer</h1>
     <div class="license">${license}</div>
+    ${dragonBook()}
     <button class="btn small" id="account">${cloud.playerName
     ? `☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}`
     : '💾 Voortgang bewaren'}</button>
@@ -292,7 +320,9 @@ function finishMission() {
   const total = elapsed + penalty;
   const stars = starsFor(total, par);
   const m = mission;
+  const before = dragonCount(progress).total;
   progress.stars[m.id] = Math.max(progress.stars[m.id] || 0, stars);
+  const earned = dragonCount(progress).total - before;
   const index = MISSIONS.indexOf(m);
   const earnedLicense = !progress.license && hasAllCyclingMissions(progress);
   if (earnedLicense) progress.license = true;
@@ -315,6 +345,7 @@ function finishMission() {
     <h2>${m.done}</h2>
     <p>Tijd: ${formatTime(total)}${penalty ? ` (waarvan ${penalty} s straftijd)` : ''}<br>
     ${late ? 'Net te laat… probeer het nog eens voor 3 sterren!' : 'Precies op tijd!'}</p>
+    ${earned ? `<p>🐉 Je verdient ${earned} ${earned === 1 ? 'draak' : 'draken'} voor je sterren!</p>` : ''}
     ${nextButton}
     <button class="btn small" id="again">Nog een keer</button>
     <button class="btn small" id="menu">Menu</button>
@@ -446,6 +477,18 @@ function update(dt) {
     toast('😅 De politie is je kwijt!', 3);
   }
   sound.setSiren(police.active);
+
+  const found = dragons.update(dt, player);
+  if (found) {
+    const kind = KINDS[found.kind];
+    sound.chime();
+    storeProgress();
+    const { total } = dragonCount(progress);
+    const first = progress.dragons.length === 1;
+    toast(`🐉 Een ${kind.name} draak! +${kind.value}<small>${first
+      ? 'Er zijn overal in Gouda draken verstopt. Kijk op het kaartje naar de gekleurde stipjes!'
+      : `Je hebt nu ${total} draken.`}</small>`, first ? 5 : 2.5);
+  }
 
   if (mission) {
     elapsed += dt;
@@ -597,6 +640,7 @@ function drawMinimap() {
     ctx.lineCap = 'round';
     ctx.stroke();
   }
+  dragons.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, time);
   if (target) {
     const [x, y] = toMini(target.x, target.y);
     ctx.font = '20px system-ui, sans-serif';
@@ -670,6 +714,7 @@ function draw(dt) {
   lights.draw(ctx, map, view);
   cameras.draw(ctx, view);
   traffic.draw(ctx, view, time);
+  dragons.draw(ctx, view, time, rotation.angle);
   police.draw(ctx, time);
   player.draw(ctx, time);
 
@@ -685,6 +730,7 @@ function draw(dt) {
 let bellRung = false;
 function updateHud() {
   if (mode !== 'play') return;
+  showDragonCount();
   $('speed').textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/u`;
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
@@ -739,6 +785,7 @@ async function init() {
   routes = new RouteService(map);
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
+  dragons = new Dragons(map, progress);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   cam.x = player.x;
@@ -756,7 +803,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress };
   }
 };
 
