@@ -223,8 +223,8 @@ function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0 }) {
   roundRect(ctx, -L / 2, -W / 2, L, W, bus ? 0.4 : 0.55);
   ctx.fillStyle = body;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-  ctx.lineWidth = 0.08;
+  ctx.strokeStyle = '#2a2230'; // cartoon ink, like the map
+  ctx.lineWidth = 0.16;
   ctx.stroke();
 
   if (player) {
