@@ -16,6 +16,9 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
 | `/jansworld/aliens/` | Jan's World (the platformer) | `aliens/index.html`, `src/` (everything not under `src/goudaracer/`) |
 | `/jansworld/goudaracer/` | GoudaRacer (top-down racer on the real map of Gouda) | `goudaracer/index.html`, `src/goudaracer/` |
 
+- `vandenberg.work/jansworld/...` reaches the Pages project through the Worker in `workers/jansworld-route/`
+  (the rest of `vandenberg.work` is kept free for other things). It is not deployed by a merge: after changing
+  it, run `npx wrangler deploy --config workers/jansworld-route/wrangler.toml`.
 - The build goes to `dist/jansworld/`. A plugin in `vite.config.js` writes `dist/_redirects`, which sends `/` and
   the old `/goudaracer/` addresses to their new place.
 - Never hard-code a path starting with `/` in code: use `import.meta.env.BASE_URL` (`/jansworld/`). In HTML, write
