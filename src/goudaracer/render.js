@@ -1,11 +1,12 @@
 /**
- * Draws the static map of Gouda in square chunks (canvas tiles), on demand, and keeps a coarse terrain
- * grid per chunk for collisions: what is road, water, or blocked (buildings, railway).
+ * Paints the static map of Gouda in square chunks (tiles; tiles.js decides which and when), and keeps a
+ * coarse terrain grid per chunk for collisions: what is road, water, or blocked (buildings, railway).
+ * Also runs in a worker (tileWorker.js), so nothing here may use the page.
  */
 
 import { F, SIDE } from './map.js';
 import {
-  INK, ROOF_DECK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, traceRings, pointInRings, makePatterns, drawBuilding,
+  createCanvas, INK, ROOF_DECK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, traceRings, pointInRings, makePatterns, drawBuilding,
   drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol, drawTurnArrow, drawNoEntrySign
 } from './style.js';
 import { noEntrySigns } from './oneway.js';
@@ -13,9 +14,8 @@ import { buildRoadShapes, offsetLine, shapeAt, shapeLine, shapePieces, traceBand
 
 export const CHUNK = 80; // metres per chunk side
 const PPM = 12; // texture pixels per metre
+export const TILE_PX = CHUNK * PPM;
 const TERRAIN_PPM = 2; // terrain cells per metre
-const MAX_TILES = 32;
-const TILE_BUDGET_MS = 6; // time per frame for drawing new map tiles
 const MAX_TERRAIN = 400;
 
 export const TERRAIN = { GROUND: 0, ROAD: 1, WATER: 2, BLOCKED: 3 };
@@ -46,10 +46,7 @@ export class MapRenderer {
     this.cols = Math.ceil((b.maxX - b.minX) / CHUNK);
     this.rows = Math.ceil((b.maxY - b.minY) / CHUNK);
     this.buckets = new Map();
-    this.tiles = new Map();
     this.terrain = new Map();
-    this.frame = 0;
-    this.stats = { tiles: 0, ms: 0 }; // tile drawing time, for testing
 
     const add = (list, item, bbox) => {
       const cx0 = Math.max(0, Math.floor((bbox.minX - b.minX) / CHUNK));
@@ -89,8 +86,7 @@ export class MapRenderer {
     map.stops.forEach((s) => add('stops', s, pointBox(s.x, s.y, 12)));
     noEntrySigns(map).forEach((s) => add('signs', s, pointBox(s.x, s.y, 1.5)));
 
-    this.terrainCanvas = document.createElement('canvas');
-    this.terrainCanvas.width = this.terrainCanvas.height = CHUNK * TERRAIN_PPM;
+    this.terrainCanvas = createCanvas(CHUNK * TERRAIN_PPM, CHUNK * TERRAIN_PPM);
     this.terrainCtx = this.terrainCanvas.getContext('2d', { willReadFrequently: true });
   }
 
@@ -105,101 +101,15 @@ export class MapRenderer {
     return { x: this.map.bounds.minX + cx * CHUNK, y: this.map.bounds.minY + cy * CHUNK, cx, cy };
   }
 
-  // ---------- Visible map ----------
+  // ---------- Map tiles ----------
 
-  /**
-   * Draws the visible part of the map; ctx is already transformed to world metres. ahead is where the player
-   * will be in a few seconds: map tiles there are prepared in advance, a little each frame.
-   */
-  draw(ctx, view, ahead) {
-    this.frame++;
-    const started = performance.now();
-    const b = this.map.bounds;
-    const cx0 = Math.max(0, Math.floor((view.minX - b.minX) / CHUNK));
-    const cx1 = Math.min(this.cols - 1, Math.floor((view.maxX - b.minX) / CHUNK));
-    const cy0 = Math.max(0, Math.floor((view.minY - b.minY) / CHUNK));
-    const cy1 = Math.min(this.rows - 1, Math.floor((view.maxY - b.minY) / CHUNK));
-
-    ctx.fillStyle = '#2d4f2a';
-    ctx.fillRect(view.minX, view.minY, view.maxX - view.minX, view.maxY - view.minY);
-
-    // Missing tiles on screen: at least one per frame, more only while within the time budget
-    let drawn = 0;
-    for (let cy = cy0; cy <= cy1; cy++) {
-      for (let cx = cx0; cx <= cx1; cx++) {
-        const key = cy * this.cols + cx;
-        let tile = this.tiles.get(key);
-        if (!tile && (drawn === 0 || performance.now() - started < TILE_BUDGET_MS)) {
-          tile = this.renderTile(key);
-          drawn++;
-        }
-        const o = this.chunkOrigin(key);
-        if (tile) {
-          tile.used = this.frame;
-          ctx.drawImage(tile.canvas, o.x, o.y, CHUNK + 0.06, CHUNK + 0.06);
-        } else {
-          ctx.fillStyle = GROUND_COLOR;
-          ctx.fillRect(o.x, o.y, CHUNK, CHUNK);
-        }
-      }
-    }
-
-    // In quiet frames, prepare one tile just off screen, preferring the direction the player is heading
-    if (drawn === 0 && performance.now() - started < TILE_BUDGET_MS / 2) {
-      const cxMid = (view.minX + view.maxX) / 2;
-      const cyMid = (view.minY + view.maxY) / 2;
-      const target = ahead || { x: cxMid, y: cyMid };
-      const shiftX = Math.max(-CHUNK, Math.min(CHUNK, target.x - cxMid));
-      const shiftY = Math.max(-CHUNK, Math.min(CHUNK, target.y - cyMid));
-      const px0 = Math.max(0, Math.floor((Math.min(view.minX, view.minX + shiftX) - CHUNK / 2 - b.minX) / CHUNK));
-      const px1 = Math.min(this.cols - 1, Math.floor((Math.max(view.maxX, view.maxX + shiftX) + CHUNK / 2 - b.minX) / CHUNK));
-      const py0 = Math.max(0, Math.floor((Math.min(view.minY, view.minY + shiftY) - CHUNK / 2 - b.minY) / CHUNK));
-      const py1 = Math.min(this.rows - 1, Math.floor((Math.max(view.maxY, view.maxY + shiftY) + CHUNK / 2 - b.minY) / CHUNK));
-      let best = -1;
-      let bestDist = Infinity;
-      for (let cy = py0; cy <= py1; cy++) {
-        for (let cx = px0; cx <= px1; cx++) {
-          const key = cy * this.cols + cx;
-          if (this.tiles.has(key)) continue;
-          const d = Math.abs(b.minX + (cx + 0.5) * CHUNK - target.x) + Math.abs(b.minY + (cy + 0.5) * CHUNK - target.y);
-          if (d < bestDist) {
-            bestDist = d;
-            best = key;
-          }
-        }
-      }
-      if (best >= 0) this.renderTile(best);
-    }
-    // Tiles drawn off screen this frame count as used, so they are not evicted straight away
-    this.evict(this.tiles, MAX_TILES, (t) => {
-      t.canvas.width = t.canvas.height = 0; // frees the memory right away in Safari
-    });
-  }
-
-  evict(cache, max, dispose) {
-    if (cache.size <= max) return;
-    const entries = [...cache.entries()].sort((a, b) => a[1].used - b[1].used);
-    for (let i = 0; i < entries.length - max; i++) {
-      dispose?.(entries[i][1]);
-      cache.delete(entries[i][0]);
-    }
-  }
-
-  renderTile(key) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = CHUNK * PPM;
-    const ctx = canvas.getContext('2d');
+  /** Paints the tile of a chunk on a canvas of TILE_PX by TILE_PX pixels */
+  paintTile(ctx, key) {
     const o = this.chunkOrigin(key);
     ctx.setTransform(PPM, 0, 0, PPM, -o.x * PPM, -o.y * PPM);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    const t0 = performance.now();
     this.paint(ctx, this.buckets.get(key), o);
-    this.stats.tiles++;
-    this.stats.ms += performance.now() - t0;
-    const tile = { canvas, used: this.frame };
-    this.tiles.set(key, tile);
-    return tile;
   }
 
   paint(ctx, bucket, o) {
@@ -754,17 +664,24 @@ export class MapRenderer {
     const cx = Math.floor((x - b.minX) / CHUNK);
     const cy = Math.floor((y - b.minY) / CHUNK);
     const key = cy * this.cols + cx;
-    let t = this.terrain.get(key);
-    if (!t) {
-      t = { cells: this.buildTerrain(key), used: 0 };
-      this.terrain.set(key, t);
-      this.evict(this.terrain, MAX_TERRAIN);
-    }
-    t.used = this.frame;
+    const cells = this.terrainOf(key);
     const size = CHUNK * TERRAIN_PPM;
     const ix = Math.min(size - 1, Math.floor((x - b.minX - cx * CHUNK) * TERRAIN_PPM));
     const iy = Math.min(size - 1, Math.floor((y - b.minY - cy * CHUNK) * TERRAIN_PPM));
-    return t.cells[iy * size + ix];
+    return cells[iy * size + ix];
+  }
+
+  /** The terrain grid of a chunk */
+  terrainOf(key) {
+    return this.terrain.get(key) || this.keepTerrain(key, this.buildTerrain(key));
+  }
+
+  /** Remembers the terrain grid of a chunk, and forgets the oldest one when there are very many */
+  keepTerrain(key, cells) {
+    this.terrain.delete(key);
+    this.terrain.set(key, cells);
+    if (this.terrain.size > MAX_TERRAIN) this.terrain.delete(this.terrain.keys().next().value);
+    return cells;
   }
 
   buildTerrain(key) {
@@ -822,9 +739,7 @@ export class MapRenderer {
   /** Whole-town overview at a small scale, drawn once */
   buildMinimap(scale) {
     const b = this.map.bounds;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil((b.maxX - b.minX) * scale);
-    canvas.height = Math.ceil((b.maxY - b.minY) * scale);
+    const canvas = createCanvas(Math.ceil((b.maxX - b.minX) * scale), Math.ceil((b.maxY - b.minY) * scale));
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#5f8a46';
     ctx.fillRect(0, 0, canvas.width, canvas.height);

@@ -37,6 +37,9 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   Shapes that OpenStreetMap lacks (the Groenhovenbad's hall and slide) are in `corrections.mjs`, drawn by hand.
   Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
   are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
+  The map pictures (tiles) are also painted in a Web Worker (`src/goudaracer/tileWorker.js`, managed by `tiles.js`):
+  `render.js`, `style.js`, `map.js`, `roadShape.js` and `oneway.js` run there too, so they may not use `document` or
+  `window` (make canvases with `createCanvas`).
 - GoudaRacer's "Samen racen" (two players join with a 4-digit code) uses race rooms: a Durable Object in the
   Worker `workers/goudaracer-race/`, reached through `functions/jansworld/api/goudaracer/race/` and the
   binding `RACE_ROOMS`, which is set on the Pages project (production and preview) in Cloudflare, not in

@@ -6,6 +6,7 @@
 
 import { loadMap, F } from './map.js';
 import { MapRenderer } from './render.js';
+import { MapTiles } from './tiles.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Vehicle } from './vehicle.js';
@@ -34,6 +35,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const $ = (id) => document.getElementById(id);
 
+const MAP_URL = `${import.meta.env.BASE_URL}goudaracer/gouda-map.json`;
 const MINI_SCALE = 0.3; // minimap pixels per metre
 const MINI_RADIUS = 82;
 const CAUGHT_PENALTY = 20;
@@ -74,6 +76,7 @@ const together = new Together({
 // Game state
 let map;
 let renderer;
+let tiles;
 let lights;
 let traffic;
 let rules;
@@ -1094,7 +1097,7 @@ function draw(dt) {
   ctx.imageSmoothingEnabled = true;
   // Where the player will be in a few seconds, so the map there can be prepared in advance
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
-  renderer.draw(ctx, view, ahead);
+  tiles.draw(ctx, view, ahead);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
@@ -1120,41 +1123,47 @@ function draw(dt) {
   }
 }
 
+/** Sets an element's text, only when it changes: the browser lays out the page again after every write */
+function setText(el, text) {
+  if (el.textContent !== String(text)) el.textContent = text;
+}
+
 let bellRung = false;
 function updateHud() {
   if (mode !== 'play') return;
   showDragonCount();
-  $('speed').textContent = `${Math.round(Math.abs(player.speed) * 3.6)} km/u`;
+  setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
     limitEl.classList.remove('hidden');
-    limitEl.textContent = rules.limit;
+    setText(limitEl, rules.limit);
   } else {
     limitEl.classList.add('hidden');
   }
   $('flitser').classList.toggle('hidden', player.isBike || !cameras.ahead(player));
   const street = $('street');
   street.classList.toggle('hidden', !rules.street);
-  street.textContent = rules.street;
+  setText(street, rules.street || '');
   const wanted = $('wanted');
   wanted.classList.toggle('hidden', !police.active);
-  wanted.textContent = '🚨'.repeat(police.wanted);
+  setText(wanted, '🚨'.repeat(police.wanted));
   if (mission) {
     const left = par - elapsed - penalty;
     const timer = $('timer');
-    timer.textContent = left >= 0 ? `🔔 ${formatTime(left)}` : `Te laat! +${formatTime(-left)}`;
+    setText(timer, left >= 0 ? `🔔 ${formatTime(left)}` : `Te laat! +${formatTime(-left)}`);
     timer.classList.toggle('late', left < 0);
     if (left < 0 && !bellRung) sound.schoolBell();
     bellRung = left < 0;
   }
   if (sprint) {
-    $('timer').textContent = `⏱ ${formatTime(elapsed)}`;
+    setText($('timer'), `⏱ ${formatTime(elapsed)}`);
     const place = $('place');
     const name = duo ? together.otherName() : RIVAL_NAME;
     const done = duo ? together.otherFinished() : rivalTime !== null;
-    if (frozen > 0 && countdown <= 0) place.textContent = `🚓 Nog ${Math.ceil(frozen)} s wachten…`;
-    else place.textContent = leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${name} is binnen` : `🥈 ${name} ligt voor`;
-    place.className = `pill ${leading ? 'ahead' : 'behind'}`;
+    if (frozen > 0 && countdown <= 0) setText(place, `🚓 Nog ${Math.ceil(frozen)} s wachten…`);
+    else setText(place, leading ? '🥇 Jij ligt voor!' : done ? `🏁 ${name} is binnen` : `🥈 ${name} ligt voor`);
+    const look = `pill ${leading ? 'ahead' : 'behind'}`;
+    if (place.className !== look) place.className = look;
   }
 }
 
@@ -1172,7 +1181,7 @@ function frame(now) {
 
 async function init() {
   try {
-    map = await loadMap(`${import.meta.env.BASE_URL}goudaracer/gouda-map.json`);
+    map = await loadMap(MAP_URL);
   } catch (err) {
     $('loading-text').textContent = `Oeps, de kaart kon niet laden. ${err.message}`;
     return;
@@ -1187,6 +1196,7 @@ async function init() {
   routes = new RouteService(map);
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
+  tiles = new MapTiles(renderer, MAP_URL, minimap, MINI_SCALE);
   dragons = new Dragons(map, progress);
   emblems = new Emblems(map);
   people = new People(map, renderer);
@@ -1214,7 +1224,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together };
+    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together };
   }
 };
 
