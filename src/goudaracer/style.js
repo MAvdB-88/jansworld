@@ -9,7 +9,7 @@ export const GROUND_COLOR = '#8fd15a';
 export const AREA_COLOR = {
   residential: '#9bd865', commercial: '#eadfca', industrial: '#ddd5c8', farmland: '#b6e36c', allotments: '#86cc56',
   cemetery: '#7fc65a', grass: '#8fd15a', wetland: '#79c78a', park: '#7ccc4f', wood: '#5cb54a', sports: '#c5dc8e',
-  pitch: '#62c64c', playground: '#f3d27a', water: '#43a9f0', parking: '#a2abb6', plaza: '#f2e2bd', platform: '#d1cbc0',
+  pitch: '#62c64c', playground: '#f3d27a', terrace: '#cf8264', water: '#43a9f0', parking: '#a2abb6', plaza: '#f2e2bd', platform: '#d1cbc0',
   bridge: '#b3aca3'
 };
 export const GREEN_AREAS = new Set(['residential', 'farmland', 'allotments', 'cemetery', 'grass', 'wetland', 'park', 'wood', 'sports', 'pitch']);
@@ -27,7 +27,7 @@ export const ROOF_DECK = 6; // building style: you can drive on it, so it is dra
 
 // Special buildings have a roof colour of their own, to go with their emblem (emblems.js)
 const PLACE_ROOF = {
-  hospital: '#f4f7f6', pool: '#5fd0ea', station: '#ffd23e', police: '#5b8def', fire: '#ee4f43', church: '#7d8fc0',
+  hospital: '#f4f7f6', pool: '#dfeef5', station: '#ffd23e', police: '#5b8def', fire: '#ee4f43', church: '#7d8fc0',
   cheese: '#ffcf4a', townhall: '#e9a9b8', museum: '#d9b8ea', theatre: '#c65a86', cinema: '#6a5fa8', library: '#8fc9a0'
 };
 
@@ -236,7 +236,34 @@ export function drawBuildingShadow(ctx, b) {
   ctx.restore();
 }
 
-export function drawBuilding(ctx, b, pat) {
+/** A field of dark blue solar panels in a four-sided outline */
+function drawSolarPanels(ctx, p) {
+  const across = Math.max(1, Math.round(Math.hypot(p[2] - p[0], p[3] - p[1]) / 3.6));
+  const down = Math.max(1, Math.round(Math.hypot(p[6] - p[0], p[7] - p[1]) / 2.4));
+  ctx.beginPath();
+  tracePath(ctx, p, true);
+  ctx.fillStyle = '#2f4a86';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 0.4;
+  ctx.stroke();
+  // Point at fractions (s, t) of the field; corners in the order 0, 1, 2, 3 around it
+  const at = (s, t, k) => (p[k] * (1 - s) + p[2 + k] * s) * (1 - t) + (p[6 + k] * (1 - s) + p[4 + k] * s) * t;
+  ctx.beginPath();
+  for (let i = 1; i < across; i++) {
+    ctx.moveTo(at(i / across, 0, 0), at(i / across, 0, 1));
+    ctx.lineTo(at(i / across, 1, 0), at(i / across, 1, 1));
+  }
+  for (let i = 1; i < down; i++) {
+    ctx.moveTo(at(0, i / down, 0), at(0, i / down, 1));
+    ctx.lineTo(at(1, i / down, 0), at(1, i / down, 1));
+  }
+  ctx.strokeStyle = '#a9c3ee';
+  ctx.lineWidth = 0.22;
+  ctx.stroke();
+}
+
+export function drawBuilding(ctx, b) {
   const palette = ROOF_COLORS[b.style] || ROOF_COLORS[0];
   const color = PLACE_ROOF[b.place] || palette[b.seed % palette.length];
   const g = geometry(b);
@@ -278,29 +305,6 @@ export function drawBuilding(ctx, b, pat) {
       ctx.fillStyle = '#3a2a2a';
       ctx.fillRect(u - 0.2, v - 0.2, 0.4, 0.4);
     }
-  } else if (b.place === 'pool') {
-    // The swimming pool: water with waves and lane ropes, inside a white edge
-    ctx.fillStyle = pat.waves;
-    ctx.fill('evenodd');
-    ctx.save();
-    ctx.transform(g.ux, g.uy, -g.uy, g.ux, g.cx, g.cy);
-    for (let v = g.vmin + 6; v < g.vmax - 3; v += 6) {
-      for (const [color, dash] of [['#ffffff', 0], ['#ee3b36', 1.5]]) {
-        ctx.beginPath();
-        ctx.moveTo(g.umin, v);
-        ctx.lineTo(g.umax, v);
-        ctx.setLineDash(dash ? [dash, dash] : []);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 0.5;
-        ctx.stroke();
-      }
-    }
-    ctx.setLineDash([]);
-    ctx.restore();
-    traceRings(ctx, b.rings);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.stroke();
   } else {
     // Flat roof: a raised light edge inside the outline and, on big buildings, some rooftop boxes
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -309,7 +313,9 @@ export function drawBuilding(ctx, b, pat) {
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
-    if (g.area > 300) {
+    if (b.solar) {
+      for (const panels of b.solar) drawSolarPanels(ctx, panels);
+    } else if (g.area > 300) {
       ctx.transform(g.ux, g.uy, -g.uy, g.ux, g.cx, g.cy);
       const boxes = 1 + (b.seed % 3);
       for (let i = 0; i < boxes; i++) {

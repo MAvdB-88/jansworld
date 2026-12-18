@@ -34,6 +34,7 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   Special buildings (hospital, schools, supermarkets, ...) are found by `scripts/goudaracer/places.mjs` and get an
   emblem from `src/goudaracer/emblems.js`: a new kind needs a tag in the query of `fetch-osm.mjs`, a rule in
   `places.mjs` and a picture in `emblems.js`.
+  Shapes that OpenStreetMap lacks (the Groenhovenbad's hall and slide) are in `corrections.mjs`, drawn by hand.
   Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
   are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
 - GoudaRacer's "Samen racen" (two players join with a 4-digit code) uses race rooms: a Durable Object in the
