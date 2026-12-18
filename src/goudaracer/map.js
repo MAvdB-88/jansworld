@@ -16,7 +16,8 @@ export const F = {
   NO_CARS: 32,
   NO_BIKES: 64,
   TUNNEL: 128,
-  SERVICE_MINOR: 256
+  SERVICE_MINOR: 256,
+  COVERED: 512
 };
 
 export const SIDE = { CYCLE_LEFT: 1, CYCLE_RIGHT: 2, WALK_LEFT: 4, WALK_RIGHT: 8 };
@@ -130,6 +131,7 @@ export class GoudaMap {
       return { style: b[0] >> 4, levels: b[0] & 15, pts, rings: [pts], bbox: bboxOf(pts, 4), seed: (i * 2654435761) >>> 0 };
     });
     for (const c of d.courtyards || []) this.buildings[c[0]].rings.push(decodeDelta(c, 1));
+    for (const s of d.solar || []) (this.buildings[s[0]].solar ||= []).push(decodeDelta(s, 1));
     // Special buildings (hospital, schools, shops, ...), which get an emblem on the roof
     this.places = (d.places || []).map(([kind, x, y, r, building, name]) => {
       const place = { kind: d.placeKinds[kind], x: x / 10, y: y / 10, r: r / 10, name };

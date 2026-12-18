@@ -12,7 +12,10 @@ export const PLACE_KINDS = ['hospital', 'pool', 'station', 'police', 'fire', 'ch
 const WHOLE = new Set(['hospital', 'pool', 'station', 'police', 'fire', 'church', 'cheese', 'townhall', 'museum',
   'theatre', 'cinema', 'windmill', 'library', 'school']);
 
-const EMBLEM_SPACING = 280; // between emblems on the same large roof; a phone shows about 600 across
+// Between emblems on the same large roof (a phone shows about 600 across), and on a very large one
+const EMBLEM_SPACING = 280;
+const EMBLEM_SPACING_HUGE = 380;
+const HUGE = 1000000; // 10,000 square metres
 
 export function placeKind(tags) {
   if (!tags) return null;
@@ -99,7 +102,7 @@ function bestPoint([x0, y0, x1, y1], score) {
   return best.p;
 }
 
-function ringArea(ring) {
+export function ringArea(ring) {
   let a = 0;
   for (let i = 1; i < ring.length; i++) a += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1];
   return Math.abs(a) / 2;
@@ -113,7 +116,8 @@ function ringArea(ring) {
  */
 export function locatePlaces(places, buildings) {
   const info = buildings.map((b, index) => ({ index, ...b, box: boxOf(b.rings[0]), area: ringArea(b.rings[0]) }));
-  const notShed = (b) => !['roof', 'shed', 'garage', 'garages', 'carport', 'hut', 'service'].includes(b.tags.building);
+  const mainBuilding = (b) => !['roof', 'shed', 'garage', 'garages', 'parking', 'carport', 'hut', 'service'].includes(b.tags.building)
+    && b.tags.amenity !== 'parking';
   const nearest = ([x, y], max, accept) => {
     let best = null;
     for (const b of info) {
@@ -133,13 +137,14 @@ export function locatePlaces(places, buildings) {
     } else if (p.ring) {
       // The largest building on the grounds
       const [x0, y0, x1, y1] = boxOf(p.ring);
-      const centre = (o) => [(o.box[0] + o.box[2]) / 2, (o.box[1] + o.box[3]) / 2];
       b = info.filter((o) => {
-        const [x, y] = centre(o);
-        return x > x0 && x < x1 && y > y0 && y < y1 && pointInRing([x, y], p.ring);
+        if (!mainBuilding(o)) return false;
+        if (o.box[2] < x0 || o.box[0] > x1 || o.box[3] < y0 || o.box[1] > y1) return false;
+        const outline = o.rings[0];
+        return outline.filter((q) => pointInRing(q, p.ring)).length > outline.length / 2;
       }).sort((o1, o2) => o2.area - o1.area)[0];
     }
-    if (!b && p.kind !== 'station') b = nearest(p.at, WHOLE.has(p.kind) ? 600 : 250, notShed);
+    if (!b && p.kind !== 'station') b = nearest(p.at, WHOLE.has(p.kind) ? 600 : 250, mainBuilding);
     // A station without a building has its emblem on the platforms; anything else needs a roof
     if (!b && p.kind !== 'station') continue;
     found.push({ ...p, b });
@@ -193,15 +198,17 @@ export function locatePlaces(places, buildings) {
   }
   const owners = new Set();
   const all = out.map((p) => {
-    // The roof gets the colour of the most important place that has the building to itself
-    const owns = p.b && WHOLE.has(p.kind) && !owners.has(p.b) && !kept.some((q) => q.b === p.b && !WHOLE.has(q.kind));
+    // The roof gets the colour of the most important place: the one with its own grounds around the building, or
+    // else one that does not share the building with shops
+    const owns = p.b && WHOLE.has(p.kind) && !owners.has(p.b)
+      && (p.ring || !kept.some((q) => q !== p && q.b === p.b && (q.ring || !WHOLE.has(q.kind))));
     if (owns) owners.add(p.b);
     return { kind: p.kind, name: p.name || '', x: Math.round(p.x), y: Math.round(p.y), r: Math.round(p.r), building: owns ? p.b.index : -1 };
   });
 
   // On a large building more of the same emblems, so there is one in sight from every side
   for (const p of all.filter((q) => q.building >= 0)) {
-    const { rings, box } = info[p.building];
+    const { rings, box, area } = info[p.building];
     const spots = [];
     for (let x = box[0]; x < box[2]; x += 25) {
       for (let y = box[1]; y < box[3]; y += 25) {
@@ -215,7 +222,7 @@ export function locatePlaces(places, buildings) {
         const d = Math.min(...all.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
         if (!best || d > best.d) best = { s, d };
       }
-      if (!best || best.d < EMBLEM_SPACING) break;
+      if (!best || best.d < (area > HUGE ? EMBLEM_SPACING_HUGE : EMBLEM_SPACING)) break;
       all.push({ kind: p.kind, name: p.name, x: Math.round(best.s.x), y: Math.round(best.s.y), r: Math.round(best.s.r), building: -1 });
     }
   }
