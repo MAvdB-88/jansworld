@@ -37,8 +37,8 @@ const TRAFFIC_WEIGHT = {
 
 const GRID = 40; // metres per spatial grid cell for edge lookups
 
-export async function loadMap(url) {
-  const res = await fetch(url);
+export async function loadMap(url, options) {
+  const res = await fetch(url, options);
   if (!res.ok) throw new Error(`Kaart laden mislukt (${res.status})`);
   return new GoudaMap(await res.json());
 }

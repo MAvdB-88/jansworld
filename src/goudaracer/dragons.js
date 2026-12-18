@@ -284,6 +284,8 @@ export class Dragons {
   constructor(map, progress) {
     this.progress = progress;
     this.spots = placeDragons(map);
+    this.near = []; // dragons around the minimap, chosen at nearTime
+    this.nearTime = -1;
     this.sprites = {};
     for (const kind of Object.keys(KINDS)) this.sprites[kind] = makeSprite(kind);
     this.pops = []; // dragons just caught: a short animation
@@ -378,8 +380,14 @@ export class Dragons {
   drawOnMinimap(ctx, toMini, cx, cy, radius, time) {
     const found = this.found;
     const edge = radius - 8;
+    // Out of hundreds of dragons, pick the ones that can be on the minimap only now and then
+    if (Math.abs(time - this.nearTime) > 0.25) {
+      this.nearTime = time;
+      this.near = this.nearMinimap(toMini, cx, cy, edge);
+    }
     const far = [];
-    for (const s of this.spots) {
+    let shown = 0;
+    for (const s of this.near) {
       if (found.has(s.id)) continue;
       const [x, y] = toMini(s.x, s.y);
       const d = Math.hypot(x - cx, y - cy);
@@ -388,13 +396,26 @@ export class Dragons {
         continue;
       }
       this.dot(ctx, s, x, y, time);
+      shown++;
     }
-    const shown = this.spots.length - found.size - far.length;
     if (shown >= 3) return;
     far.sort((a, b) => a[0] - b[0]);
     for (const [d, s, x, y] of far.slice(0, 3 - shown)) {
       this.dot(ctx, s, cx + ((x - cx) * edge) / d, cy + ((y - cy) * edge) / d, time);
     }
+  }
+
+  /** The dragons to find on or just off the minimap, and the closest few of the others */
+  nearMinimap(toMini, cx, cy, edge) {
+    const found = this.found;
+    const list = [];
+    for (const s of this.spots) {
+      if (found.has(s.id)) continue;
+      const [x, y] = toMini(s.x, s.y);
+      list.push([Math.hypot(x - cx, y - cy), s]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    return list.filter(([d], i) => i < 6 || d < edge + 10).map(([, s]) => s);
   }
 
   /** One pulsing dot in the dragon's colour */

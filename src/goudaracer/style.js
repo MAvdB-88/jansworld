@@ -5,6 +5,15 @@
 
 export const INK = '#2a2230';
 
+/** A canvas to draw on off screen; works on the page and in a worker */
+export function createCanvas(width, height) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(width, height);
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  return c;
+}
+
 export const GROUND_COLOR = '#8fd15a';
 export const AREA_COLOR = {
   residential: '#9bd865', commercial: '#eadfca', industrial: '#ddd5c8', farmland: '#b6e36c', allotments: '#86cc56',
@@ -84,9 +93,9 @@ function seeded(seed) {
 
 /** A repeating texture of size metres, drawn by fn(ctx, px) on a canvas of px pixels */
 function texture(ctx, size, px, fn) {
-  const c = document.createElement('canvas');
-  c.width = c.height = px;
-  fn(c.getContext('2d'), px);
+  const c = createCanvas(px, px);
+  // The worker paints with the processor: a texture on the graphics chip would be fetched back for every fill
+  fn(c.getContext('2d', { willReadFrequently: typeof document === 'undefined' }), px);
   const pattern = ctx.createPattern(c, 'repeat');
   pattern.setTransform(new DOMMatrix().scale(size / px));
   return pattern;

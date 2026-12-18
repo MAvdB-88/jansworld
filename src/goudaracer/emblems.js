@@ -483,11 +483,9 @@ export function makeEmblem(kind) {
 export class Emblems {
   constructor(map) {
     this.places = map.places.map((p) => ({ ...p, pop: 0 }));
+    // All made in advance: drawing one while you drive past it would cost time
     this.sprites = {};
-  }
-
-  sprite(kind) {
-    return this.sprites[kind] || (this.sprites[kind] = makeEmblem(kind));
+    for (const p of this.places) if (p.kind !== 'windmill') this.sprites[p.kind] ||= makeEmblem(p.kind);
   }
 
   /** Draws the emblems in view; angle is the map's turn, player the one who makes them jump up */
@@ -518,7 +516,7 @@ export class Emblems {
     ctx.fillStyle = 'rgba(20,10,30,0.3)';
     ctx.fill();
     ctx.rotate(Math.sin(time * 5) * 0.09 * p.pop); // a happy wiggle when you are close
-    ctx.drawImage(this.sprite(p.kind), -size / 2, -size / 2, size, size);
+    ctx.drawImage(this.sprites[p.kind], -size / 2, -size / 2, size, size);
     ctx.restore();
   }
 
