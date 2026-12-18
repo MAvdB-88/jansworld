@@ -21,6 +21,7 @@ import { CloudSave } from './cloudSave.js';
 import { mergeProgress, sameProgress } from './progressMerge.js';
 import { showAccount } from './accountDialog.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
+import { Emblems } from './emblems.js';
 import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
@@ -81,6 +82,7 @@ let police;
 let routes;
 let minimap;
 let dragons;
+let emblems;
 let people;
 let player;
 let mode = 'loading'; // loading, menu, account, play, paused, done
@@ -1092,6 +1094,7 @@ function draw(dt) {
   // Where the player will be in a few seconds, so the map there can be prepared in advance
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
   renderer.draw(ctx, view, ahead);
+  emblems.draw(ctx, view, time, dt, rotation.angle, player);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
   drawTarget();
@@ -1184,6 +1187,7 @@ async function init() {
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
   dragons = new Dragons(map, progress);
+  emblems = new Emblems(map);
   people = new People(map, renderer);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
@@ -1209,7 +1213,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, progress, people, sprint, rival, together };
+    return { mode, player, cam, map, renderer, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together };
   }
 };
 

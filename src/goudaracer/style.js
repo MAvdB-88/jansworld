@@ -20,8 +20,16 @@ export const ROOF_COLORS = [
   ['#dde1e6', '#c9d2da', '#e6ddc8', '#bfd0c6'], // shops, offices, industry
   ['#5f7192', '#68789a'], // church, monument
   ['#a8957e', '#93877a', '#8f9a8c'], // sheds
-  ['#f2b55a', '#eaa64e'] // schools
+  ['#f2b55a', '#eaa64e'], // schools
+  ['#cdd3da'] // car park on the roof
 ];
+export const ROOF_DECK = 6; // building style: you can drive on it, so it is drawn under the roads
+
+// Special buildings have a roof colour of their own, to go with their emblem (emblems.js)
+const PLACE_ROOF = {
+  hospital: '#f4f7f6', pool: '#5fd0ea', station: '#ffd23e', police: '#5b8def', fire: '#ee4f43', church: '#7d8fc0',
+  cheese: '#ffcf4a', townhall: '#e9a9b8', museum: '#d9b8ea', theatre: '#c65a86', cinema: '#6a5fa8', library: '#8fc9a0'
+};
 
 // Light comes from the north-west, so shadows fall to the south-east
 const LIGHT = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
@@ -44,6 +52,12 @@ export function tracePath(ctx, pts, close) {
   ctx.moveTo(pts[0], pts[1]);
   for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
   if (close) ctx.closePath();
+}
+
+/** Starts a path around an outline and its holes; fill or clip it with 'evenodd' */
+export function traceRings(ctx, rings) {
+  ctx.beginPath();
+  for (const ring of rings) tracePath(ctx, ring, true);
 }
 
 export function pointInRings(rings, x, y) {
@@ -217,27 +231,25 @@ export function drawBuildingShadow(ctx, b) {
   const off = Math.min(4.5, 0.6 + b.levels * 0.55);
   ctx.save();
   ctx.translate(off, off);
-  ctx.beginPath();
-  tracePath(ctx, b.pts, true);
-  ctx.fill();
+  traceRings(ctx, b.rings);
+  ctx.fill('evenodd');
   ctx.restore();
 }
 
-export function drawBuilding(ctx, b) {
+export function drawBuilding(ctx, b, pat) {
   const palette = ROOF_COLORS[b.style] || ROOF_COLORS[0];
-  const color = palette[b.seed % palette.length];
+  const color = PLACE_ROOF[b.place] || palette[b.seed % palette.length];
   const g = geometry(b);
-  const pitched = b.style === 0 || b.style === 3 || b.style === 5;
+  const pitched = (b.style === 0 || b.style === 3 || b.style === 5) && (!PLACE_ROOF[b.place] || b.place === 'church');
   const len = g.umax - g.umin;
   const wid = g.vmax - g.vmin;
 
-  ctx.beginPath();
-  tracePath(ctx, b.pts, true);
+  traceRings(ctx, b.rings);
   ctx.fillStyle = color;
-  ctx.fill();
+  ctx.fill('evenodd');
 
   ctx.save();
-  ctx.clip();
+  ctx.clip('evenodd');
   if (pitched) {
     // Two-tone gable roof in the roof frame (u along the ridge, v across it); the half facing away from
     // the light is darker
@@ -266,6 +278,29 @@ export function drawBuilding(ctx, b) {
       ctx.fillStyle = '#3a2a2a';
       ctx.fillRect(u - 0.2, v - 0.2, 0.4, 0.4);
     }
+  } else if (b.place === 'pool') {
+    // The swimming pool: water with waves and lane ropes, inside a white edge
+    ctx.fillStyle = pat.waves;
+    ctx.fill('evenodd');
+    ctx.save();
+    ctx.transform(g.ux, g.uy, -g.uy, g.ux, g.cx, g.cy);
+    for (let v = g.vmin + 6; v < g.vmax - 3; v += 6) {
+      for (const [color, dash] of [['#ffffff', 0], ['#ee3b36', 1.5]]) {
+        ctx.beginPath();
+        ctx.moveTo(g.umin, v);
+        ctx.lineTo(g.umax, v);
+        ctx.setLineDash(dash ? [dash, dash] : []);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+    traceRings(ctx, b.rings);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.stroke();
   } else {
     // Flat roof: a raised light edge inside the outline and, on big buildings, some rooftop boxes
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -293,8 +328,7 @@ export function drawBuilding(ctx, b) {
   ctx.restore();
 
   // Cartoon ink outline
-  ctx.beginPath();
-  tracePath(ctx, b.pts, true);
+  traceRings(ctx, b.rings);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 0.4;
   ctx.stroke();
