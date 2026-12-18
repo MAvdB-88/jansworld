@@ -7,13 +7,15 @@
 // Lanes: flat [road, lanes forward, lanes backward, turn forward, turn backward, ...]; turn values index
 // `turns`, which holds OSM turn:lanes strings ("left|through|through;right"), lanes listed left to right.
 // Buildings: [style * 16 + levels, ...outline]; courtyards: [building index, ...outline of the hole].
+// Solar panels on roofs: [building index, ...outline].
 // Places (special buildings with an emblem): [kind, x, y, emblem radius, building index or -1, name].
 // Coordinates are projected to metres around ORIGIN (x east, y south, so north is up on screen) and
 // stored as whole decimetres. Polygons and lines are delta-encoded: [x0, y0, dx1, dy1, ...].
 // Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { PLACE_KINDS, placeKind, locatePlaces, pointInRing } from './places.mjs';
+import { PLACE_KINDS, placeKind, locatePlaces, pointInRing, ringArea } from './places.mjs';
+import { BUILDING_CORRECTIONS } from './corrections.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -152,6 +154,7 @@ function assembleRings(memberWays) {
 
 function areaType(tags) {
   if (!tags) return null;
+  if (tags.leisure === 'swimming_pool') return 'water';
   if (tags.natural === 'water' || tags.waterway === 'riverbank' || ['basin', 'reservoir'].includes(tags.landuse)) return 'water';
   if (tags.man_made === 'bridge') return 'bridge';
   if (tags.amenity === 'parking') return 'parking';
@@ -175,7 +178,7 @@ function areaType(tags) {
 
 // Draw order of areas, lowest first
 const AREA_ORDER = ['residential', 'commercial', 'industrial', 'farmland', 'allotments', 'cemetery', 'grass', 'wetland',
-  'park', 'wood', 'sports', 'pitch', 'playground', 'water', 'parking', 'plaza', 'platform', 'bridge'];
+  'park', 'wood', 'sports', 'pitch', 'playground', 'terrace', 'water', 'parking', 'plaza', 'platform', 'bridge'];
 
 const areas = [];
 for (const way of ways.values()) {
@@ -190,6 +193,11 @@ for (const rel of relations) {
   const members = (role) => rel.members.filter((m) => m.type === 'way' && m.role === role && ways.has(m.ref)).map((m) => ways.get(m.ref));
   const rings = [...assembleRings(members('outer')), ...assembleRings(members('inner'))];
   if (rings.length) areas.push({ type, rings });
+}
+for (const rel of relations) {
+  if (!BUILDING_CORRECTIONS[rel.id]) continue;
+  const outer = rel.members.filter((m) => m.type === 'way' && m.role === 'outer' && ways.has(m.ref)).map((m) => ways.get(m.ref));
+  areas.push({ type: 'terrace', rings: assembleRings(outer) });
 }
 areas.sort((a, b) => AREA_ORDER.indexOf(a.type) - AREA_ORDER.indexOf(b.type));
 const areaTypes = table();
@@ -206,7 +214,8 @@ function buildingStyle(tags) {
   if (['school', 'university', 'college', 'kindergarten'].includes(b) || tags.amenity === 'school') return 5;
   if (['shed', 'garage', 'garages', 'carport', 'hut', 'greenhouse', 'roof', 'kiosk'].includes(b)) return 4;
   if (['apartments', 'residential', 'dormitory'].includes(b)) return 1;
-  if (['industrial', 'commercial', 'retail', 'office', 'warehouse', 'supermarket', 'public', 'civic', 'hospital', 'train_station', 'transportation', 'sports_hall'].includes(b)) return 2;
+  if (tags.amenity === 'parking') return 2;
+  if (['industrial', 'commercial', 'retail', 'office', 'warehouse', 'supermarket', 'public', 'civic', 'hospital', 'train_station', 'transportation', 'sports_hall', 'parking'].includes(b)) return 2;
   return 0;
 }
 
@@ -214,6 +223,10 @@ function buildingStyle(tags) {
 // building=bridge, or a building that a car road tagged covered=yes runs through (such as the overpass over
 // Schielands Hoge Zeedijk). layer=1 alone is not enough: in Gouda it is also on houses and a windmill.
 const isElevated = (tags) => tags.building === 'bridge';
+
+// A large building with a short covered road under it, such as the hospital, stays: the game draws the road
+// (flag F_COVERED) over the building and lets you drive through.
+const KEEP_OVER_ROAD = 1000; // square metres
 
 // Roads at layer 1 or higher that are not bridges are on a roof: the car park on the Bloemendaal shopping centre.
 // Such a building does not block: the game draws it under the roads and you can drive on it.
@@ -253,12 +266,19 @@ function overRoad(ring, segments) {
 }
 
 // Large buildings with courtyards (the hospital, the swimming pool, schools) are multipolygon relations
+const toDm = (pts) => pts.map(([x, y]) => [Math.round(x * 10), Math.round(y * 10)]);
 const buildingShapes = [];
 for (const way of ways.values()) {
   if (way.tags?.building && isClosed(way)) buildingShapes.push({ tags: way.tags, rings: [wayPoints(way)] });
 }
 for (const rel of relations) {
   if (!rel.tags?.building || rel.tags.type !== 'multipolygon' || rel.tags.building === 'wall') continue;
+  const correction = BUILDING_CORRECTIONS[rel.id];
+  if (correction) {
+    const ring = toDm(correction.outline);
+    buildingShapes.push({ tags: rel.tags, rings: [[...ring, ring[0]]], solar: correction.solar?.map(toDm) });
+    continue;
+  }
   const members = (role) => rel.members.filter((m) => m.type === 'way' && m.role === role && ways.has(m.ref)).map((m) => ways.get(m.ref));
   const holes = assembleRings(members('inner'));
   for (const outer of assembleRings(members('outer'))) {
@@ -269,12 +289,14 @@ for (const rel of relations) {
 const buildings = [];
 const keptShapes = []; // same order as buildings
 const courtyards = [];
+const solar = [];
 let overhead = 0;
 for (const shape of buildingShapes) {
   const { tags, rings } = shape;
   // layer=-1 means underground, except with location=surface (the Bloemendaal shopping centre)
   if (tags.building === 'construction' || (tags.layer < 0 && tags.location !== 'surface')) continue;
-  if (isElevated(tags) || overRoad(rings[0], coveredRoadSegments)) {
+  const small = tags.building === 'roof' || ringArea(rings[0]) < KEEP_OVER_ROAD * 100;
+  if (isElevated(tags) || (small && overRoad(rings[0], coveredRoadSegments))) {
     overhead++;
     continue;
   }
@@ -287,6 +309,7 @@ for (const shape of buildingShapes) {
     const inner = simplifyRing(hole, 2.5);
     if (inner.length >= 4) courtyards.push([buildings.length, ...deltaEncode(inner.slice(0, -1))]);
   }
+  for (const panels of shape.solar || []) solar.push([buildings.length, ...deltaEncode(panels)]);
   buildings.push([(deck ? ROOF_DECK : buildingStyle(tags)) * 16 + levels, ...deltaEncode(pts.slice(0, -1))]);
   keptShapes.push(shape);
 }
@@ -333,6 +356,7 @@ const F_NO_CARS = 32;
 const F_NO_BIKES = 64;
 const F_TUNNEL = 128;
 const F_SERVICE_MINOR = 256;
+const F_COVERED = 512; // runs under a building
 
 function defaultWidth(kind, tags, oneway) {
   const turnLanes = (key) => (tags[key] ? tags[key].split('|').length : 0);
@@ -432,6 +456,7 @@ for (const way of ways.values()) {
   if (!carKind || kind === 'busway' || isNo(tags.motor_vehicle) || isNo(tags.motorcar) || isNo(tags.vehicle) || isNo(tags.access)) flags |= F_NO_CARS;
   if (kind.startsWith('motorway') || kind.startsWith('trunk') || tags.bicycle === 'no' || kind === 'steps') flags |= F_NO_BIKES;
   if (kind === 'service' && ['driveway', 'parking_aisle', 'drive-through', 'alley'].includes(tags.service)) flags |= F_SERVICE_MINOR;
+  if (tags.covered === 'yes' && !(flags & (F_TUNNEL | F_NO_CARS))) flags |= F_COVERED;
   const w = parseFloat(String(tags.width || '').replace(',', '.'));
   const width = w >= 1 && w <= 30 ? w : defaultWidth(kind, tags, oneway);
   const maxspeed = parseInt(tags.maxspeed, 10) || 0;
@@ -496,6 +521,9 @@ for (const way of ways.values()) {
   if (!type) continue;
   lines.push([lineTypes.id(type), Math.round(width * 10), ...deltaEncode(simplify(wayPoints(way), 3))]);
 }
+for (const { slide } of Object.values(BUILDING_CORRECTIONS)) {
+  if (slide) lines.push([lineTypes.id('slide'), 13, ...deltaEncode(toDm(slide))]);
+}
 
 // ---------- Output ----------
 
@@ -521,6 +549,7 @@ const map = {
   lines,
   buildings,
   courtyards,
+  solar,
   placeKinds: PLACE_KINDS,
   places: places.map((p) => [PLACE_KINDS.indexOf(p.kind), p.x, p.y, p.r, p.building, p.name])
 };

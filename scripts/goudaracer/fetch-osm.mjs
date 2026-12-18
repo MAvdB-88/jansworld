@@ -39,7 +39,7 @@ const query = `[out:json][timeout:240][bbox:${BBOX}];
  nwr["shop"~"^(supermarket|bakery|cheese|toys|doityourself)$"];
  nwr["tourism"="museum"];
  nwr["railway"="station"];
- nwr["leisure"="water_park"];
+ nwr["leisure"~"^(water_park|swimming_pool)$"];
  nwr["man_made"="windmill"];
 );
 out body qt;

@@ -220,6 +220,12 @@ export class MapRenderer {
       } else if (a.type === 'plaza' || a.type === 'platform') {
         ctx.fillStyle = pat.tiles;
         ctx.fill('evenodd');
+      } else if (a.type === 'terrace') {
+        ctx.fillStyle = pat.bricks;
+        ctx.fill('evenodd');
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 0.4;
+        ctx.stroke();
       }
       if (a.type === 'pitch' || a.type === 'playground' || a.type === 'parking') {
         ctx.strokeStyle = a.type === 'pitch' ? 'rgba(255,255,255,0.8)' : INK;
@@ -254,12 +260,16 @@ export class MapRenderer {
       }
     }
 
-    this.paintBuildings(ctx, buildings.filter((bld) => bld.style === ROOF_DECK), pat);
+    this.paintBuildings(ctx, buildings.filter((bld) => bld.style === ROOF_DECK));
     const ground = roads.filter((r) => !(r.flags & F.BRIDGE));
     this.paintRoads(ctx, ground, pat, joints.filter((j) => !(j.road.flags & F.BRIDGE)));
     this.paintCrossings(ctx, crossings);
     this.paintStopLines(ctx, stops, false);
-    this.paintBuildings(ctx, buildings.filter((bld) => bld.style !== ROOF_DECK), pat);
+    this.paintBuildings(ctx, buildings.filter((bld) => bld.style !== ROOF_DECK));
+    for (const l of lines) if (l.type === 'slide') this.paintSlide(ctx, l);
+    // Covered roads run under a large building: shown on top of it, so you can see where you drive
+    const covered = roads.filter((r) => r.flags & F.COVERED && !(r.flags & F.BRIDGE));
+    if (covered.length) this.paintRoads(ctx, covered, pat);
     for (const sign of signs) drawNoEntrySign(ctx, sign.x, sign.y, sign.dx, sign.dy);
 
     // Bridges go over water and buildings
@@ -344,7 +354,7 @@ export class MapRenderer {
     const gx1 = Math.floor((o.x + CHUNK + MARGIN) / SPACING);
     const gy0 = Math.floor((o.y - MARGIN) / SPACING);
     const gy1 = Math.floor((o.y + CHUNK + MARGIN) / SPACING);
-    const DENSITY = { wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
+    const DENSITY = { terrace: 0, wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
         const r = hash(gx, gy, 1);
@@ -700,6 +710,25 @@ export class MapRenderer {
     }
   }
 
+  /** A blue water slide, high above the ground */
+  paintSlide(ctx, l) {
+    ctx.save();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [off, width, color] of [[0.8, l.width, 'rgba(20, 40, 10, 0.3)'], [0, l.width + 0.6, INK], [0, l.width, '#2f86e8'], [0, l.width * 0.35, '#a8dcff']]) {
+      ctx.beginPath();
+      ctx.moveTo(l.pts[0] + off, l.pts[1] + off);
+      // Smooth curve through the middles of the pieces
+      for (let i = 2; i < l.pts.length - 2; i += 2) {
+        ctx.quadraticCurveTo(l.pts[i] + off, l.pts[i + 1] + off, (l.pts[i] + l.pts[i + 2]) / 2 + off, (l.pts[i + 1] + l.pts[i + 3]) / 2 + off);
+      }
+      ctx.lineTo(l.pts[l.pts.length - 2] + off, l.pts[l.pts.length - 1] + off);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   paintStopLines(ctx, stops, bridges) {
     ctx.fillStyle = '#f4f4f0';
     for (const s of stops) {
@@ -711,10 +740,10 @@ export class MapRenderer {
     }
   }
 
-  paintBuildings(ctx, buildings, pat) {
+  paintBuildings(ctx, buildings) {
     ctx.fillStyle = 'rgba(20, 40, 10, 0.3)';
     for (const bld of buildings) drawBuildingShadow(ctx, bld);
-    for (const bld of buildings) drawBuilding(ctx, bld, pat);
+    for (const bld of buildings) drawBuilding(ctx, bld);
   }
 
   // ---------- Terrain for collisions ----------
@@ -754,7 +783,7 @@ export class MapRenderer {
     const WATER = '#00ff00';
     const ROAD = '#0000ff';
     const WALL = '#ff0000';
-    const paved = ['plaza', 'parking', 'platform'];
+    const paved = ['plaza', 'terrace', 'parking', 'platform'];
     for (const a of bucket.areas) {
       if (a.type === 'water' || paved.includes(a.type)) this.fillArea(ctx, a, a.type === 'water' ? WATER : ROAD);
     }
@@ -774,6 +803,7 @@ export class MapRenderer {
       ctx.fillStyle = bld.style === ROOF_DECK ? ROAD : WALL;
       ctx.fill('evenodd');
     }
+    strokeRoads(bucket.roads.filter((r) => r.flags & F.COVERED));
     for (const a of bucket.areas) if (a.type === 'bridge') this.fillArea(ctx, a, ROAD);
     strokeRoads(bucket.roads.filter((r) => r.flags & F.BRIDGE));
 
