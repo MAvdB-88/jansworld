@@ -719,7 +719,7 @@ $('view-btn').addEventListener('click', (e) => {
   e.currentTarget.blur(); // so the space bar brakes instead of pressing this button again
   const on = rotation.toggle();
   showRotation();
-  toast(on ? '🧭 De kaart draait mee!<small>Vooruit is nu altijd boven.</small>' : '🧭 Noorden boven<small>De kaart staat weer stil.</small>', 2.5);
+  toast(on ? '🧭 De kaart draait mee!<small>Na een bocht draait hij rustig met je mee.</small>' : '🧭 Noorden boven<small>De kaart staat weer stil.</small>', 2.5);
 });
 showRotation();
 input.bindHoldButton($('brake-btn'), () => {
@@ -1081,9 +1081,10 @@ function draw(dt) {
   const wantZoom = player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
-  const look = (player.isBike ? 1.2 : 1.0) * player.speed + rotation.lookAhead(height, scale);
-  const tx = player.x + Math.cos(player.angle) * look;
-  const ty = player.y + Math.sin(player.angle) * look;
+  const look = (player.isBike ? 1.2 : 1.0) * player.speed;
+  const [upX, upY] = rotation.lookAhead(height, scale);
+  const tx = player.x + Math.cos(player.angle) * look + upX;
+  const ty = player.y + Math.sin(player.angle) * look + upY;
   cam.x += (tx - cam.x) * Math.min(1, dt * 4);
   cam.y += (ty - cam.y) * Math.min(1, dt * 4);
   rotation.update(dt, player);
