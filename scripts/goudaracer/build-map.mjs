@@ -6,11 +6,14 @@
 // 2 cycle lane right, 4 sidewalk left, 8 sidewalk right (relative to the stored node order).
 // Lanes: flat [road, lanes forward, lanes backward, turn forward, turn backward, ...]; turn values index
 // `turns`, which holds OSM turn:lanes strings ("left|through|through;right"), lanes listed left to right.
+// Buildings: [style * 16 + levels, ...outline]; courtyards: [building index, ...outline of the hole].
+// Places (special buildings with an emblem): [kind, x, y, emblem radius, building index or -1, name].
 // Coordinates are projected to metres around ORIGIN (x east, y south, so north is up on screen) and
 // stored as whole decimetres. Polygons and lines are delta-encoded: [x0, y0, dx1, dy1, ...].
 // Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
 
 import { readFile, writeFile } from 'node:fs/promises';
+import { PLACE_KINDS, placeKind, locatePlaces, pointInRing } from './places.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -34,7 +37,8 @@ for (const e of raw.elements) {
     const prev = nodes.get(e.id);
     nodes.set(e.id, { xy: project(e.lat, e.lon), tags: e.tags || prev?.tags });
   } else if (e.type === 'way') {
-    ways.set(e.id, e);
+    // Ways that are part of a relation come a second time, without their tags
+    if (!ways.get(e.id)?.tags) ways.set(e.id, e);
   } else if (e.type === 'relation') {
     relations.push(e);
   }
@@ -194,7 +198,8 @@ const areaOut = areas.map((a) => [areaTypes.id(a.type), ...a.rings.map((r) => de
 
 // ---------- Buildings ----------
 
-// Building style: 0 house (tiled roof), 1 flats, 2 shop/office/industry, 3 church/monument, 4 shed/garage, 5 school
+// Building style: 0 house (tiled roof), 1 flats, 2 shop/office/industry, 3 church/monument, 4 shed/garage, 5 school,
+// 6 building with a car park on the roof (set below)
 function buildingStyle(tags) {
   const b = tags.building;
   if (['church', 'cathedral', 'chapel'].includes(b) || tags.amenity === 'place_of_worship' || tags.historic) return 3;
@@ -210,14 +215,21 @@ function buildingStyle(tags) {
 // Schielands Hoge Zeedijk). layer=1 alone is not enough: in Gouda it is also on houses and a windmill.
 const isElevated = (tags) => tags.building === 'bridge';
 
+// Roads at layer 1 or higher that are not bridges are on a roof: the car park on the Bloemendaal shopping centre.
+// Such a building does not block: the game draws it under the roads and you can drive on it.
+const ROOF_DECK = 6;
+
 const coveredRoadSegments = [];
+const roofRoadSegments = [];
 for (const way of ways.values()) {
   const tags = way.tags || {};
-  if (tags.covered !== 'yes' || (tags.tunnel && tags.tunnel !== 'no') || !tags.highway) continue;
+  if (!tags.highway || (tags.tunnel && tags.tunnel !== 'no')) continue;
+  const onRoof = tags.layer > 0 && (!tags.bridge || tags.bridge === 'no');
+  if (tags.covered !== 'yes' && !onRoof) continue;
   if (!['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
     'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service'].includes(tags.highway)) continue;
   const pts = wayPoints(way);
-  for (let i = 1; i < pts.length; i++) coveredRoadSegments.push([pts[i - 1], pts[i]]);
+  for (let i = 1; i < pts.length; i++) (tags.covered === 'yes' ? coveredRoadSegments : roofRoadSegments).push([pts[i - 1], pts[i]]);
 }
 
 function segmentsCross(a, b, c, d) {
@@ -225,24 +237,14 @@ function segmentsCross(a, b, c, d) {
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
-function pointInRing([x, y], ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i];
-    const [xj, yj] = ring[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/** Whether a covered car road runs through the building outline (ring: closed list of points) */
-function overRoad(ring) {
+/** Whether one of these road segments runs through the building outline (ring: closed list of points) */
+function overRoad(ring, segments) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of ring) {
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
     minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
-  for (const [a, b] of coveredRoadSegments) {
+  for (const [a, b] of segments) {
     if (Math.max(a[0], b[0]) < minX || Math.min(a[0], b[0]) > maxX || Math.max(a[1], b[1]) < minY || Math.min(a[1], b[1]) > maxY) continue;
     if (pointInRing(a, ring) || pointInRing(b, ring)) return true;
     for (let i = 1; i < ring.length; i++) if (segmentsCross(a, b, ring[i - 1], ring[i])) return true;
@@ -250,20 +252,67 @@ function overRoad(ring) {
   return false;
 }
 
-const buildings = [];
-let overhead = 0;
+// Large buildings with courtyards (the hospital, the swimming pool, schools) are multipolygon relations
+const buildingShapes = [];
 for (const way of ways.values()) {
-  const tags = way.tags;
-  if (!tags?.building || !isClosed(way) || tags.building === 'construction' || tags.layer < 0) continue;
-  if (isElevated(tags) || overRoad(wayPoints(way))) {
+  if (way.tags?.building && isClosed(way)) buildingShapes.push({ tags: way.tags, rings: [wayPoints(way)] });
+}
+for (const rel of relations) {
+  if (!rel.tags?.building || rel.tags.type !== 'multipolygon' || rel.tags.building === 'wall') continue;
+  const members = (role) => rel.members.filter((m) => m.type === 'way' && m.role === role && ways.has(m.ref)).map((m) => ways.get(m.ref));
+  const holes = assembleRings(members('inner'));
+  for (const outer of assembleRings(members('outer'))) {
+    buildingShapes.push({ tags: rel.tags, rings: [outer, ...holes.filter((h) => pointInRing(h[0], outer) || pointInRing(h[1], outer))] });
+  }
+}
+
+const buildings = [];
+const keptShapes = []; // same order as buildings
+const courtyards = [];
+let overhead = 0;
+for (const shape of buildingShapes) {
+  const { tags, rings } = shape;
+  // layer=-1 means underground, except with location=surface (the Bloemendaal shopping centre)
+  if (tags.building === 'construction' || (tags.layer < 0 && tags.location !== 'surface')) continue;
+  if (isElevated(tags) || overRoad(rings[0], coveredRoadSegments)) {
     overhead++;
     continue;
   }
-  const pts = simplifyRing(wayPoints(way), 2.5);
+  const pts = simplifyRing(rings[0], 2.5);
   if (pts.length < 4) continue;
   const levels = Math.max(1, Math.min(12, Math.round(parseFloat(tags['building:levels']) || (buildingStyle(tags) === 4 ? 1 : 2))));
-  buildings.push([buildingStyle(tags) * 16 + levels, ...deltaEncode(pts.slice(0, -1))]);
+  const deck = overRoad(rings[0], roofRoadSegments);
+  if (deck) console.log(`Car park on the roof: ${tags.name || tags['ref:bag']}`);
+  for (const hole of rings.slice(1)) {
+    const inner = simplifyRing(hole, 2.5);
+    if (inner.length >= 4) courtyards.push([buildings.length, ...deltaEncode(inner.slice(0, -1))]);
+  }
+  buildings.push([(deck ? ROOF_DECK : buildingStyle(tags)) * 16 + levels, ...deltaEncode(pts.slice(0, -1))]);
+  keptShapes.push(shape);
 }
+
+// ---------- Places: special buildings with an emblem on the roof ----------
+
+const placesFound = [];
+const middle = (ring) => {
+  const xs = ring.map((p) => p[0]);
+  const ys = ring.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+};
+const addPlace = (tags, at, ring) => {
+  const kind = placeKind(tags);
+  if (kind) placesFound.push({ kind, name: tags.name || '', at, ring });
+};
+for (const node of nodes.values()) if (node.tags) addPlace(node.tags, node.xy);
+for (const way of ways.values()) {
+  if (way.tags && isClosed(way)) addPlace(way.tags, middle(wayPoints(way)), wayPoints(way));
+}
+for (const rel of relations) {
+  if (!placeKind(rel.tags)) continue;
+  const outer = assembleRings(rel.members.filter((m) => m.type === 'way' && m.role !== 'inner' && ways.has(m.ref)).map((m) => ways.get(m.ref)));
+  if (outer.length) addPlace(rel.tags, middle(outer[0]), outer[0]);
+}
+const places = locatePlaces(placesFound, keptShapes);
 
 // ---------- Roads ----------
 
@@ -470,9 +519,12 @@ const map = {
   lanes: laneInfo,
   areas: areaOut,
   lines,
-  buildings
+  buildings,
+  courtyards,
+  placeKinds: PLACE_KINDS,
+  places: places.map((p) => [PLACE_KINDS.indexOf(p.kind), p.x, p.y, p.r, p.building, p.name])
 };
 const json = JSON.stringify(map);
 await writeFile(output, json);
 console.log(`Wrote ${output}: ${(json.length / 1e6).toFixed(2)} MB, ${roads.length} roads, ${signals.length / 2} traffic lights, ` +
-  `${buildings.length} buildings (${overhead} over a road left out), ${areaOut.length} areas, ${lines.length} lines`);
+  `${buildings.length} buildings (${overhead} over a road left out), ${places.length} special buildings, ${areaOut.length} areas, ${lines.length} lines`);

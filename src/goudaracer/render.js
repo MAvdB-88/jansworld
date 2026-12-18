@@ -5,7 +5,7 @@
 
 import { F, SIDE } from './map.js';
 import {
-  INK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, pointInRings, makePatterns, drawBuilding,
+  INK, ROOF_DECK, GROUND_COLOR, AREA_COLOR, GREEN_AREAS, hash, tracePath, traceRings, pointInRings, makePatterns, drawBuilding,
   drawBuildingShadow, drawTree, drawTreeShadow, drawDuck, drawBikeSymbol, drawTurnArrow, drawNoEntrySign
 } from './style.js';
 import { noEntrySigns } from './oneway.js';
@@ -254,11 +254,12 @@ export class MapRenderer {
       }
     }
 
+    this.paintBuildings(ctx, buildings.filter((bld) => bld.style === ROOF_DECK), pat);
     const ground = roads.filter((r) => !(r.flags & F.BRIDGE));
     this.paintRoads(ctx, ground, pat, joints.filter((j) => !(j.road.flags & F.BRIDGE)));
     this.paintCrossings(ctx, crossings);
     this.paintStopLines(ctx, stops, false);
-    this.paintBuildings(ctx, buildings);
+    this.paintBuildings(ctx, buildings.filter((bld) => bld.style !== ROOF_DECK), pat);
     for (const sign of signs) drawNoEntrySign(ctx, sign.x, sign.y, sign.dx, sign.dy);
 
     // Bridges go over water and buildings
@@ -710,10 +711,10 @@ export class MapRenderer {
     }
   }
 
-  paintBuildings(ctx, buildings) {
+  paintBuildings(ctx, buildings, pat) {
     ctx.fillStyle = 'rgba(20, 40, 10, 0.3)';
     for (const bld of buildings) drawBuildingShadow(ctx, bld);
-    for (const bld of buildings) drawBuilding(ctx, bld);
+    for (const bld of buildings) drawBuilding(ctx, bld, pat);
   }
 
   // ---------- Terrain for collisions ----------
@@ -768,11 +769,10 @@ export class MapRenderer {
       for (const r of roads) this.pave(ctx, r, this.totalWidth(r) - r.width, ROAD);
     };
     strokeRoads(bucket.roads.filter((r) => !(r.flags & F.BRIDGE)));
-    ctx.fillStyle = WALL;
     for (const bld of bucket.buildings) {
-      ctx.beginPath();
-      tracePath(ctx, bld.pts, true);
-      ctx.fill();
+      traceRings(ctx, bld.rings);
+      ctx.fillStyle = bld.style === ROOF_DECK ? ROAD : WALL;
+      ctx.fill('evenodd');
     }
     for (const a of bucket.areas) if (a.type === 'bridge') this.fillArea(ctx, a, ROAD);
     strokeRoads(bucket.roads.filter((r) => r.flags & F.BRIDGE));
@@ -817,9 +817,8 @@ export class MapRenderer {
     }
     ctx.fillStyle = '#6b6560';
     for (const bld of this.map.buildings) {
-      ctx.beginPath();
-      tracePath(ctx, bld.pts, true);
-      ctx.fill();
+      traceRings(ctx, bld.rings);
+      ctx.fill('evenodd');
     }
     const sorted = [...this.map.roads].sort((r1, r2) => ROAD_ORDER.indexOf(r1.kind) - ROAD_ORDER.indexOf(r2.kind));
     for (const r of sorted) {
