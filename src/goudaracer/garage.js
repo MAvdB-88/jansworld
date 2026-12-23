@@ -31,12 +31,19 @@ export const WINGS = {
 };
 export const FLIGHT_PACK = { metres: 750, price: 50 };
 
+/** The dragons that can still be spent, to show on screen */
+export function walletText(progress) {
+  const n = wallet(progress);
+  return n === Infinity ? '∞' : String(n);
+}
+
 export function ownsCar(progress, id) {
   return id === 'cheese' || (progress.cars || []).includes(id);
 }
 
-/** Dragons that can still be spent */
+/** Dragons that can still be spent: Infinity for who found the egg (treasure.js) */
 export function wallet(progress) {
+  if (progress.endlessDragons) return Infinity;
   const spent = CARS.filter((c) => c.price && ownsCar(progress, c.id)).reduce((a, c) => a + c.price, 0);
   const extras = (ownsWings(progress) ? WINGS.price : 0) + (progress.flightPacks || 0) * FLIGHT_PACK.price;
   return Math.max(0, dragonCount(progress).total - spent - extras);

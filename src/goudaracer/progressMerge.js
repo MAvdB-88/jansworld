@@ -5,7 +5,7 @@
  * by the API (functions/jansworld/api/goudaracer/progress.js), so it must not touch browser objects.
  */
 
-const FLAGS = ['license', 'licenseShown', 'hintShown'];
+const FLAGS = ['license', 'licenseShown', 'hintShown', 'endlessDragons'];
 const MAX_MISSIONS = 100;
 const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
