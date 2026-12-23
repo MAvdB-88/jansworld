@@ -2,8 +2,9 @@ import { h, openOverlay } from '../ui/dom.js';
 import { ProgressManager } from '../ProgressManager.js';
 import { openLoginForm } from './loginForm.js';
 import { CloudSave } from '../goudaracer/cloudSave.js';
-import { loadProgress, clearProgress } from '../goudaracer/missions.js';
-import { cleanProgress, sameProgress } from '../goudaracer/progressMerge.js';
+import { emptyProgress, loadProgress } from '../goudaracer/missions.js';
+import { ProgressKeeper } from '../goudaracer/progressKeeper.js';
+import { sameProgress } from '../goudaracer/progressMerge.js';
 
 /**
  * The landing page "Jan's spellen": pick a game, and log in or out for all games together.
@@ -54,9 +55,10 @@ async function logout() {
   button.disabled = true;
   button.textContent = 'Even bewaren…';
   const progress = loadProgress();
-  const nothingToSave = sameProgress(progress, cleanProgress(null));
-  if (nothingToSave || (await new CloudSave().sync(progress))) {
-    clearProgress();
+  const keeper = new ProgressKeeper(progress, new CloudSave(), () => {});
+  const nothingToSave = sameProgress({ ...progress, hintShown: false }, emptyProgress());
+  if (nothingToSave || (await keeper.sync())) {
+    keeper.reset(); // open GoudaRacer tabs go along with it
     progressManager.logout();
     refresh();
     return;

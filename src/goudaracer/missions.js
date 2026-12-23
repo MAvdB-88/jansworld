@@ -48,38 +48,46 @@ export const MISSIONS = [
 
 const KEY = 'goudaracer.progress';
 
-export function loadProgress() {
+/** Progress of a new player. player: the account it belongs to, or null when not logged in */
+export function emptyProgress() {
+  return {
+    player: null, stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese',
+    rivalSkill: 0 // 0: not raced yet
+  };
+}
+
+const keyFor = (player) => (player ? `${KEY}.${player}` : KEY);
+
+/** The saved progress, or null when there is none; with a player, what was set aside for that account */
+export function readProgress(player = null) {
   try {
-    const p = JSON.parse(localStorage.getItem(KEY));
+    const p = JSON.parse(localStorage.getItem(keyFor(player)));
     if (p && typeof p === 'object') {
       return {
+        player: typeof p.player === 'string' ? p.player : null,
         stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown,
         dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : [],
         cars: Array.isArray(p.cars) ? p.cars.filter((c) => typeof c === 'string') : [],
         car: typeof p.car === 'string' ? p.car : 'cheese',
-        rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0 // 0: not raced yet
+        rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0
       };
     }
   } catch {
     // ignore broken saves
   }
-  return { stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese', rivalSkill: 0 };
+  return null;
 }
 
-export function saveProgress(p) {
+export function loadProgress() {
+  return readProgress() || emptyProgress();
+}
+
+/** Saves the progress; with a player, sets it aside for when that account is back */
+export function saveProgress(p, player = null) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    localStorage.setItem(keyFor(player), JSON.stringify(p));
   } catch {
     // storage full or disabled: progress just isn't kept
-  }
-}
-
-/** Forgets the progress on this device (after logging out) */
-export function clearProgress() {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // storage disabled: nothing was kept
   }
 }
 
