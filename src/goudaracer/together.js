@@ -10,6 +10,7 @@ import { RaceClient, createRoom } from './raceClient.js';
 import { drawVehicle } from './vehicle.js';
 import { SPRINTS, LANDMARKS } from './sprints.js';
 import { ROOF } from './flight.js';
+import { TERRAIN } from './render.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const OTHER = { shirt: '#2f7bff', helmet: '#ffffff', frame: '#1f4fbf', color: '#2f7bff' };
@@ -365,7 +366,7 @@ export class Together {
       // In the air: flying, or lifted by a drone. A monster truck's wings spread as it climbs above the roofs
       const look = (pose.winged || pose.z > 0) && { z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z) };
       if (pose.winged) look.wings = Math.max(0, Math.min(1, (pose.z - ROOF) / 4));
-      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look });
+      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look, afloat: pose.vehicle === 'waterbus' && flight.ground.terrainAt(pose.x, pose.y) === TERRAIN.WATER });
       // Name above, kept upright when the map turns
       ctx.save();
       ctx.translate(pose.x, pose.y);

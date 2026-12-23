@@ -431,6 +431,21 @@ const STEP_IN = 3.2; // metres from the side of your vehicle
 /** Is your parked vehicle within reach? */
 const canStepIn = () => !!parked && Math.hypot(parked.x - player.x, parked.y - player.y) < STEP_IN + parked.spec.length / 2;
 
+let wasAfloat = false;
+let sailingTold = false;
+/** The water bus drives into the water or out of it */
+function updateSailing(dt) {
+  if (player.afloat && Math.abs(player.speed) > 1 && Math.random() < dt * 3) flight.puff('ripple', 1);
+  if (player.afloat === wasAfloat) return;
+  wasAfloat = player.afloat;
+  if (player.onFoot) return;
+  sound.splash();
+  flight.puff('splash', 1);
+  if (!wasAfloat || sailingTold) return;
+  sailingTold = true;
+  toast('🌊 Plons! Je vaart!<small>Je kunt onder bruggen door. Aan de kant rij je zo het water weer uit.</small>', 4);
+}
+
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
   if (player.onFoot && door.near(player) && !mission) return { icon: '🏫', label: 'NAAR BINNEN', run: goInside };
@@ -453,7 +468,7 @@ function stepOut() {
   const spot = spots.map(([u, v]) => [x + c * u - s * v, y + s * u + c * v]).find(([px, py]) => !person.blocked(renderer, px, py, angle));
   if (!spot) {
     sound.beep();
-    toast('🚫 Hier is geen plek om uit te stappen!', 2);
+    toast(player.afloat ? '🌊 Vaar eerst naar de kant!<small>Dan kun je uitstappen.</small>' : '🚫 Hier is geen plek om uit te stappen!', 2);
     return;
   }
   [person.x, person.y] = spot;
@@ -1190,6 +1205,7 @@ input.bindHoldButton($('bell-btn'), () => {
     return;
   }
   if (player?.isBike) sound.bell();
+  else if (player?.afloat) sound.shipHorn();
   else sound.horn();
   if (mode === 'play') people.ring(player);
 });
@@ -1197,8 +1213,8 @@ canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 
 // ---------- Update ----------
 
-/** Is the player down among the traffic, and not up in the air or on a roof? */
-const onStreet = () => player.z < 2;
+/** Is the player down among the traffic, and not up in the air, on a roof or on the water? */
+const onStreet = () => player.z < 2 && !player.afloat;
 
 function playerObstacles() {
   const list = [];
@@ -1273,6 +1289,7 @@ function update(dt) {
     if (leaving && flight.state !== 'street') leaving = false;
     else if (leaving && Math.abs(player.speed) < 0.5) stepOut();
   }
+  updateSailing(dt);
   buddy.update(dt, player, flight);
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
@@ -1286,9 +1303,9 @@ function update(dt) {
   people.update(dt, player, movers());
 
   // No traffic rules in the air, on roofs or on the water
-  if (flight.state !== 'street') rules.leaveRoad();
+  if (flight.state !== 'street' || player.afloat) rules.leaveRoad();
   else if (player.onFoot) rules.walk(player);
-  const offence = flight.state === 'street' && !player.onFoot ? rules.update(dt, player) : null;
+  const offence = flight.state === 'street' && !player.onFoot && !player.afloat ? rules.update(dt, player) : null;
   if (offence) {
     police.offence(player);
     sound.whistle();
@@ -1702,7 +1719,7 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
-  const camera = player.isBike || player.onFoot || flight.state !== 'street' ? null : cameras.ahead(player);
+  const camera = player.isBike || player.onFoot || player.afloat || flight.state !== 'street' ? null : cameras.ahead(player);
   $('flitser').classList.toggle('hidden', !camera);
   if (camera) {
     $('flitser').classList.toggle('asleep', camera === 'asleep');

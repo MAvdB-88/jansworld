@@ -6,6 +6,7 @@
 import { TERRAIN } from './render.js';
 import { circleRow } from './crash.js';
 import { drawWings } from './wings.js';
+import { drawWaterBus } from './waterbus.js';
 import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
@@ -15,6 +16,8 @@ export const SPECS = {
   // From the garage: fast and nimble, and big, heavy and good off the road
   racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
   monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000 },
+  // Sails too: water is its share of the top speed on the water
+  waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
   'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95, mass: 1300 }
 };
@@ -44,6 +47,8 @@ export class Vehicle {
     this.spin = 0; // turning speed from a crash (rad/s)
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
     this.z = 0; // height above the street in metres (flight.js)
+    this.afloat = false; // water bus: on the water
+    this.under = false; // ... and under a bridge there
     this.empty = false; // parked: nobody on the bike (main.js)
     this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
@@ -132,9 +137,17 @@ export class Vehicle {
     const pts = this.outline(x, y, a);
     for (let i = 0; i < pts.length; i += 2) {
       const t = world.terrainAt(pts[i], pts[i + 1]);
-      if (t === TERRAIN.BLOCKED || t === TERRAIN.WATER) return true;
+      if (t === TERRAIN.WATER && !this.spec.floats) return true;
+      if (t === TERRAIN.BLOCKED && !(this.afloat && world.bridgeAt?.(pts[i], pts[i + 1]))) return true;
     }
     return false;
+  }
+
+  /** Water bus: on the water, and still on it when passing under a bridge */
+  sail(world) {
+    const wet = world.terrainAt(this.x, this.y) === TERRAIN.WATER;
+    this.under = !wet && this.afloat && !!world.bridgeAt?.(this.x, this.y);
+    this.afloat = wet || this.under;
   }
 
   /** Smallest nudge (up to maxDist metres) that puts the vehicle at angle a somewhere free, or null */
@@ -211,8 +224,9 @@ export class Vehicle {
     this.bumped += dt;
     if (this.bounce > 0) this.bounce = Math.max(0, this.bounce - dt);
     if (this.slideX || this.slideY || this.spin) this.settleKnock(dt, world);
+    if (spec.floats) this.sail(world);
     const onRoad = world.terrainAt(this.x, this.y) === TERRAIN.ROAD;
-    const top = spec.maxSpeed * (onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
+    const top = spec.maxSpeed * (this.afloat ? spec.water : onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
     if (this.backUp > 0) this.backUp -= dt;
 
     let steer = 0;
@@ -311,11 +325,11 @@ export class Vehicle {
 
   /** Draws this vehicle with another look, e.g. the rival in its own colour */
   drawAs(ctx, type, opts) {
-    drawVehicle(ctx, type, this.x, this.y, this.angle, { ...opts, speed: this.speed, bounce: this.bounce });
+    drawVehicle(ctx, type, this.x, this.y, this.angle, { ...opts, speed: this.speed, bounce: this.bounce, afloat: this.afloat, under: this.under });
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, empty: this.empty, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, ...this.look });
   }
 }
 
@@ -355,6 +369,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     ctx.scale(1.3, 1.3); // a little larger than life, so it is easy to spot
     drawBike(ctx, type === 'police-bike', opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
+  else if (type === 'waterbus') drawWaterBus(ctx, opts);
   else if (type === 'monster') drawMonster(ctx, { ...opts, angle });
   else {
     if (opts.squash) {
