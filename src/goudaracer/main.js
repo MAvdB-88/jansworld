@@ -34,8 +34,10 @@ import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
 import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
+import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
 import { FrontDoor } from './frontDoor.js';
 import { Quiz } from './quiz.js';
+import { DrumLesson } from './drums.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -107,8 +109,8 @@ let people;
 let player; // what you steer: your vehicle, or yourself on foot
 let parked = null; // on foot: the vehicle you got out of
 let leaving = false; // braking to get out
-let door; // the front door of the school, on the map
-let school; // the school from the inside
+let doors = []; // the front doors on the map of the buildings you can go into
+let door = null; // the one you went in through
 let inside = null; // the building you walk around in, or null
 let flight; // moves the player: driving, and flying with the monster truck
 let buddy; // the drone that flies along
@@ -553,7 +555,8 @@ function updateSailing(dt) {
 
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
-  if (player.onFoot && door.near(player) && !mission) return { icon: '🏫', label: 'NAAR BINNEN', run: goInside };
+  const entrance = player.onFoot && !mission && doors.find((d) => d.near(player));
+  if (entrance) return { icon: entrance.place.emoji, label: 'NAAR BINNEN', run: () => goInside(entrance) };
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
   return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
@@ -607,20 +610,21 @@ function stepIn() {
   else sound.door();
 }
 
-// ---------- Inside the school ----------
+// ---------- Inside a building ----------
 
 const outside = () => mode === 'play' && !inside;
 
-function goInside() {
+function goInside(entrance) {
+  const { place } = entrance;
   if (police.active) toast('😅 De politie is je kwijt!', 3);
-  else {
-    toast(`🏫 ${SCHOOL.name}<small>Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!</small>`, 5);
-  }
+  else toast(`${place.emoji} ${place.name}<small>${place.welcome}</small>`, 5);
   police.reset();
   sound.setSiren(false);
-  sound.schoolBell();
-  inside = school;
-  school.enter();
+  if (place === SCHOOL) sound.schoolBell();
+  else sound.door();
+  door = entrance;
+  inside = entrance.building;
+  inside.enter();
 }
 
 function goOutside() {
@@ -637,7 +641,8 @@ function goOutside() {
   $('mission-label').textContent = freeLabel();
 }
 
-const quiz = new Quiz({
+/** What a lesson needs: dragons to earn, and getting up when it is over */
+const lessonDeps = {
   showDialog,
   earn: (n) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
@@ -647,45 +652,46 @@ const quiz = new Quiz({
     storeProgress();
     hideDialog();
     mode = 'play';
-  },
-  sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare }
-});
+  }
+};
+const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
+const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
 
-const schoolEvents = {
+/** What happens inside a building; startLesson: when you sit down in your own class */
+const insideEvents = (place, startLesson) => ({
   chased: (room) => {
     sound.angry();
-    toast(`😡 Dit is ${room.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`, 2.5);
+    toast(place.chased(room), 2.5);
   },
   caught: () => {
     const lost = loseDragons(progress, TEACHER_FINE);
     storeProgress();
     sound.sad();
-    toast(lost
-      ? `😡 De juf heeft je te pakken! −${lost} ${lost === 1 ? 'draak' : 'draken'}<small>Jouw klas is groep 6, boven. Daar kun je draken verdienen!</small>`
-      : '😡 De juf heeft je te pakken!<small>Je hebt geen draken om af te pakken. In groep 6, boven, kun je ze verdienen!</small>', 4, 'police');
+    const fine = lost ? ` −${lost} ${lost === 1 ? 'draak' : 'draken'}` : '';
+    toast(`😡 ${place.teacher} heeft je te pakken!${fine}<small>${lost ? '' : 'Je hebt geen draken om af te pakken. '}${place.way}</small>`, 4, 'police');
   },
-  escaped: () => toast('😅 Ontsnapt aan de juf!', 2),
+  escaped: () => toast(place.escaped, 2),
   welcome: () => {
     sound.chime();
-    toast('😊 Jouw klas!<small>Ga op je gele stoel zitten om mee te doen met de les.</small>', 4);
+    toast(place.mine, 4);
   },
   lesson: () => {
     mode = 'paused';
     // After a moment, so the finger that walked here does not press an answer
-    setTimeout(() => mode === 'paused' && inside && quiz.start(), 300);
+    setTimeout(() => mode === 'paused' && inside && startLesson(), 300);
   },
   stairs: () => sound.door(),
   kick: () => sound.boing(),
   exit: goOutside
-};
+});
 
-let schoolTold = false;
-/** The first time you ride past the school on a free ride: you can go in */
-function tellAboutSchool() {
-  if (schoolTold || mission || sprint || toastTimer > 0 || !door.near(player, 28)) return;
-  schoolTold = true;
-  toast(player.onFoot ? '🏫 Loop naar de deur van school om naar binnen te gaan!'
-    : '🏫 Hier is je school!<small>Stap uit en loop naar de deur, dan kun je naar binnen.</small>', 4);
+/** The first time you ride past a building you can go into, on a free ride */
+function tellAboutDoors() {
+  if (mission || sprint || toastTimer > 0) return;
+  const near = doors.find((d) => !d.told && d.near(player, 28));
+  if (!near) return;
+  near.told = true;
+  toast(player.onFoot ? near.place.hint : near.place.hintRiding, 4);
 }
 
 /** A parked vehicle for crash.collide: it does not give way to someone walking */
@@ -1457,7 +1463,7 @@ function update(dt) {
     toast('😅 De politie is je kwijt!', 3);
   }
   sound.setSiren(police.active);
-  tellAboutSchool();
+  tellAboutDoors();
   updateGarage();
 
   const found = dragons.update(dt, player);
@@ -1724,6 +1730,7 @@ function drawMinimap() {
 }
 
 function draw(dt) {
+  if (drums.open) return; // it fills the screen
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1750,7 +1757,7 @@ function draw(dt) {
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
   tiles.draw(ctx, view, ahead);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
-  door.draw(ctx, view, time, rotation.angle, player);
+  for (const d of doors) d.draw(ctx, view, time, rotation.angle, player);
   if (!mission && !sprint) garages.draw(ctx, view, time, rotation.angle);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
@@ -1836,7 +1843,7 @@ let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   $('hud').classList.toggle('inside', !!inside);
-  if (inside) setText($('mission-label'), `🏫 ${inside.room && inside.room.kind !== 'hall' ? inside.room.name : 'School'} · ${inside.floorName}`);
+  if (inside) setText($('mission-label'), `${door.place.emoji} ${inside.room && inside.room.kind !== 'hall' ? inside.room.name : door.place.short} · ${inside.floorName}`);
   if (mode !== 'play' || inside) return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
@@ -1915,9 +1922,11 @@ async function init() {
   treasure = new Treasure(map, progress, dragons.sprites);
   emblems = new Emblems(map);
   people = new People(map, renderer);
-  door = new FrontDoor(map, SCHOOL);
+  doors = [
+    new FrontDoor(map, SCHOOL, new Interior(SCHOOL_PLAN, insideEvents(SCHOOL, () => quiz.start()))),
+    new FrontDoor(map, SPINNERIJ, new Interior(SPINNERIJ_PLAN, insideEvents(SPINNERIJ, () => drums.choose())))
+  ];
   garages = new GarageStops(map, garageSpot);
-  school = new Interior(SCHOOL_PLAN, schoolEvents);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
@@ -1956,7 +1965,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, inside, door, doors, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
   }
 };
 
