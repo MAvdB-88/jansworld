@@ -6,8 +6,10 @@
 import { TERRAIN } from './render.js';
 import { circleRow } from './crash.js';
 import { drawWings } from './wings.js';
+import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
+  walker: { length: 0.8, width: 0.8, maxSpeed: 5, accel: 20, brake: 20, reverse: 0, turnRate: 14, offroad: 1, drag: 20, radius: 0.45, mass: 70 }, // person.js
   bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55, mass: 100 },
   car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
   // From the garage: fast and nimble, and big, heavy and good off the road
@@ -42,6 +44,7 @@ export class Vehicle {
     this.spin = 0; // turning speed from a crash (rad/s)
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
     this.z = 0; // height above the street in metres (flight.js)
+    this.empty = false; // parked: nobody on the bike (main.js)
     this.look = null; // extra drawing options of a truck with wings (flight.js)
   }
 
@@ -104,6 +107,11 @@ export class Vehicle {
 
   get isBike() {
     return this.type.endsWith('bike');
+  }
+
+  /** Is this someone walking (person.js) and not a vehicle? */
+  get onFoot() {
+    return this.type === 'walker';
   }
 
   /** Points around the outline, used for collision tests */
@@ -307,7 +315,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, empty: this.empty, ...this.look });
   }
 }
 
@@ -326,7 +334,12 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  if (type === 'bike' || type === 'police-bike') {
+  if (type === 'walker') {
+    const { hop = 0, time = 0, speed = 0, stride = speed > 0.3 ? time * 11 : null } = opts;
+    const up = Math.sin(hop * Math.PI);
+    ctx.scale(2.1 + up * 0.7, 2.1 + up * 0.7); // larger than life
+    drawWalker(ctx, { ...YOU, ...(opts.shirt && { shirt: opts.shirt, bag: opts.frame }) }, stride);
+  } else if (type === 'bike' || type === 'police-bike') {
     ctx.scale(1.3, 1.3); // a little larger than life, so it is easy to spot
     drawBike(ctx, type === 'police-bike', opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
@@ -342,7 +355,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   ctx.restore();
 }
 
-function drawBike(ctx, police, { time = 0, speed = 0, shirt = '#f28c28', helmet = '#ffd23f', frame = '#d23c2c' }) {
+function drawBike(ctx, police, { time = 0, speed = 0, shirt = '#f28c28', helmet = '#ffd23f', frame = '#d23c2c', empty = false }) {
   // Shadow
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath();
@@ -366,6 +379,10 @@ function drawBike(ctx, police, { time = 0, speed = 0, shirt = '#f28c28', helmet 
     ctx.fillRect(-0.5, -0.05, 1.0, 0.1);
     ctx.fillStyle = '#333';
     ctx.fillRect(0.5, -0.32, 0.08, 0.64); // handlebar
+  }
+  if (empty) {
+    ctx.fillRect(-0.5, -0.12, 0.3, 0.24); // saddle
+    return;
   }
   // Rider: pedalling legs, body and helmet
   const pedal = Math.sin(time * Math.max(2, Math.abs(speed) * 2.2)) * 0.15;

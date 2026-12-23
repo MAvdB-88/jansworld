@@ -188,8 +188,8 @@
     }
     .round-btn span { font-size: max(8px, calc(13px * var(--u))); margin-top: calc(4px * var(--u)); }
     .round-btn.down { background: rgba(255, 255, 255, 0.4); transform: scale(0.94); }
-    /* Taking off and landing, for the monster truck with wings: above the other buttons */
-    #fly-box {
+    /* Above the other buttons: getting out and in, and taking off and landing for the monster truck with wings */
+    #extra-buttons {
       position: absolute;
       right: calc(env(safe-area-inset-right, 0px) + 16px * var(--u));
       bottom: calc(env(safe-area-inset-bottom, 0px) + 30px * var(--u) + max(50px, calc(86px * var(--u))));
@@ -197,6 +197,10 @@
       align-items: center;
       gap: calc(10px * var(--u));
     }
+    #fly-box { display: flex; align-items: center; gap: calc(10px * var(--u)); }
+    #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
+    #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
+    #hud.on-foot #reverse-btn, #hud.on-foot #brake-btn { display: none; }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
@@ -330,12 +334,15 @@
     </div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
-    <div id="fly-box" class="hidden">
-      <div id="fly-left" class="pill">0 m</div>
-      <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+    <div id="extra-buttons">
+      <div id="fly-box" class="hidden">
+        <div id="fly-left" class="pill">0 m</div>
+        <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+      </div>
+      <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
     </div>
     <div id="buttons">
-      <button id="bell-btn" class="round-btn">🔔<span>BEL</span></button>
+      <button id="bell-btn" class="round-btn"><div id="bell-icon">🔔</div><span id="bell-label">BEL</span></button>
       <button id="reverse-btn" class="round-btn">⬇️<span>ACHTERUIT</span></button>
       <button id="brake-btn" class="round-btn">✋<span>REM</span></button>
     </div>

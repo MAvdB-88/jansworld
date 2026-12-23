@@ -55,6 +55,14 @@ export class Rules {
     this.street = '';
   }
 
+  /** On foot: only the street's name */
+  walk(player) {
+    this.reset();
+    this.limit = null;
+    const named = this.map.edgesAt(player.x, player.y).find((e) => e.road.name);
+    if (named) this.street = named.road.name;
+  }
+
   /** Returns an offence key, or null */
   update(dt, player) {
     this.time += dt;
