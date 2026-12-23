@@ -137,6 +137,7 @@
       text-shadow: none;
       animation: blink 0.5s infinite alternate;
     }
+    #flitser.asleep { background: rgba(47, 143, 58, 0.9); color: #fff; animation: none; }
     #street {
       position: absolute;
       bottom: calc(env(safe-area-inset-bottom, 0px) + 18px * var(--u));
@@ -188,8 +189,8 @@
     }
     .round-btn span { font-size: max(8px, calc(13px * var(--u))); margin-top: calc(4px * var(--u)); }
     .round-btn.down { background: rgba(255, 255, 255, 0.4); transform: scale(0.94); }
-    /* Taking off and landing, for the monster truck with wings: above the other buttons */
-    #fly-box {
+    /* Above the other buttons: those of the drone buddy, and taking off and landing for the monster truck with wings */
+    #extra-buttons {
       position: absolute;
       right: calc(env(safe-area-inset-right, 0px) + 16px * var(--u));
       bottom: calc(env(safe-area-inset-bottom, 0px) + 30px * var(--u) + max(50px, calc(86px * var(--u))));
@@ -197,12 +198,18 @@
       align-items: center;
       gap: calc(10px * var(--u));
     }
+    #fly-box, #drone-box { display: flex; align-items: center; gap: calc(10px * var(--u)); }
+    #nav-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
+    #lift-btn { background: rgba(30, 140, 190, 0.85); pointer-events: auto; }
+    #lift-btn.busy { opacity: 0.6; }
+    #lift-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
+    #lift-left.low { background: rgba(200, 30, 20, 0.8); }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
     #brake-btn { background: rgba(200, 30, 20, 0.6); }
     #reverse-btn { background: rgba(30, 90, 200, 0.6); }
-    #reverse-btn span { font-size: max(7px, calc(11px * var(--u))); }
+    #reverse-btn span, #lift-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #attribution {
       position: fixed;
       bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
@@ -301,6 +308,15 @@
       appearance: none;
     }
     .field input:focus { outline: none; border-color: #2f8f3a; }
+    /* Choosing an address: at the top of the screen, so the keyboard of an iPad does not cover it */
+    .panel.top { margin-top: 0; }
+    .nav-note { font-size: calc(18px * var(--m)); font-weight: 800; margin: calc(8px * var(--m)) 0; }
+    .chips { display: grid; grid-template-columns: 1fr 1fr; gap: calc(10px * var(--m)); }
+    .chips .btn { margin: 0; font-size: calc(18px * var(--m)); padding: calc(10px * var(--m)) calc(12px * var(--m)); }
+    .chips .btn .emoji { font-size: calc(26px * var(--m)); }
+    .chips .btn .label { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+    .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(48px, calc(72px * var(--m))), 1fr)); gap: calc(8px * var(--m)); }
+    .numbers .btn { margin: 0; padding: calc(12px * var(--m)) 2px; min-height: 44px; justify-content: center; }
     .form-error { min-height: 1.3em; color: #a3170e; font-weight: 800; font-size: calc(18px * var(--m)); }
     .btn:disabled { opacity: 0.6; }
     .book { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; font-size: calc(18px * var(--m)); font-weight: 800; margin: 4px 0 calc(10px * var(--m)); }
@@ -330,9 +346,16 @@
     </div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
-    <div id="fly-box" class="hidden">
-      <div id="fly-left" class="pill">0 m</div>
-      <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+    <div id="extra-buttons">
+      <div id="drone-box" class="hidden">
+        <div id="lift-left" class="pill hidden">100 m</div>
+        <button id="lift-btn" class="round-btn"><div id="lift-icon">🪝</div><span id="lift-label">OPTILLEN</span></button>
+        <button id="nav-btn" class="round-btn">📍<span>ADRES</span></button>
+      </div>
+      <div id="fly-box" class="hidden">
+        <div id="fly-left" class="pill">0 m</div>
+        <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+      </div>
     </div>
     <div id="buttons">
       <button id="bell-btn" class="round-btn">🔔<span>BEL</span></button>

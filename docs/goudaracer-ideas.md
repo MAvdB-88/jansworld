@@ -69,6 +69,8 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 
 ## Customization and progression
 - [x] **Garage**: unlock new cars, each handling a little differently: a race car and a monster truck, bought with dragons.
+- [x] **A buddy that flies along**: the drone from the garage shows the way to any address, puts speed cameras to sleep
+  and lifts you over ditches (100 m at a time).
 - [ ] **Paint and stickers**: colours, decals, horns, trails (sparkles, rainbows), wheel styles.
 - [ ] **Upgrades**: better grip, bigger boost, higher jumps. (Wings for the monster truck are in: bought with dragons, and so is
   the distance to fly.)

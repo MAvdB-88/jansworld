@@ -25,10 +25,12 @@ import { Dragons, KINDS, dragonCount, timesCaught } from './dragons.js';
 import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
-  CARS, WINGS, FLIGHT_PACK, ownsCar, ownsWings, wallet, walletText, buyCar, buyWings, buyFlight, flightLeft, useFlight,
-  chosenCar
+  CARS, WINGS, BUDDY, FLIGHT_PACK, ownsCar, ownsWings, ownsBuddy, wallet, walletText, buyCar, buyWings, buyBuddy, buyFlight,
+  flightLeft, useFlight, chosenCar
 } from './garage.js';
-import { Flight } from './flight.js';
+import { Flight, LIFT_METRES } from './flight.js';
+import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
+import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
 import { Together } from './together.js';
@@ -96,6 +98,9 @@ let emblems;
 let people;
 let player;
 let flight; // moves the player: driving, and flying with the monster truck
+let buddy; // the drone that flies along
+let addressDialog;
+let navigating = null; // the place the drone shows the way to, or null
 let mode = 'loading'; // loading, menu, play, paused, done
 let mission = null; // current mission, or null when riding freely
 let sprint = null; // current sprint (a race against the rival), or null
@@ -149,6 +154,7 @@ function toast(html, seconds = 3, cls = '') {
 
 function showDialog(html, handlers = {}) {
   $('dialog-panel').innerHTML = html;
+  $('dialog-panel').classList.remove('top');
   $('dialog').classList.remove('hidden');
   for (const [id, fn] of Object.entries(handlers)) {
     $(id)?.addEventListener('click', () => {
@@ -331,11 +337,27 @@ function showGarage(message = '') {
     extra('flight', hasWings && coins >= FLIGHT_PACK.price, '🛫', `${FLIGHT_PACK.metres} m vliegen`,
       hasWings ? `Je kunt nog ${Math.ceil(flightLeft(progress))} m vliegen.` : 'Hiervoor heb je eerst vleugels nodig.',
       `${hasWings && coins >= FLIGHT_PACK.price ? 'Koop:' : '🔒'} ${FLIGHT_PACK.price} 🐉`);
+  const hasBuddy = ownsBuddy(progress);
+  handlers.buddy = () => {
+    if (hasBuddy) {
+      setStaysHome(!staysHome());
+      showGarage(staysHome() ? '🏠 Je dronemaatje blijft thuis.' : '🚁 Je dronemaatje vliegt weer mee!');
+    } else if (buyBuddy(progress)) {
+      sound.fanfare();
+      setStaysHome(false);
+      storeProgress();
+      showGarage('🎉 Je hebt een dronemaatje! Het vliegt nu altijd met je mee, ook op de fiets.');
+    } else showGarage(`Je hebt nog ${BUDDY.price - coins} ${BUDDY.price - coins === 1 ? 'draak' : 'draken'} nodig voor het dronemaatje. Zoek ze op de kaart of haal sterren!`);
+  };
+  const canBuyBuddy = coins >= BUDDY.price;
+  const buddyRow = '<h3 class="group">Je maatje</h3>' + extra('buddy', hasBuddy || canBuyBuddy, BUDDY.emoji, BUDDY.name, BUDDY.text,
+    hasBuddy ? (staysHome() ? '🏠 Blijft thuis' : '✅ Vliegt mee') : `${canBuyBuddy ? 'Koop:' : '🔒'} ${BUDDY.price} 🐉`);
   showDialog(`
     <div class="big">🔧</div>
     <h2>Garage</h2>
     <div class="license">${message || `Je hebt 🐉 ${walletText(progress)} ${coins === 1 ? 'draak' : 'draken'} om uit te geven.`}</div>
     ${rows}
+    ${buddyRow}
     ${extras}
     <button class="btn primary" id="drive">Rijden in de ${current.name.toLowerCase()}! ${current.emoji}</button>
     <button class="btn small" id="back">Terug</button>
@@ -428,6 +450,26 @@ function flightEvent(name) {
       sound.boing();
       toast('🤸 Van dak naar dak!', 1.5);
       break;
+    case 'lift':
+      sound.hoist();
+      buddy.say('Hup!', 1.5);
+      break;
+    case 'liftlow':
+      sound.beep();
+      buddy.say('Bijna moe!', 1.5);
+      break;
+    case 'liftempty':
+      sound.beep();
+      toast('🔋 Je maatje is moe!<small>Het zet je op een veilige plek neer.</small>', 2.5);
+      break;
+    case 'nospot':
+      sound.beep();
+      toast('🚫 Hier kan je maatje je niet neerzetten!<small>Zoek een plek op het land.</small>', 2);
+      break;
+    case 'noroom':
+      sound.beep();
+      toast('🚫 Hier is geen plek om op te tillen!<small>Rij eerst onder het dak vandaan.</small>', 2);
+      break;
     case 'splash':
       sound.splash();
       toast('💦 Plons!<small>Je grote banden drijven: vaar naar de kant.</small>', 3);
@@ -443,6 +485,60 @@ function flightEvent(name) {
       sound.touchDown();
   }
   if (!flight.flying) storeProgress(); // landed: what you flew is gone
+}
+
+/** Whether the drone comes along on this ride */
+const takesBuddy = () => ownsBuddy(progress) && !staysHome();
+
+let zapTold = false; // the explanation about sleeping cameras is only shown once
+function buddyEvent() {
+  sound.zap();
+  if (zapTold) return;
+  zapTold = true;
+  toast('😴 De flitspaal slaapt!<small>Je dronemaatje heeft hem in slaap gebracht. Hij kan je nu niet flitsen.</small>', 3.5);
+}
+
+/** The label at the top when you are not in a mission or sprint */
+function freeLabel() {
+  if (navigating) return `${navigating.emoji} ${navigating.name}`;
+  if (together.active) return together.label(player.isBike ? 'bike' : 'car');
+  return player.isBike ? '🚲 Vrij fietsen' : `${chosenCar(progress).emoji} Vrij rijden`;
+}
+
+/** Asking the drone for the way to an address */
+function askAddress() {
+  if (mode !== 'play' || !buddy.active || mission || sprint) return;
+  mode = 'paused';
+  sound.setSiren(false);
+  addressDialog.open();
+  $('dialog-panel').classList.add('top');
+  $('dialog').scrollTop = 0;
+}
+
+function rideOn() {
+  hideDialog();
+  mode = 'play';
+}
+
+/** Follow the drone to a place */
+function navigate(place) {
+  rideOn();
+  const p = doorstep(map, place, player.isBike ? 'bike' : 'car');
+  navigating = place;
+  target = { ...p, emoji: place.emoji, name: place.name };
+  buddy.guide(target);
+  $('mission-label').textContent = freeLabel();
+  sound.chime();
+  toast('🚁 Rij maar achter mij aan!', 2.5);
+}
+
+function stopNavigating() {
+  if (!navigating) return;
+  navigating = null;
+  target = null;
+  routeLine = null;
+  buddy.stop();
+  $('mission-label').textContent = freeLabel();
 }
 
 let flightKept = 0; // metres flown at the last save on this device
@@ -493,12 +589,14 @@ function start(m, vehicleType, fromPlace = null) {
   countdown = 0;
   duo = false;
   $('place').classList.add('hidden');
+  navigating = null;
   const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
   // vehicleType is how you travel (bike or car); the car is the one you picked in the garage
   const type = vehicleType === 'car' ? chosenCar(progress).type : 'bike';
   player = new Vehicle(type, from.x, from.y, Math.atan2(from.dy, from.dx));
   player.passenger = !!m?.passenger;
   flight.reset(player, hasWingsOn(player));
+  buddy.reset(player, takesBuddy());
   cam.x = player.x;
   cam.y = player.y;
   traffic.reset();
@@ -535,8 +633,7 @@ function start(m, vehicleType, fromPlace = null) {
     $('mission-label').textContent = `${m.emoji} ${m.title}`;
     $('timer').classList.remove('hidden');
   } else {
-    $('mission-label').textContent = together.active ? together.label(vehicleType)
-      : vehicleType === 'car' ? `${chosenCar(progress).emoji} Vrij rijden` : '🚲 Vrij fietsen';
+    $('mission-label').textContent = freeLabel();
     $('timer').classList.add('hidden');
   }
   rotation.snap(player);
@@ -551,6 +648,9 @@ function start(m, vehicleType, fromPlace = null) {
     storeProgress();
   } else if (m) {
     toast(`Op naar ${target.name}!`, 3);
+  } else if (buddy.active && !localStorage.getItem('goudaracer.droneHint')) {
+    localStorage.setItem('goudaracer.droneHint', '1');
+    toast('🚁 Je dronemaatje vliegt mee!<small>📍 Vraag de weg naar een adres. 🪝 Laat je optillen, over een sloot of een smal bruggetje.</small>', 6);
   } else if (flight.canTakeOff && !progress.flightUsed) {
     toast('🛫 Je monstertruck kan vliegen!<small>Druk op de groene knop om op te stijgen, en nog een keer om te landen.</small>', 5);
   }
@@ -874,8 +974,26 @@ function flyButton() {
   setTimeout(() => mode === 'play' && showFlightShop(), 350);
 }
 input.bindHoldButton($('fly-btn'), flyButton);
+/** The drone picks you up, or puts you down */
+function liftButton() {
+  sound.unlockAudio();
+  if (mode === 'play' && frozen <= 0 && buddy.active) flight.toggleLift();
+}
+input.bindHoldButton($('lift-btn'), liftButton);
+// After a moment, so the same tap does not press a button in the dialog
+input.bindHoldButton($('nav-btn'), () => {
+  sound.unlockAudio();
+  setTimeout(askAddress, 350);
+});
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea')) flyButton();
+  if (e.repeat || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea')) return;
+  const key = e.key.toLowerCase();
+  if (key === 'f') flyButton();
+  else if (key === 'l') liftButton();
+  else if (key === 'n') {
+    e.preventDefault(); // no "n" in the address
+    askAddress();
+  }
 });
 input.bindHoldButton($('bell-btn'), () => {
   sound.unlockAudio();
@@ -953,6 +1071,7 @@ function update(dt) {
   } else {
     flight.update(dt, input.control(rotation.angle));
   }
+  buddy.update(dt, player, flight);
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
@@ -1010,6 +1129,17 @@ function update(dt) {
   }
 
   if (sprint) updateSprint(dt);
+
+  if (navigating) {
+    routeLine = flight.state === 'air' ? null : buddy.line;
+    if (arrived()) {
+      const { name } = navigating;
+      stopNavigating();
+      sound.fanfare();
+      buddy.say('We zijn er!', 4);
+      toast(`🎉 We zijn er!<small>${name.replace(/[&<>"]/g, '')}</small>`, 4);
+    }
+  }
 
   if (mission) {
     elapsed += dt;
@@ -1077,7 +1207,7 @@ function traceRouteIn(minX, minY, maxX, maxY, toScreen = (x, y) => [x, y]) {
 }
 
 function drawRouteOnRoad(view) {
-  if (!routeLine) return;
+  if (!routeLine || navigating) return; // with the drone you follow the drone
   ctx.beginPath();
   traceRouteIn(view.minX - 5, view.minY - 5, view.maxX + 5, view.maxY + 5);
   ctx.strokeStyle = 'rgba(255, 214, 0, 0.35)';
@@ -1091,7 +1221,7 @@ function drawRouteOnRoad(view) {
 
 /** Drawn in HUD units: the context is scaled by `ui` */
 function drawTargetArrow(scale) {
-  if (!target) return;
+  if (!target || (navigating && !flight.flying)) return; // on the road you follow the drone
   const [px, py] = rotation.toScreen(target.x, target.y, width, height, cam, scale);
   const sx = px / ui;
   const sy = py / ui;
@@ -1235,7 +1365,7 @@ function drawMinimap() {
 function draw(dt) {
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
-  const wantZoom = flight.state === 'air' ? 0.5 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
   const look = (player.isBike ? 1.2 : 1.0) * player.speed;
@@ -1257,7 +1387,7 @@ function draw(dt) {
   if (playing) drawRouteOnRoad(view);
   drawTarget();
   lights.draw(ctx, map, view);
-  cameras.draw(ctx, view);
+  cameras.draw(ctx, view, rotation.angle);
   people.draw(ctx, view, time, rotation.angle);
   traffic.draw(ctx, view, time);
   dragons.draw(ctx, view, time, rotation.angle);
@@ -1268,6 +1398,7 @@ function draw(dt) {
   flight.drawUnder(ctx);
   player.draw(ctx, time);
   flight.drawOver(ctx, rotation.angle);
+  if (playing) buddy.draw(ctx, time, rotation.angle, player, flight);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cameras.drawScreenFlash(ctx, width, height);
@@ -1297,12 +1428,29 @@ function updateFlyButton() {
   $('fly-left').classList.toggle('low', left <= 150);
 }
 
+/** The buttons of the drone: lifting, with the metres or the seconds left, and asking for an address */
+function updateDroneButtons() {
+  $('drone-box').classList.toggle('hidden', !buddy.active);
+  if (!buddy.active) return;
+  $('nav-btn').classList.toggle('hidden', !!(mission || sprint));
+  const up = flight.state === 'lift';
+  const tired = flight.recharge > 0;
+  setText($('lift-icon'), up ? '🪂' : tired ? '🔋' : '🪝');
+  setText($('lift-label'), up ? 'ZET NEER' : tired ? 'OPLADEN' : 'OPTILLEN');
+  $('lift-btn').classList.toggle('busy', tired || flight.state === 'rescue' || flight.state === 'lower' || flight.state === 'air');
+  const left = $('lift-left');
+  left.classList.toggle('hidden', !up && !tired);
+  setText(left, up ? `${Math.ceil(flight.liftLeft)} m` : `${Math.ceil(flight.recharge)} s`);
+  left.classList.toggle('low', up && flight.liftLeft <= LIFT_METRES / 4);
+}
+
 let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   if (mode !== 'play') return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
+  updateDroneButtons();
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
     limitEl.classList.remove('hidden');
@@ -1310,7 +1458,12 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
-  $('flitser').classList.toggle('hidden', player.isBike || flight.state !== 'street' || !cameras.ahead(player));
+  const camera = player.isBike || flight.state !== 'street' ? null : cameras.ahead(player);
+  $('flitser').classList.toggle('hidden', !camera);
+  if (camera) {
+    $('flitser').classList.toggle('asleep', camera === 'asleep');
+    setText($('flitser'), camera === 'asleep' ? '😴 Flitspaal slaapt' : '📸 Flitspaal!');
+  }
   const street = $('street');
   street.classList.toggle('hidden', !rules.street);
   setText(street, rules.street || '');
@@ -1375,6 +1528,17 @@ async function init() {
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
   flight.reset(player, false);
+  buddy = new Buddy(map, routes, cameras, buddyEvent);
+  addressDialog = new AddressDialog(new AddressBook(map), {
+    showDialog,
+    go: navigate,
+    stop: () => {
+      stopNavigating();
+      rideOn();
+    },
+    close: rideOn,
+    going: () => navigating?.name || ''
+  });
   cam.x = player.x;
   cam.y = player.y;
   rotation.snap(player);
@@ -1398,7 +1562,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight };
+    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating };
   }
 };
 
