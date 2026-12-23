@@ -6,6 +6,10 @@
  *
  * Found dragons are kept in progress.dragons as ids like "red-7": the colour is in the id, so the worth
  * of a saved dragon is known without the map.
+ *
+ * A caught dragon is back in its place after RESPAWN, also when the game was closed in between, and is then
+ * worth as much again. progress.catches keeps for each id how often it was caught (n) and when last (t, ms
+ * since 1970). A dragon without an entry there was found before dragons came back: caught once, long ago.
  */
 
 export const KINDS = {
@@ -17,6 +21,7 @@ export const KINDS = {
 };
 
 const PICKUP = 5.5; // metres
+const RESPAWN = 10 * 60 * 1000; // ms until a caught dragon is back
 const SIZE = 8; // metres from wing tip to tail
 
 // [colour, latitude, longitude]; the n-th dragon of a colour has the id "<colour>-<n>", so never reorder or
@@ -147,10 +152,15 @@ export function dragonValue(id) {
   return KINDS[String(id).split('-')[0]]?.value || 0;
 }
 
-/** Dragons from stars, found on the map, and in all */
+/** How often a dragon was caught */
+export function timesCaught(progress, id) {
+  return progress.dragons.includes(id) ? progress.catches[id]?.n || 1 : 0;
+}
+
+/** Dragons from stars, found on the map (every catch counts), and in all */
 export function dragonCount(progress) {
   const fromStars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
-  const found = (progress.dragons || []).reduce((a, id) => a + dragonValue(id), 0);
+  const found = (progress.dragons || []).reduce((a, id) => a + dragonValue(id) * (progress.catches?.[id]?.n || 1), 0);
   return { fromStars, found, total: fromStars + found };
 }
 
@@ -291,13 +301,15 @@ export class Dragons {
     this.pops = []; // dragons just caught: a short animation
   }
 
-  get found() {
-    return new Set(this.progress.dragons);
+  /** Caught less than RESPAWN ago, so not on the map now */
+  isAway(id) {
+    const c = this.progress.catches[id];
+    return !!c && Date.now() - c.t < RESPAWN;
   }
 
-  /** How many of each colour there are, and how many of them are found */
+  /** How many of each colour there are, and how many of them were ever found */
   book() {
-    const found = this.found;
+    const found = new Set(this.progress.dragons);
     const book = {};
     for (const kind of Object.keys(KINDS)) book[kind] = { found: 0, total: 0 };
     for (const s of this.spots) {
@@ -315,8 +327,9 @@ export class Dragons {
     for (const s of this.spots) {
       if (Math.abs(s.x - player.x) > reach || Math.abs(s.y - player.y) > reach) continue;
       if (Math.hypot(s.x - player.x, s.y - player.y) > reach) continue;
-      if (this.progress.dragons.includes(s.id)) continue;
-      this.progress.dragons.push(s.id);
+      if (this.isAway(s.id)) continue;
+      this.progress.catches[s.id] = { n: timesCaught(this.progress, s.id) + 1, t: Date.now() };
+      if (!this.progress.dragons.includes(s.id)) this.progress.dragons.push(s.id);
       this.pops.push({ spot: s, t: 0 });
       return s;
     }
@@ -325,7 +338,6 @@ export class Dragons {
 
   /** Draws the dragons in view, upright when the map is turned (angle is the map's turn) */
   draw(ctx, view, time, angle) {
-    const found = this.found;
     // lift: metres up the screen, label: text above the dragon
     const sprite = (s, scale, alpha, lift = 0, label = '') => {
       ctx.save();
@@ -362,8 +374,8 @@ export class Dragons {
       ctx.restore();
     };
     for (const s of this.spots) {
-      if (found.has(s.id)) continue;
       if (s.x < view.minX - SIZE || s.x > view.maxX + SIZE || s.y < view.minY - SIZE || s.y > view.maxY + SIZE) continue;
+      if (this.isAway(s.id)) continue;
       sprite(s, 1, 1);
     }
     // Caught: the dragon grows, flies up and fades, with its worth above it
@@ -378,7 +390,6 @@ export class Dragons {
    * are further away; toMini turns world into screen positions
    */
   drawOnMinimap(ctx, toMini, cx, cy, radius, time) {
-    const found = this.found;
     const edge = radius - 8;
     // Out of hundreds of dragons, pick the ones that can be on the minimap only now and then
     if (Math.abs(time - this.nearTime) > 0.25) {
@@ -388,7 +399,7 @@ export class Dragons {
     const far = [];
     let shown = 0;
     for (const s of this.near) {
-      if (found.has(s.id)) continue;
+      if (this.isAway(s.id)) continue;
       const [x, y] = toMini(s.x, s.y);
       const d = Math.hypot(x - cx, y - cy);
       if (d > edge) {
@@ -407,10 +418,9 @@ export class Dragons {
 
   /** The dragons to find on or just off the minimap, and the closest few of the others */
   nearMinimap(toMini, cx, cy, edge) {
-    const found = this.found;
     const list = [];
     for (const s of this.spots) {
-      if (found.has(s.id)) continue;
+      if (this.isAway(s.id)) continue;
       const [x, y] = toMini(s.x, s.y);
       list.push([Math.hypot(x - cx, y - cy), s]);
     }

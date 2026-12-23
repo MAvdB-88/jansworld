@@ -21,7 +21,7 @@ import { PLACES, MISSIONS, loadProgress, isUnlocked, hasAllCyclingMissions, star
 import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
-import { Dragons, KINDS, dragonCount } from './dragons.js';
+import { Dragons, KINDS, dragonCount, timesCaught } from './dragons.js';
 import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
@@ -997,7 +997,7 @@ function update(dt) {
     const kind = KINDS[found.kind];
     sound.chime();
     storeProgress();
-    const first = progress.dragons.length === 1;
+    const first = progress.dragons.length === 1 && timesCaught(progress, found.id) === 1;
     toast(`🐉 Een ${kind.name} draak! +${kind.value}<small>${first
       ? 'Overal in Gouda zijn draken verstopt: kijk op het kaartje naar de gekleurde stipjes. Met draken koop je auto\'s in de garage!'
       : `Je hebt nu ${walletText(progress)} draken.`}</small>`, first ? 5 : 2.5);
