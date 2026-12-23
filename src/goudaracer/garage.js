@@ -33,13 +33,13 @@ export const CARS = [
     text: 'Enorme wielen! Duwt auto\'s opzij, rijdt er dwars overheen en kan goed door het gras.'
   },
   {
-    id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 300,
+    id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 150,
     text: 'Een gele bus die ook kan varen! Rij zo het water in en vaar onder de bruggen door.'
   }
 ];
 
 export const WINGS = {
-  id: 'monster-wings', car: 'monster', emoji: '🛩️', name: 'Vleugels', price: 150,
+  id: 'monster-wings', car: 'monster', emoji: '🛩️', name: 'Vleugels', price: 350,
   text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt!'
 };
 /** The drone that flies along: see buddy.js */
