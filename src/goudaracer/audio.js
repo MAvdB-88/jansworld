@@ -165,6 +165,30 @@ export function fall() {
   tone(1500, 0, 1.05, { volume: 0.13, endFreq: 260 });
 }
 
+/** A part of the rocket clicks into place */
+export function snap() {
+  tone(520, 0, 0.06, { type: 'square', volume: 0.07, endFreq: 760 });
+  tone(1050, 0.06, 0.18, { type: 'triangle', volume: 0.14 });
+}
+
+/** The rocket takes off, and roars for this many seconds */
+export function ignite(seconds) {
+  tone(70, 0, 1.2, { type: 'sawtooth', volume: 0.16, endFreq: 150 });
+  rush(0, 1.2, { from: 180, to: 900, volume: 0.4 });
+  // In pieces, because every rush fades away
+  for (let t = 0.6; t < seconds; t += 0.6) rush(t, 1, { from: 700, to: 420, volume: 0.2 });
+}
+
+/** A tap that makes the rocket go faster: a higher note the higher it is */
+export function boost(step) {
+  tone(260 + step * 22, 0, 0.09, { type: 'square', volume: 0.04, endFreq: 420 + step * 30 });
+}
+
+/** The rocket has no fire left */
+export function sputter() {
+  for (let i = 0; i < 4; i++) tone(150 - i * 22, i * 0.17, 0.12, { type: 'square', volume: 0.06, endFreq: 70 });
+}
+
 export function splash() {
   rush(0, 0.7, { from: 1800, to: 350, volume: 0.35 });
 }
