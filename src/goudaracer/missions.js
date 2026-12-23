@@ -52,6 +52,7 @@ const KEY = 'goudaracer.progress';
 export function emptyProgress() {
   return {
     player: null, stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese',
+    endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
     rivalSkill: 0 // 0: not raced yet
   };
@@ -69,6 +70,7 @@ export function readProgress(player = null) {
         stars: p.stars || {}, license: !!p.license, licenseShown: !!p.licenseShown, hintShown: !!p.hintShown,
         dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : [],
         cars: Array.isArray(p.cars) ? p.cars.filter((c) => typeof c === 'string') : [],
+        endlessDragons: !!p.endlessDragons,
         car: typeof p.car === 'string' ? p.car : 'cheese',
         flightPacks: Number.isFinite(p.flightPacks) ? p.flightPacks : 0,
         flightUsed: Number.isFinite(p.flightUsed) ? p.flightUsed : 0,

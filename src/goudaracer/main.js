@@ -22,9 +22,11 @@ import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
+import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
-  CARS, WINGS, FLIGHT_PACK, ownsCar, ownsWings, wallet, buyCar, buyWings, buyFlight, flightLeft, useFlight, chosenCar
+  CARS, WINGS, FLIGHT_PACK, ownsCar, ownsWings, wallet, walletText, buyCar, buyWings, buyFlight, flightLeft, useFlight,
+  chosenCar
 } from './garage.js';
 import { Flight } from './flight.js';
 import { People } from './people.js';
@@ -89,6 +91,7 @@ let police;
 let routes;
 let minimap;
 let dragons;
+let treasure;
 let emblems;
 let people;
 let player;
@@ -174,7 +177,7 @@ function showDragonCount() {
   const n = wallet(progress);
   if (n === shownDragons) return;
   const el = $('dragon-count');
-  el.textContent = `🐉 ${n}`;
+  el.textContent = `🐉 ${walletText(progress)}`;
   if (shownDragons >= 0 && n > shownDragons) {
     el.classList.remove('bump');
     void el.offsetWidth; // restart the animation
@@ -190,7 +193,7 @@ function dragonBook() {
   const book = dragons.book();
   const parts = Object.keys(KINDS).filter((k) => book[k].total)
     .map((k) => `<span>${DOTS[k]} ${book[k].found}/${book[k].total}</span>`);
-  return `<div class="book">🐉 ${wallet(progress)} draken ·${parts.join('')}</div>`;
+  return `<div class="book">🐉 ${walletText(progress)} draken ·${parts.join('')}</div>`;
 }
 
 // ---------- Menus ----------
@@ -260,7 +263,7 @@ function showMenu() {
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="free-car"><span class="emoji">${progress.license ? car.emoji : '🔒'}</span><span class="label">Vrij rijden in de ${car.name.toLowerCase()}</span></button>
-    <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Garage</span><span class="stars">🐉 ${wallet(progress)}</span></button>
+    <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Garage</span><span class="stars">🐉 ${walletText(progress)}</span></button>
     <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
     <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
   `, handlers);
@@ -331,7 +334,7 @@ function showGarage(message = '') {
   showDialog(`
     <div class="big">🔧</div>
     <h2>Garage</h2>
-    <div class="license">${message || `Je hebt 🐉 ${coins} ${coins === 1 ? 'draak' : 'draken'} om uit te geven.`}</div>
+    <div class="license">${message || `Je hebt 🐉 ${walletText(progress)} ${coins === 1 ? 'draak' : 'draken'} om uit te geven.`}</div>
     ${rows}
     ${extras}
     <button class="btn primary" id="drive">Rijden in de ${current.name.toLowerCase()}! ${current.emoji}</button>
@@ -358,7 +361,7 @@ function showFlightShop(message = '') {
   showDialog(`
     <div class="big">🛫</div>
     <h2>${left ? `Je kunt nog ${left} m vliegen` : 'Je vliegafstand is op!'}</h2>
-    <div class="license">${message || `Je hebt 🐉 ${coins} draken.`}</div>
+    <div class="license">${message || `Je hebt 🐉 ${walletText(progress)} draken.`}</div>
     <button class="btn ${coins >= FLIGHT_PACK.price ? '' : 'locked'}" id="flight-buy"><span class="emoji">🛫</span><span class="label">${FLIGHT_PACK.metres} m vliegen</span><span class="stars">${FLIGHT_PACK.price} 🐉</span></button>
     ${left && !flight.flying ? '<button class="btn primary" id="flight-go">Opstijgen! 🛫</button>' : ''}
     <button class="btn ${left && !flight.flying ? 'small' : 'primary'}" id="flight-back">Verder rijden ▶</button>
@@ -371,7 +374,7 @@ function showFlightShop(message = '') {
       }
       sound.chime();
       storeProgress();
-      showFlightShop(`🎉 Gekocht! Je hebt nog 🐉 ${wallet(progress)} draken.`);
+      showFlightShop(`🎉 Gekocht! Je hebt nog 🐉 ${walletText(progress)} draken.`);
     },
     'flight-go': () => {
       drive();
@@ -997,7 +1000,13 @@ function update(dt) {
     const first = progress.dragons.length === 1;
     toast(`🐉 Een ${kind.name} draak! +${kind.value}<small>${first
       ? 'Overal in Gouda zijn draken verstopt: kijk op het kaartje naar de gekleurde stipjes. Met draken koop je auto\'s in de garage!'
-      : `Je hebt nu ${wallet(progress)} draken.`}</small>`, first ? 5 : 2.5);
+      : `Je hebt nu ${walletText(progress)} draken.`}</small>`, first ? 5 : 2.5);
+  }
+
+  if (treasure.update(dt, player)) {
+    sound.fanfare();
+    storeProgress();
+    toast('🥚 Het geheime drakenei!<small>Je hebt nu oneindig veel draken! Koop wat je wilt in de garage.</small>', 6);
   }
 
   if (sprint) updateSprint(dt);
@@ -1252,6 +1261,7 @@ function draw(dt) {
   people.draw(ctx, view, time, rotation.angle);
   traffic.draw(ctx, view, time);
   dragons.draw(ctx, view, time, rotation.angle);
+  treasure.draw(ctx, view, time, rotation.angle);
   if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
   police.draw(ctx, time);
   if (playing) together.draw(ctx, time, rotation.angle, flight);
@@ -1358,6 +1368,7 @@ async function init() {
   minimap = renderer.buildMinimap(MINI_SCALE);
   tiles = new MapTiles(renderer, MAP_URL, minimap, MINI_SCALE);
   dragons = new Dragons(map, progress);
+  treasure = new Treasure(map, progress, dragons.sprites);
   emblems = new Emblems(map);
   people = new People(map, renderer);
   const home = placePoint(PLACES.home);
@@ -1387,7 +1398,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together, flight };
+    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight };
   }
 };
 
