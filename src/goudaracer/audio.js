@@ -42,6 +42,18 @@ export function horn() {
   tone(494, 0, 0.45, { type: 'square', volume: 0.05 });
 }
 
+/** Hel-lo! */
+export function hello() {
+  tone(520, 0, 0.14, { type: 'triangle', volume: 0.14, endFreq: 660 });
+  tone(700, 0.16, 0.24, { type: 'triangle', volume: 0.14, endFreq: 520 });
+}
+
+/** A car door */
+export function door() {
+  tone(210, 0, 0.09, { type: 'square', volume: 0.06, endFreq: 120 });
+  tone(95, 0.09, 0.16, { type: 'triangle', volume: 0.25, endFreq: 55 });
+}
+
 export function whistle() {
   tone(2800, 0, 0.25, { volume: 0.12, endFreq: 3000 });
   tone(2800, 0.3, 0.5, { volume: 0.12, endFreq: 2600 });

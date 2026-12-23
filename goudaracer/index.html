@@ -242,7 +242,7 @@
       align-items: flex-end;
       gap: calc(10px * var(--u));
     }
-    /* Those of the drone buddy, and taking off and landing for the monster truck with wings */
+    /* Those of the drone buddy, taking off and landing for the monster truck with wings, and getting out and in */
     #extra-buttons {
       display: flex;
       align-items: center;
@@ -254,6 +254,8 @@
     #lift-btn.busy { opacity: 0.6; }
     #lift-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #lift-left.low { background: rgba(200, 30, 20, 0.8); }
+    #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
+    #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
@@ -399,7 +401,7 @@
     <div id="button-stack">
       <div id="folder-panel" class="hidden">
         <button id="nav-btn" class="round-btn hidden">📍<span>ADRES</span></button>
-        <button id="bell-btn" class="round-btn">🔔<span>BEL</span></button>
+        <button id="bell-btn" class="round-btn"><div id="bell-icon">🔔</div><span id="bell-label">BEL</span></button>
         <button id="reverse-btn" class="round-btn">⬇️<span>ACHTERUIT</span></button>
         <button id="brake-btn" class="round-btn">✋<span>REM</span></button>
       </div>
@@ -412,6 +414,7 @@
           <div id="fly-left" class="pill">0 m</div>
           <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
         </div>
+        <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>
     </div>
     <div id="buttons">

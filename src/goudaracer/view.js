@@ -54,6 +54,8 @@ export class ViewRotation {
   }
 
   update(dt, player) {
+    // On foot you turn all the time: a turning map stays as it is until you ride on
+    if (player.onFoot && this.enabled) return;
     if (Math.abs(wrapAngle(player.angle - this.course)) > STEADY_WOBBLE) {
       this.course = player.angle;
       this.steady = 0;

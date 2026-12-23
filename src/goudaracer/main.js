@@ -30,6 +30,7 @@ import {
   flightLeft, useFlight, chosenCar
 } from './garage.js';
 import { Flight, LIFT_METRES } from './flight.js';
+import { Person } from './person.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -97,7 +98,9 @@ let dragons;
 let treasure;
 let emblems;
 let people;
-let player;
+let player; // what you steer: your vehicle, or yourself on foot
+let parked = null; // on foot: the vehicle you got out of
+let leaving = false; // braking to get out
 let flight; // moves the player: driving, and flying with the monster truck
 let buddy; // the drone that flies along
 let addressDialog;
@@ -411,6 +414,72 @@ function showFlightShop(message = '') {
   });
 }
 
+/** How you travel, also while you are walking around: by bike or by car */
+const travel = () => ((parked || player).isBike ? 'bike' : 'car');
+
+const STEP_IN = 3.2; // metres from the side of your vehicle
+
+/** Is your parked vehicle within reach? */
+const canStepIn = () => !!parked && Math.hypot(parked.x - player.x, parked.y - player.y) < STEP_IN + parked.spec.length / 2;
+
+/** What the button for getting out and in does now, or null when there is nothing to do */
+function stepAction() {
+  if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
+  if (sprint || flight.state !== 'street') return null;
+  return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
+}
+
+/** Out of the vehicle, next to it. Called when it stands still */
+function stepOut() {
+  leaving = false;
+  const { x, y, angle, spec } = player;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const person = new Person(x, y, angle);
+  const beside = spec.width / 2 + 0.9;
+  const ends = spec.length / 2 + 0.9;
+  // The driver's side first
+  const spots = [[0, -beside], [0, beside], [-ends, 0], [ends, 0], [0, -beside - 1], [0, beside + 1]];
+  const spot = spots.map(([u, v]) => [x + c * u - s * v, y + s * u + c * v]).find(([px, py]) => !person.blocked(renderer, px, py, angle));
+  if (!spot) {
+    sound.beep();
+    toast('🚫 Hier is geen plek om uit te stappen!', 2);
+    return;
+  }
+  [person.x, person.y] = spot;
+  person.angle = Math.atan2(person.y - y, person.x - x);
+  parked = player;
+  parked.speed = 0;
+  parked.empty = true;
+  player = person;
+  if (!mission) $('mission-label').textContent = freeLabel();
+  const { recharge } = flight;
+  flight.reset(player, false);
+  flight.recharge = recharge; // getting out does not give the drone new strength
+  rules.reset();
+  sound.door();
+  if (!localStorage.getItem('goudaracer.footHint')) {
+    localStorage.setItem('goudaracer.footHint', '1');
+    toast(`🚶 Je loopt!<small>Zwaai naar de mensen, en zoek draken op plekken waar je niet kunt rijden. ${parked.isBike ? 'Je fiets' : 'Je auto'} blijft hier staan.</small>`, 5);
+  }
+}
+
+function stepIn() {
+  player = parked;
+  player.empty = false;
+  parked = null;
+  if (!mission) $('mission-label').textContent = freeLabel();
+  const { recharge } = flight;
+  flight.reset(player, hasWingsOn(player));
+  flight.recharge = recharge;
+  rules.reset();
+  if (player.isBike) sound.bell();
+  else sound.door();
+}
+
+/** A parked vehicle for crash.collide: it does not give way to someone walking */
+const parkedBody = () => ({ ...parked.body(renderer), mass: 1e9, move: () => false, push: () => {} });
+
 /** Puts the player on the nearest road, for when you landed somewhere without a way out */
 function backToRoad() {
   const hit = map.nearestEdge(player.x, player.y, 600, (e) => e.road.carOK);
@@ -502,7 +571,8 @@ function buddyEvent() {
 /** The label at the top when you are not in a mission or sprint */
 function freeLabel() {
   if (navigating) return `${navigating.emoji} ${navigating.name}`;
-  if (together.active) return together.label(player.isBike ? 'bike' : 'car');
+  if (player.onFoot) return '🚶 Te voet';
+  if (together.active) return together.label(travel());
   return player.isBike ? '🚲 Vrij fietsen' : `${chosenCar(progress).emoji} Vrij rijden`;
 }
 
@@ -524,13 +594,13 @@ function rideOn() {
 /** Follow the drone to a place */
 function navigate(place) {
   rideOn();
-  const p = doorstep(map, place, player.isBike ? 'bike' : 'car');
+  const p = doorstep(map, place, player.onFoot ? 'bike' : travel());
   navigating = place;
   target = { ...p, emoji: place.emoji, name: place.name };
   buddy.guide(target);
   $('mission-label').textContent = freeLabel();
   sound.chime();
-  toast('🚁 Rij maar achter mij aan!', 2.5);
+  toast(player.onFoot ? '🚁 Loop maar achter mij aan!' : '🚁 Rij maar achter mij aan!', 2.5);
 }
 
 function stopNavigating() {
@@ -589,6 +659,8 @@ function start(m, vehicleType, fromPlace = null) {
   rival = null;
   countdown = 0;
   duo = false;
+  parked = null;
+  leaving = false;
   $('place').classList.add('hidden');
   navigating = null;
   const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
@@ -673,8 +745,10 @@ function rideTogether(vehicleType) {
 
 /** Pulled over too often: the police take you to the station, and you ride on from there */
 function toPoliceStation() {
-  const p = placePoint(POLICE_STATION, player.isBike ? 'bike' : 'car');
-  player = new Vehicle(player.type, p.x, p.y, Math.atan2(p.dy, p.dx));
+  const p = placePoint(POLICE_STATION, travel());
+  player = new Vehicle((parked || player).type, p.x, p.y, Math.atan2(p.dy, p.dx));
+  parked = null;
+  leaving = false;
   flight.reset(player, hasWingsOn(player));
   cam.x = player.x;
   cam.y = player.y;
@@ -924,14 +998,22 @@ function pause() {
     <button class="btn primary" id="resume">Verder ▶</button>
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
     ${flight.winged ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
+    ${parked ? `<button class="btn small" id="to-vehicle">${parked.isBike ? '🚲 Terug naar je fiets' : '🚗 Terug naar je auto'}</button>` : ''}
     <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
   `, {
     resume: () => {
       hideDialog();
       mode = 'play';
     },
+    'to-vehicle': () => {
+      stepIn();
+      cam.x = player.x;
+      cam.y = player.y;
+      hideDialog();
+      mode = 'play';
+    },
     // A race against a friend cannot start again on your own
-    ...(duo ? {} : { restart: () => (sprint ? startSprint(sprint) : start(mission, player.isBike ? 'bike' : 'car')) }),
+    ...(duo ? {} : { restart: () => (sprint ? startSprint(sprint) : start(mission, travel())) }),
     flight: () => showFlightShop(),
     menu: showMenu
   });
@@ -977,6 +1059,15 @@ function flyButton() {
   setTimeout(() => mode === 'play' && showFlightShop(), 350);
 }
 input.bindHoldButton($('fly-btn'), flyButton);
+/** Get out of your vehicle, or in again */
+function stepButton() {
+  sound.unlockAudio();
+  if (mode === 'play' && frozen <= 0) stepAction()?.run();
+}
+input.bindHoldButton($('step-btn'), stepButton);
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea')) stepButton();
+});
 /** The drone picks you up, or puts you down */
 function liftButton() {
   sound.unlockAudio();
@@ -1000,6 +1091,11 @@ window.addEventListener('keydown', (e) => {
 });
 input.bindHoldButton($('bell-btn'), () => {
   sound.unlockAudio();
+  if (player?.onFoot) {
+    sound.hello();
+    if (mode === 'play') people.greet(player);
+    return;
+  }
   if (player?.isBike) sound.bell();
   else sound.horn();
   if (mode === 'play') people.ring(player);
@@ -1014,6 +1110,7 @@ const onStreet = () => player.z < 2;
 function playerObstacles() {
   const list = [];
   if (onStreet()) list.push({ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
+  if (parked) list.push({ x: parked.x, y: parked.y, length: parked.spec.length, halfWidth: parked.spec.width / 2 });
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
   if (rival) list.push({ x: rival.v.x, y: rival.v.y, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
   return list;
@@ -1025,7 +1122,8 @@ function movers() {
   const add = (x, y, angle, speed, slideX, slideY, length, width) => list.push({
     x, y, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
   });
-  if (onStreet()) add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
+  if (parked) add(parked.x, parked.y, parked.angle, 0, 0, 0, parked.spec.length, parked.spec.width);
+  if (onStreet() && !player.onFoot) add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
   for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
   if (rival) add(rival.v.x, rival.v.y, rival.v.angle, rival.v.speed, rival.v.slideX, rival.v.slideY, rival.v.spec.length, rival.v.spec.width);
   for (const c of traffic.cars) add(c.x, c.y, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
@@ -1072,11 +1170,15 @@ function update(dt) {
     frozen -= dt;
     flight.update(dt, { brake: true });
   } else {
-    flight.update(dt, input.control(rotation.angle));
+    const ctrl = player.onFoot ? input.walk(rotation.angle) : input.control(rotation.angle);
+    flight.update(dt, leaving ? { brake: true } : ctrl);
+    if (leaving && flight.state !== 'street') leaving = false;
+    else if (leaving && Math.abs(player.speed) < 0.5) stepOut();
   }
   buddy.update(dt, player, flight);
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
+  if (parked) collide(player.body(renderer), parkedBody());
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
   for (const u of onStreet() ? police.units : []) {
     const hit = collide(player.body(renderer), u.body(renderer));
@@ -1087,7 +1189,8 @@ function update(dt) {
 
   // No traffic rules in the air, on roofs or on the water
   if (flight.state !== 'street') rules.leaveRoad();
-  const offence = flight.state === 'street' ? rules.update(dt, player) : null;
+  else if (player.onFoot) rules.walk(player);
+  const offence = flight.state === 'street' && !player.onFoot ? rules.update(dt, player) : null;
   if (offence) {
     police.offence(player);
     sound.whistle();
@@ -1335,6 +1438,17 @@ function drawMinimap() {
       ctx.fill();
     }
   }
+  if (parked) {
+    // Where you left your vehicle, at the edge when out of range
+    const [x, y] = toMini(parked.x, parked.y);
+    const edge = MINI_RADIUS - 12;
+    const d = Math.hypot(x - cx, y - cy);
+    const k = d > edge ? edge / d : 1;
+    ctx.font = '18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(parked.isBike ? '🚲' : '🚗', cx + (x - cx) * k, cy + (y - cy) * k);
+  }
   together.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS);
   // Player arrow
   ctx.translate(cx, cy);
@@ -1368,7 +1482,7 @@ function drawMinimap() {
 function draw(dt) {
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
-  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
   const look = (player.isBike ? 1.2 : 1.0) * player.speed;
@@ -1398,6 +1512,7 @@ function draw(dt) {
   if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
   police.draw(ctx, time);
   if (playing) together.draw(ctx, time, rotation.angle, flight);
+  parked?.draw(ctx, time);
   flight.drawUnder(ctx);
   player.draw(ctx, time);
   flight.drawOver(ctx, rotation.angle);
@@ -1431,6 +1546,23 @@ function updateFlyButton() {
   $('fly-left').classList.toggle('low', left <= 150);
 }
 
+/** The button to get out and in, and the bell: on foot you wave */
+function updateStepButton() {
+  const action = frozen > 0 ? null : stepAction();
+  $('step-btn').classList.toggle('hidden', !action);
+  if (action) {
+    setText($('step-icon'), action.icon);
+    setText($('step-label'), action.label);
+  }
+  $('hud').classList.toggle('on-foot', player.onFoot);
+  const bell = player.onFoot ? '👋' : '🔔';
+  setText($('bell-icon'), bell);
+  setText($('folder-btn').querySelector('[data-for="bell-btn"]'), bell);
+  folder.show('reverse-btn', !player.onFoot);
+  folder.show('brake-btn', !player.onFoot);
+  setText($('bell-label'), player.onFoot ? 'ZWAAI' : player.isBike ? 'BEL' : 'TOETER');
+}
+
 /** The buttons of the drone: lifting, with the metres or the seconds left, and (in the folder) asking for an address */
 function updateDroneButtons() {
   $('drone-box').classList.toggle('hidden', !buddy.active);
@@ -1453,6 +1585,7 @@ function updateHud() {
   if (mode !== 'play') return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
+  updateStepButton();
   updateDroneButtons();
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
@@ -1461,7 +1594,7 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
-  const camera = player.isBike || flight.state !== 'street' ? null : cameras.ahead(player);
+  const camera = player.isBike || player.onFoot || flight.state !== 'street' ? null : cameras.ahead(player);
   $('flitser').classList.toggle('hidden', !camera);
   if (camera) {
     $('flitser').classList.toggle('asleep', camera === 'asleep');
@@ -1565,7 +1698,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating };
+    return { mode, player, parked, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating };
   }
 };
 

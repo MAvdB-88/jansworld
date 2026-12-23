@@ -18,6 +18,7 @@ GoudaRacer. Ticked items are in the game.
 - [x] **Collectibles across the map**: 350 coloured dragons hidden all over Gouda; the nearest ones always show on the minimap.
   A caught dragon is back after 10 minutes.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels. (Rooftop routes are in, for the monster truck with wings.)
+- [x] **Get out and walk**: leave your bike or car anywhere, walk around and wave at people.
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.

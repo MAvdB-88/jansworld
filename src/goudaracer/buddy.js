@@ -144,7 +144,7 @@ export class Buddy {
       if (Math.hypot(player.x - this.x, player.y - this.y) < 1.5) flight.hook();
       return;
     }
-    this.camera = flight.state === 'street' && !player.isBike ? this.cameras.threat(player) : null;
+    this.camera = flight.state === 'street' && !player.isBike && !player.onFoot ? this.cameras.threat(player) : null;
     if (this.camera) {
       this.zap(dt, this.camera);
       return;
@@ -184,7 +184,7 @@ export class Buddy {
       this.routeTimer = REROUTE;
       this.routeBusy = true;
       const request = ++this.request;
-      this.routes.request(player.x, player.y, this.goal.x, this.goal.y, player.isBike ? 'bike' : 'car').then((route) => {
+      this.routes.request(player.x, player.y, this.goal.x, this.goal.y, player.isBike || player.onFoot ? 'bike' : 'car').then((route) => {
         if (request !== this.request) return;
         this.routeBusy = false;
         this.path = route && route.points.length >= 4 ? new Path(route.points) : null;

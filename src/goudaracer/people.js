@@ -11,6 +11,7 @@
 import { F, SIDE } from './map.js';
 import { drawVehicle } from './vehicle.js';
 import { TERRAIN } from './render.js';
+import { drawWalker } from './figures.js';
 
 const WALKERS = 22;
 const CYCLISTS = 14;
@@ -27,6 +28,7 @@ const STREET_KINDS = new Set(['residential', 'service', 'living_street', 'unclas
 const SHIRTS = ['#e8443a', '#3586e8', '#46b84f', '#f5c22e', '#b05ce8', '#ff8a3d', '#1f8a8a', '#f2f2f2', '#2b2b2f', '#ff6fae'];
 const HAIR = ['#3b2414', '#6b4226', '#e8b04a', '#1d1d1d', '#a3522a', '#d9d0c0'];
 const SCARED = ['😱', '😮', '❗', '😲'];
+const GREETING = ['👋', '😊', '😃', '🙂'];
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -239,6 +241,19 @@ export class People {
     }
   }
 
+  /** You wave on foot: everyone close by stops for a moment and says hello; returns how many */
+  greet(v) {
+    let n = 0;
+    for (const p of this.list) {
+      if (p.hop || Math.hypot(p.x - v.x, p.y - v.y) > 9) continue;
+      p.wait = 1.5;
+      p.scared = 1.6;
+      p.face = pick(GREETING);
+      n++;
+    }
+    return n;
+  }
+
   update(dt, centre, movers) {
     // Keep enough people around
     this.list = this.list.filter((p) => Math.abs(p.x - centre.x) < DESPAWN && Math.abs(p.y - centre.y) < DESPAWN);
@@ -323,7 +338,8 @@ export class People {
         drawVehicle(ctx, 'bike', 0, 0, p.angle, { time: p.phase, speed: moving, shirt: p.shirt, helmet: p.helmet, frame: p.frame });
       } else {
         ctx.rotate(p.angle);
-        drawWalker(ctx, p, p.wait > 0 || p.hop ? 0 : p.speed);
+        ctx.scale(1.9, 1.9); // larger than life, so they are easy to spot
+        drawWalker(ctx, p, p.wait > 0 || p.hop ? null : p.phase * p.speed * 5);
       }
       ctx.restore();
       if (p.scared > 0 && p.face) {
@@ -339,39 +355,4 @@ export class People {
       }
     }
   }
-}
-
-/** Someone walking, seen from above, facing +x: feet, shoulders, arms and head */
-function drawWalker(ctx, p, speed) {
-  ctx.scale(1.9, 1.9); // larger than life, so they are easy to spot
-  const step = speed > 0 ? Math.sin(p.phase * speed * 5) * 0.18 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(0.12, 0.12, 0.34, 0.42, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Feet
-  ctx.fillStyle = '#2a2230';
-  ctx.beginPath();
-  ctx.ellipse(step, -0.13, 0.13, 0.08, 0, 0, Math.PI * 2);
-  ctx.ellipse(-step, 0.13, 0.13, 0.08, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Arms swinging the other way
-  ctx.fillStyle = p.shirt;
-  ctx.beginPath();
-  ctx.ellipse(-step * 0.8, -0.33, 0.14, 0.08, 0, 0, Math.PI * 2);
-  ctx.ellipse(step * 0.8, 0.33, 0.14, 0.08, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Shoulders
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 0.18, 0.3, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#2a2230';
-  ctx.lineWidth = 0.04;
-  ctx.stroke();
-  // Head with hair
-  ctx.beginPath();
-  ctx.arc(0.02, 0, 0.16, 0, Math.PI * 2);
-  ctx.fillStyle = p.hair;
-  ctx.fill();
-  ctx.stroke();
 }

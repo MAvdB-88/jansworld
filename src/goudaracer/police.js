@@ -42,7 +42,7 @@ export class Police {
   }
 
   spawn(player) {
-    const type = player.isBike ? 'police-bike' : 'police-car';
+    const type = player.isBike ? 'police-bike' : 'police-car'; // (on foot you cannot break the traffic rules)
     const mode = player.isBike ? 'bike' : 'car';
     for (let attempt = 0; attempt < 30; attempt++) {
       const a = Math.random() * Math.PI * 2;
@@ -117,7 +117,7 @@ export class Police {
       }
 
       // Up in the air or on a roof they cannot reach you
-      u.catch = player.z < 3 && dist < (player.isBike ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
+      u.catch = player.z < 3 && dist < (player.isBike || player.onFoot ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
       if (u.catch > CATCH_TIME) {
         this.reset();
         return 'caught';

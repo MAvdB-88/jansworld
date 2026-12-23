@@ -83,6 +83,15 @@ export class Input {
     };
   }
 
+  /** On foot: you walk the way you push, with the keys too (arrow up is up on the screen) */
+  walk(viewAngle = 0) {
+    const ctrl = this.control(viewAngle);
+    if (this.stick) return ctrl;
+    const dx = ctrl.steer;
+    const dy = (ctrl.back ? 1 : 0) - (ctrl.gas ? 1 : 0);
+    return dx || dy ? { targetAngle: Math.atan2(dy, dx) - viewAngle, throttle: 1 } : { throttle: 0 };
+  }
+
   /** Draws the joystick in screen pixels */
   draw(ctx) {
     if (!this.stick) return;
