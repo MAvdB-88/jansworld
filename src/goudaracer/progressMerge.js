@@ -12,7 +12,7 @@ const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
 // With their maximum. The last three are records on the athletics track: mm/s, cm and cm
 const COUNTERS = {
-  flightPacks: 1000, flightUsed: 1000000, quizDragons: 1000000, lostDragons: 1000000,
+  flightPacks: 1000, flightUsed: 1000000, quizDragons: 1000000, lostDragons: 1000000, rocketBest: 1e12,
   runBest: 20000, jumpBest: 2000, putBest: 5000
 };
 const MAX_CATCHES = 100000; // of one dragon

@@ -42,6 +42,7 @@ import { Jetty } from './lelievlet.js';
 import { drawWind, drawWindDial, windAngle } from './wind.js';
 import { Quiz } from './quiz.js';
 import { DrumLesson } from './drums.js';
+import { Gamma } from './gamma.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -117,6 +118,7 @@ let jetty; // at the scouting, with the lelievlet
 let sailing = null; // sailing the lelievlet: { walker: you, when you came to the jetty on foot }
 let buildings = []; // the ones you can go into: { place, door (on the map), interior, hello, bell, told }
 let trackOnMap; // the athletics track, drawn over the grass
+let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
 let flight; // moves the player: driving, and flying with the monster truck
 let buddy; // the drone that flies along
@@ -565,6 +567,8 @@ function stepAction() {
   if (canSail()) return { icon: '⛵', label: 'ZEILEN', run: goSailing };
   const building = player.onFoot && !mission && buildings.find((b) => b.door.near(player));
   if (building) return { icon: building.place.emoji, label: building.place.enter || 'NAAR BINNEN', run: () => goInside(building) };
+  const atGamma = player.onFoot && !mission && gamma.action(player, enterGamma);
+  if (atGamma) return atGamma;
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
   return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
@@ -709,7 +713,7 @@ function goInside(building) {
 }
 
 function goOutside() {
-  const { door } = buildings.find((b) => b.interior === inside);
+  const { door } = inside === gamma.store ? gamma : buildings.find((b) => b.interior === inside);
   inside = null;
   const p = door.step;
   player.x = p.x;
@@ -812,6 +816,40 @@ function tellAboutBuildings() {
   toast(player.onFoot ? `${emoji} Loop naar ${way} van ${the} om naar binnen te gaan!`
     : `${emoji} Hier is ${the}!<small>Stap uit en loop naar ${way}, dan kun je naar binnen.</small>`, 4);
 }
+
+function enterGamma() {
+  police.reset();
+  sound.setSiren(false);
+  sound.door();
+  inside = gamma.store;
+  gamma.enter(parked);
+}
+
+/** From the end of the mission straight into the shop, with the car outside */
+function missionToGamma() {
+  start(null, 'car', PLACES.gamma);
+  stepOut();
+  if (player.onFoot) enterGamma();
+}
+
+/** What the rocket needs from the game */
+const gammaGame = {
+  showDialog,
+  toast,
+  sound,
+  pause: () => {
+    mode = 'paused';
+    sound.setSiren(false);
+  },
+  play: rideOn,
+  exit: goOutside,
+  best: () => progress.rocketBest || 0,
+  reward: (n, metres) => {
+    progress.quizDragons = (progress.quizDragons || 0) + n;
+    progress.rocketBest = Math.max(progress.rocketBest || 0, metres);
+    storeProgress();
+  }
+};
 
 /** A parked vehicle for crash.collide: it does not give way to someone walking */
 const parkedBody = () => ({ ...parked.body(renderer), mass: 1e9, move: () => false, push: () => {} });
@@ -1324,12 +1362,18 @@ function finishMission() {
     if (building) handlers.enter = () => goInsideAfterMission(building, m);
     nextButton = `${building ? `<button class="btn primary" id="enter">${building.join}</button>` : ''}<p>Je hebt alle missies gedaan! Er komen nog meer aan… 🧀</p>`;
   }
+  let buildButton = '';
+  if (m.id === 'gamma') {
+    buildButton = '<button class="btn primary" id="build">Naar binnen: bouw een raket! 🚀</button>';
+    handlers.build = missionToGamma;
+  }
   showDialog(`
     <div class="big">${starText(stars)}</div>
     <h2>${m.done}</h2>
     <p>Tijd: ${formatTime(total)}${penalty ? ` (waarvan ${penalty} s straftijd)` : ''}<br>
     ${late ? 'Net te laat… probeer het nog eens voor 3 sterren!' : 'Precies op tijd!'}</p>
     ${earned ? `<p>🐉 Je verdient ${earned} ${earned === 1 ? 'draak' : 'draken'} voor je sterren!</p>` : ''}
+    ${buildButton}
     ${nextButton}
     ${m.to === 'scouting' ? '<button class="btn small" id="sail">Zeilen in de lelievlet! ⛵</button>' : ''}
     <button class="btn small" id="again">Nog een keer</button>
@@ -1606,6 +1650,7 @@ function update(dt) {
   tellAboutScouting();
   tellAboutWind(dt);
   updateGarage();
+  if (!mission && !sprint && toastTimer <= 0) gamma.tell(player);
 
   const found = dragons.update(dt, player);
   if (found) {
@@ -1872,6 +1917,10 @@ function drawMinimap() {
 }
 
 function draw(dt) {
+  if (gamma.stage.open) { // building or launching the rocket fills the screen
+    gamma.stage.draw(dt);
+    return;
+  }
   if (drums.open) return; // it fills the screen
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
@@ -1901,6 +1950,7 @@ function draw(dt) {
   trackOnMap.draw(ctx, view);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   for (const { door } of buildings) door.draw(ctx, view, time, rotation.angle, player);
+  gamma.draw(ctx, view, time, rotation.angle, player);
   jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
   if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
   if (!mission && !sprint) garages.draw(ctx, view, time, rotation.angle);
@@ -2068,6 +2118,7 @@ async function init() {
   treasure = new Treasure(map, progress, dragons.sprites);
   emblems = new Emblems(map);
   people = new People(map, renderer);
+  gamma = new Gamma(map, $('stage'), gammaGame);
   jetty = new Jetty(map);
   garages = new GarageStops(map, garageSpot);
   trackOnMap = new TrackOnMap(map);
@@ -2128,7 +2179,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, toGarage };
   }
 };
 
