@@ -1,4 +1,7 @@
-/** The front door of a building you can go into (school.js, pool.js) or of the athletics track, drawn on the map with a bouncing arrow above it. */
+/**
+ * The front door of a building you can go into (school.js, pool.js, spinnerij.js), or the gate of the athletics track
+ * (athletics.js), drawn on the map with a bouncing sign above it.
+ */
 
 import { roundRect } from './vehicle.js';
 

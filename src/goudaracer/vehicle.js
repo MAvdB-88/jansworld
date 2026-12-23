@@ -7,6 +7,7 @@ import { TERRAIN } from './render.js';
 import { circleRow } from './crash.js';
 import { drawWings } from './wings.js';
 import { drawWaterBus } from './waterbus.js';
+import { drawLelievlet } from './lelievletLook.js';
 import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
@@ -18,6 +19,8 @@ export const SPECS = {
   monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000 },
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
+  // The sailing boat of the scouting, only on the water (lelievlet.js)
+  lelievlet: { length: 6, width: 2.1, maxSpeed: 9, accel: 3, brake: 6, reverse: 1.8, drag: 1.3, radius: 1, mass: 900 },
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
   'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95, mass: 1300 }
 };
@@ -370,6 +373,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     drawBike(ctx, type === 'police-bike', opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
   else if (type === 'waterbus') drawWaterBus(ctx, opts);
+  else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });
   else if (type === 'monster') drawMonster(ctx, { ...opts, angle });
   else {
     if (opts.squash) {

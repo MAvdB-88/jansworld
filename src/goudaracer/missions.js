@@ -56,7 +56,7 @@ export function emptyProgress() {
     catches: {}, // when and how often each dragon was caught (dragons.js)
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
-    quizDragons: 0, lostDragons: 0, // won in the quiz at school, and lost to an angry teacher
+    quizDragons: 0, lostDragons: 0, // won in the quiz at school and in the drum lesson, and lost to an angry teacher
     runBest: 0, jumpBest: 0, putBest: 0, // records on the athletics track (athletics.js)
     sport: {}, // your level in each event there, kept on this device only
     rivalSkill: 0 // 0: not raced yet
