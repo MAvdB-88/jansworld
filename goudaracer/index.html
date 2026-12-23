@@ -189,32 +189,81 @@
     }
     .round-btn span { font-size: max(8px, calc(13px * var(--u))); margin-top: calc(4px * var(--u)); }
     .round-btn.down { background: rgba(255, 255, 255, 0.4); transform: scale(0.94); }
-    /* Above the other buttons: those of the drone buddy, taking off and landing for the monster truck with wings, and getting out and in */
-    #extra-buttons {
+    /* The folder: a round button with the pictures of the buttons in it, like a folder of apps on a phone */
+    #folder-btn {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      place-content: center;
+      place-items: center;
+      gap: calc(5px * var(--u));
+      background: rgba(0, 0, 0, 0.55);
+      position: relative;
+    }
+    #folder-btn i {
+      width: max(15px, calc(25px * var(--u)));
+      height: max(15px, calc(25px * var(--u)));
+      border-radius: 32%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: max(10px, calc(17px * var(--u)));
+      font-style: normal;
+    }
+    /* Without the address there are three: the bell in the middle, above the other two */
+    #folder-btn .hidden + i { grid-column: span 2; }
+    #folder-btn.open i { visibility: hidden; }
+    #folder-btn.open::after {
+      content: "✕";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #folder-panel {
+      display: flex;
+      gap: calc(14px * var(--u));
+      padding: calc(12px * var(--u));
+      border-radius: calc(56px * var(--u));
+      background: rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+      transform-origin: bottom right;
+      animation: unfold 0.15s ease-out;
+    }
+    @keyframes unfold { from { transform: scale(0.4); opacity: 0; } }
+    #folder-btn [data-for="bell-btn"] { background: rgba(255, 255, 255, 0.3); }
+    /* Above the folder: the extra buttons, and above those the opened folder, so it never covers them */
+    #button-stack {
       position: absolute;
       right: calc(env(safe-area-inset-right, 0px) + 16px * var(--u));
       bottom: calc(env(safe-area-inset-bottom, 0px) + 30px * var(--u) + max(50px, calc(86px * var(--u))));
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: calc(10px * var(--u));
+    }
+    /* Those of the drone buddy, taking off and landing for the monster truck with wings, and getting out and in */
+    #extra-buttons {
       display: flex;
       align-items: center;
       gap: calc(10px * var(--u));
     }
     #fly-box, #drone-box { display: flex; align-items: center; gap: calc(10px * var(--u)); }
-    #nav-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
+    #nav-btn, #folder-btn [data-for="nav-btn"] { background: rgba(242, 140, 40, 0.85); }
     #lift-btn { background: rgba(30, 140, 190, 0.85); pointer-events: auto; }
     #lift-btn.busy { opacity: 0.6; }
     #lift-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #lift-left.low { background: rgba(200, 30, 20, 0.8); }
     #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
-    #hud.inside #speedo, #hud.inside #street, #hud.inside #extra-buttons, #hud.inside #buttons, #hud.inside #view-btn,
+    #hud.inside #speedo, #hud.inside #street, #hud.inside #button-stack, #hud.inside #buttons, #hud.inside #view-btn,
     #hud.inside #wanted { display: none; }
     #hud.inside #toast { top: auto; bottom: 7%; }
-    #hud.on-foot #reverse-btn, #hud.on-foot #brake-btn { display: none; }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
-    #brake-btn { background: rgba(200, 30, 20, 0.6); }
-    #reverse-btn { background: rgba(30, 90, 200, 0.6); }
+    #brake-btn, #folder-btn [data-for="brake-btn"] { background: rgba(200, 30, 20, 0.7); }
+    #reverse-btn, #folder-btn [data-for="reverse-btn"] { background: rgba(30, 90, 200, 0.7); }
     #reverse-btn span, #lift-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #attribution {
       position: fixed;
@@ -357,22 +406,27 @@
     </div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
-    <div id="extra-buttons">
-      <div id="drone-box" class="hidden">
-        <div id="lift-left" class="pill hidden">100 m</div>
-        <button id="lift-btn" class="round-btn"><div id="lift-icon">🪝</div><span id="lift-label">OPTILLEN</span></button>
-        <button id="nav-btn" class="round-btn">📍<span>ADRES</span></button>
+    <div id="button-stack">
+      <div id="folder-panel" class="hidden">
+        <button id="nav-btn" class="round-btn hidden">📍<span>ADRES</span></button>
+        <button id="bell-btn" class="round-btn"><div id="bell-icon">🔔</div><span id="bell-label">BEL</span></button>
+        <button id="reverse-btn" class="round-btn">⬇️<span>ACHTERUIT</span></button>
+        <button id="brake-btn" class="round-btn">✋<span>REM</span></button>
       </div>
-      <div id="fly-box" class="hidden">
-        <div id="fly-left" class="pill">0 m</div>
-        <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+      <div id="extra-buttons">
+        <div id="drone-box" class="hidden">
+          <div id="lift-left" class="pill hidden">100 m</div>
+          <button id="lift-btn" class="round-btn"><div id="lift-icon">🪝</div><span id="lift-label">OPTILLEN</span></button>
+        </div>
+        <div id="fly-box" class="hidden">
+          <div id="fly-left" class="pill">0 m</div>
+          <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+        </div>
+        <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>
-      <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
     </div>
     <div id="buttons">
-      <button id="bell-btn" class="round-btn"><div id="bell-icon">🔔</div><span id="bell-label">BEL</span></button>
-      <button id="reverse-btn" class="round-btn">⬇️<span>ACHTERUIT</span></button>
-      <button id="brake-btn" class="round-btn">✋<span>REM</span></button>
+      <button id="folder-btn" class="round-btn" aria-label="Meer knoppen" aria-expanded="false"><i data-for="nav-btn" class="hidden">📍</i><i data-for="bell-btn">🔔</i><i data-for="reverse-btn">⬇️</i><i data-for="brake-btn">✋</i></button>
     </div>
   </div>
   <div id="attribution">Kaart © OpenStreetMap-bijdragers</div>

@@ -15,6 +15,7 @@ import { Rules, offenceMessage } from './rules.js';
 import { SpeedCameras } from './cameras.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
+import { ButtonFolder } from './buttonFolder.js';
 import { RouteService } from './routeService.js';
 import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
@@ -1147,6 +1148,8 @@ $('view-btn').addEventListener('click', (e) => {
   toast(on ? '🧭 De kaart draait mee!<small>Na een bocht draait hij rustig met je mee.</small>' : '🧭 Noorden boven<small>De kaart staat weer stil.</small>', 2.5);
 });
 showRotation();
+// The bell, the brake, backing up and asking for an address are together in a folder
+const folder = new ButtonFolder(input, $('folder-btn'), $('folder-panel'));
 input.bindHoldButton($('brake-btn'), () => {
   input.brakeButton = true;
 }, () => {
@@ -1183,7 +1186,7 @@ input.bindHoldButton($('lift-btn'), liftButton);
 input.bindHoldButton($('nav-btn'), () => {
   sound.unlockAudio();
   setTimeout(askAddress, 350);
-});
+}, () => folder.close());
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea')) return;
   const key = e.key.toLowerCase();
@@ -1675,15 +1678,19 @@ function updateStepButton() {
     setText($('step-label'), action.label);
   }
   $('hud').classList.toggle('on-foot', player.onFoot);
-  setText($('bell-icon'), player.onFoot ? '👋' : '🔔');
+  const bell = player.onFoot ? '👋' : '🔔';
+  setText($('bell-icon'), bell);
+  setText($('folder-btn').querySelector('[data-for="bell-btn"]'), bell);
+  folder.show('reverse-btn', !player.onFoot);
+  folder.show('brake-btn', !player.onFoot);
   setText($('bell-label'), player.onFoot ? 'ZWAAI' : player.isBike ? 'BEL' : 'TOETER');
 }
 
-/** The buttons of the drone: lifting, with the metres or the seconds left, and asking for an address */
+/** The buttons of the drone: lifting, with the metres or the seconds left, and (in the folder) asking for an address */
 function updateDroneButtons() {
   $('drone-box').classList.toggle('hidden', !buddy.active);
+  folder.show('nav-btn', buddy.active && !mission && !sprint);
   if (!buddy.active) return;
-  $('nav-btn').classList.toggle('hidden', !!(mission || sprint));
   const up = flight.state === 'lift';
   const tired = flight.recharge > 0;
   setText($('lift-icon'), up ? '🪂' : tired ? '🔋' : '🪝');
