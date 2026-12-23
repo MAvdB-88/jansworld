@@ -15,7 +15,8 @@ const ID = /^[a-z0-9_-]{1,40}$/i;
 export function cleanProgress(p) {
   const out = { stars: {} };
   const stars = p && typeof p.stars === 'object' && p.stars ? p.stars : {};
-  for (const [id, n] of Object.entries(stars).slice(0, MAX_MISSIONS)) {
+  // Sorted, so the same stars earned in another order are still the same progress
+  for (const [id, n] of Object.entries(stars).sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, MAX_MISSIONS)) {
     const v = Math.floor(Number(n));
     if (ID.test(id) && v >= 1) out.stars[id] = Math.min(3, v);
   }

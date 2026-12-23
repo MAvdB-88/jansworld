@@ -17,9 +17,9 @@ import { Police } from './police.js';
 import { Input } from './input.js';
 import { RouteService } from './routeService.js';
 import { ViewRotation } from './view.js';
-import { PLACES, MISSIONS, loadProgress, saveProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
+import { PLACES, MISSIONS, loadProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
 import { CloudSave } from './cloudSave.js';
-import { mergeProgress, sameProgress } from './progressMerge.js';
+import { ProgressKeeper } from './progressKeeper.js';
 import { showAccount } from './accountDialog.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { Emblems } from './emblems.js';
@@ -158,23 +158,10 @@ const starText = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
 
 // ---------- Saving ----------
 
-/** Saves on this device and, when logged in, in the cloud */
-function storeProgress() {
-  saveProgress(progress);
-  syncProgress();
-}
-
-/** Combines this device's progress with the cloud save; resolves true when that worked */
-async function syncProgress() {
-  const saved = await cloud.sync(progress);
-  if (!saved) return false;
-  if (!sameProgress(progress, saved)) {
-    Object.assign(progress, mergeProgress(progress, saved));
-    saveProgress(progress);
-    if (mode === 'menu' && !together.active) showMenu(); // stars or missions earned on another device
-  }
-  return true;
-}
+const keeper = new ProgressKeeper(progress, cloud, () => {
+  if (mode === 'menu' && !together.active) showMenu(); // stars or missions earned on another device
+});
+const storeProgress = () => keeper.store();
 
 function progressSummary() {
   const stars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
@@ -212,12 +199,9 @@ function account() {
     cloud,
     showDialog,
     back: showMenu,
-    syncNow: syncProgress,
+    syncNow: () => keeper.sync(),
     summary: progressSummary,
-    resetLocal: () => {
-      Object.assign(progress, { stars: {}, license: false, licenseShown: false, dragons: [], cars: [], car: 'cheese', rivalSkill: 0 });
-      saveProgress(progress);
-    }
+    resetLocal: () => keeper.reset()
   });
 }
 
@@ -310,7 +294,7 @@ function showGarage(message = '') {
     handlers[`car-${c.id}`] = () => {
       if (owned) {
         progress.car = c.id;
-        saveProgress(progress);
+        storeProgress();
         showGarage(`${c.emoji} Je rijdt nu in de ${c.name.toLowerCase()}!`);
       } else if (buyCar(progress, c.id)) {
         sound.fanfare();
@@ -1130,8 +1114,8 @@ function setText(el, text) {
 
 let bellRung = false;
 function updateHud() {
+  showDragonCount(); // also behind the screen that says how many dragons your stars earned
   if (mode !== 'play') return;
-  showDragonCount();
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
@@ -1217,7 +1201,8 @@ async function init() {
     history.replaceState(null, '', location.pathname);
     together.joinFromLink(raceCode);
   }
-  syncProgress(); // brings in what was earned on another device
+  keeper.watch();
+  keeper.sync(); // brings in what was earned on another device
   requestAnimationFrame(frame);
 }
 
