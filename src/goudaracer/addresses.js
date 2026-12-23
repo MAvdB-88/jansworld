@@ -142,7 +142,10 @@ export class AddressBook {
 }
 
 export class AddressDialog {
-  /** deps: { showDialog(html, handlers), go(place), stop(), close(), going(): the name of where you are going, or '' } */
+  /**
+   * deps: { showDialog(html, handlers), go(place), stop(), close(), going(): the name of where you are going, or '',
+   * garage(): the nearest garage, always the first choice }
+   */
   constructor(book, deps) {
     this.book = book;
     this.deps = deps;
@@ -170,7 +173,7 @@ export class AddressDialog {
     input.addEventListener('input', () => this.showResults());
     input.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
-      const [first] = this.book.search(input.value);
+      const [first] = this.search(input.value);
       if (first) this.pick(first);
     });
     this.showResults();
@@ -181,8 +184,15 @@ export class AddressDialog {
       this.showNumbers(street);
       return;
     }
-    this.recent = [place, ...this.recent.filter((p) => p.name !== place.name)].slice(0, MAX_RECENT);
+    if (!place.garage) this.recent = [place, ...this.recent.filter((p) => p.name !== place.name)].slice(0, MAX_RECENT);
     this.deps.go(place);
+  }
+
+  /** The nearest garage comes first when you type "garage" */
+  search(text) {
+    const word = plain(text);
+    const results = this.book.search(text);
+    return word.length > 1 && 'garage'.startsWith(word) ? [{ place: this.deps.garage() }, ...results] : results;
   }
 
   showResults() {
@@ -194,11 +204,11 @@ export class AddressDialog {
     if (!text) {
       note.textContent = 'Typ een straat, of tik op een plek:';
       const names = new Set(this.recent.map((p) => p.name));
-      const places = [...this.recent, ...this.book.favourites.filter((p) => !names.has(p.name))];
+      const places = [this.deps.garage(), ...this.recent, ...this.book.favourites.filter((p) => !names.has(p.name))];
       this.fill(box, places.map((place) => ({ place })), 'chips');
       return;
     }
-    const results = this.book.search(text);
+    const results = this.search(text);
     note.textContent = results.length ? '' : this.book.streets ? '🤔 Die straat ken ik niet. Kijk nog eens goed?' : '⏳ Adresboek laden…';
     this.fill(box, results, '');
   }
@@ -209,9 +219,9 @@ export class AddressDialog {
       const button = document.createElement('button');
       button.className = 'btn';
       const { place, street } = item;
-      const town = street && !street.home ? ` <small>${esc(street.town)}</small>` : '';
+      const extra = place?.garage ? 'de dichtstbijzijnde' : street && !street.home ? street.town : '';
       button.innerHTML = `<span class="emoji">${place ? place.emoji : '🛣️'}</span>
-        <span class="label">${esc((place || street).name)}${town}</span>${street ? '<span class="stars">nummer ›</span>' : ''}`;
+        <span class="label">${place?.garage ? 'Garage' : esc((place || street).name)}${extra && ` <small${place ? ' style="display:block"' : ''}>${esc(extra)}</small>`}</span>${street ? '<span class="stars">nummer ›</span>' : ''}`;
       button.addEventListener('click', () => this.pick(item));
       return button;
     }));

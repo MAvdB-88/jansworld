@@ -335,7 +335,7 @@ export class Buddy {
 }
 
 /** The drone from above, flying to the right: four rotors and a friendly face. busy: its lights are on */
-function drawDrone(ctx, time, busy) {
+export function drawDrone(ctx, time, busy) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // Arms

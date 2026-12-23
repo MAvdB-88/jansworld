@@ -30,6 +30,7 @@ import {
   flightLeft, useFlight, chosenCar, loseDragons, BIKE, chosenRide, chooseRide
 } from './garage.js';
 import { GarageStops } from './garageStops.js';
+import { GarageHall } from './garageHall.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
 import { Interior } from './interior.js';
@@ -116,6 +117,7 @@ let addressDialog;
 let navigating = null; // the place the drone shows the way to, or null
 let garages; // the garages on the map
 let garage = null; // the one you are at, or null
+let garageHall; // the inside, the same for every garage
 let toGarage = null; // the one the yellow line shows the way to, or null
 let mode = 'loading'; // loading, menu, play, paused, done
 let mission = null; // current mission, or null when riding freely
@@ -326,29 +328,24 @@ function showMenu() {
   `, handlers);
 }
 
-/** At a garage on the map: buying, and choosing what you ride on from here */
+/** The shop inside a garage. What you buy stands in the garage, to get into */
 function showGarage(message = '') {
   mode = 'paused';
   sound.setSiren(false);
-  const current = chosenRide(progress);
   const coins = wallet(progress);
-  const handlers = { drive: leaveGarage, walk: rideOn };
+  const handlers = { back: rideOn };
   const rows = [BIKE, ...CARS].map((c) => {
     const owned = c === BIKE || ownsCar(progress, c.id);
     let action;
-    if (c === current) action = '✅ Gekozen';
-    else if (owned) action = 'Kiezen';
+    if (owned) action = '✅ Van jou';
     else if (coins >= c.price) action = `Koop: ${c.price} 🐉`;
     else action = `🔒 ${c.price} 🐉`;
     handlers[`car-${c.id}`] = () => {
-      if (owned) {
-        chooseRide(progress, c.id);
-        storeProgress();
-        showGarage(`${c.emoji} De ${c.name.toLowerCase()} staat voor je klaar!`);
-      } else if (buyCar(progress, c.id)) {
+      if (owned) showGarage(`${c.emoji} De ${c.name.toLowerCase()} staat hier in de garage. Loop erheen en stap in!`);
+      else if (buyCar(progress, c.id)) {
         sound.fanfare();
         storeProgress();
-        showGarage(`🎉 Gekocht! Je hebt nu een ${c.name.toLowerCase()}!`);
+        showGarage(`🎉 Gekocht! De ${c.name.toLowerCase()} staat voor je klaar in de garage. Loop erheen en stap in!`);
       } else {
         showGarage(`Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor de ${c.name.toLowerCase()}. Zoek ze op de kaart of haal sterren!`);
       }
@@ -412,39 +409,75 @@ function showGarage(message = '') {
     ${rows}
     ${buddyRow}
     ${extras}
-    <button class="btn primary" id="drive">${current === BIKE ? 'Fietsen!' : `Rijden in de ${current.name.toLowerCase()}!`} ${current.emoji}</button>
-    ${player.onFoot ? '<button class="btn small" id="walk">Verder lopen 🚶</button>' : ''}
+    <button class="btn primary" id="back">Terug naar de garage 🔧</button>
   `, handlers);
 }
 
+/** What you can do inside a garage */
+const garageEvents = {
+  take: (item) => {
+    if (item !== BIKE && !progress.license) {
+      sound.beep();
+      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle fietsmissies, dan mag je hierin rijden.</small>', 3.5);
+      return;
+    }
+    chooseRide(progress, item.id);
+    storeProgress();
+    rideOut();
+  },
+  shop: () => {
+    if (!progress.license) {
+      sound.beep();
+      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle fietsmissies, dan mag je hier auto\'s kopen.</small>', 3.5);
+      return;
+    }
+    mode = 'paused';
+    // After a moment, so the finger that walked here does not press a button in the shop
+    setTimeout(() => {
+      if (mode !== 'paused' || inside !== garageHall) return;
+      showGarage();
+      $('dialog').scrollTop = 0;
+    }, 300);
+  },
+  exit: leaveGarage
+};
+
 /** Out of the garage, on what you chose there */
-function leaveGarage() {
+function rideOut() {
   const { type } = chosenRide(progress);
   if (player.type !== type) {
     // It stands on the street in front of the garage: there is always room
     const { spot } = garage || garages.nearest(player);
     putInVehicle(type, spot.x, spot.y, Math.atan2(spot.dy, spot.dx));
-    if (type === 'bike') sound.bell();
-    else sound.door();
-  } else if (flight.winged !== hasWingsOn(player)) flight.reset(player, hasWingsOn(player)); // the wings are on
+  }
+  if (type === 'bike') sound.bell();
+  else sound.door();
+  leaveGarage();
+}
+
+/** Out of the garage, the way you came: on foot or in your vehicle, with what you bought for it */
+function leaveGarage() {
+  inside = null;
+  if (flight.winged !== hasWingsOn(player)) flight.reset(player, hasWingsOn(player)); // the wings are on
   if (buddy.active !== takesBuddy()) {
     stopNavigating();
     buddy.reset(player, takesBuddy());
   }
+  rules.reset();
   $('mission-label').textContent = freeLabel();
-  rideOn();
 }
 
-/** The garage button; after a moment, so the same tap does not press a button in the garage */
+/** The garage button: you walk in, and your vehicle waits until you come out */
 function garageButton() {
   sound.unlockAudio();
-  setTimeout(() => {
-    if (!outside() || !garage) return;
-    if (progress.license) {
-      showGarage();
-      $('dialog').scrollTop = 0;
-    } else toast('🔒 Eerst je rijbewijs halen!<small>Doe alle fietsmissies, dan mag je hier een auto kiezen.</small>', 3.5);
-  }, 350);
+  if (!outside() || !garage || frozen > 0) return;
+  leaving = false;
+  player.speed = 0;
+  garageHall.name = garage.name;
+  goInside({
+    place: { emoji: '🔧', name: escapeHtml(garage.name) }, interior: garageHall, bell: sound.door,
+    hello: 'Loop naar een voertuig en stap in! Bij de monteur kun je er meer kopen.'
+  });
 }
 
 /** The yellow line to the nearest garage */
@@ -479,7 +512,7 @@ function updateGarage() {
     stopGuiding();
     sound.chime();
   }
-  toast(`🔧 ${escapeHtml(garage.name)}<small>${progress.license ? 'Druk op GARAGE om een ander voertuig te kiezen.' : 'Met een rijbewijs kun je hier een auto kiezen.'}</small>`, 3);
+  toast(`🔧 ${escapeHtml(garage.name)}<small>Druk op GARAGE om naar binnen te gaan.</small>`, 3);
 }
 
 function tooFewForFlight() {
@@ -553,6 +586,7 @@ function updateSailing(dt) {
 
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
+  if (inside) return inside.action || null; // getting into a vehicle in the garage
   const building = player.onFoot && !mission && buildings.find((b) => b.door.near(player));
   if (building) return { icon: building.place.emoji, label: 'NAAR BINNEN', run: () => goInside(building) };
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
@@ -608,7 +642,7 @@ function stepIn() {
   else sound.door();
 }
 
-// ---------- Inside the school and the swimming pool ----------
+// ---------- Inside a building ----------
 
 const outside = () => mode === 'play' && !inside;
 
@@ -822,7 +856,7 @@ function rideOn() {
 function navigate(place) {
   rideOn();
   stopGuiding();
-  const p = doorstep(map, place, player.onFoot ? 'bike' : travel());
+  const p = place.garage ? { x: place.x, y: place.y } : doorstep(map, place, player.onFoot ? 'bike' : travel());
   navigating = place;
   target = { ...p, emoji: place.emoji, name: place.name };
   buddy.guide(target);
@@ -1237,7 +1271,7 @@ function pause() {
     <h2>Pauze</h2>
     <button class="btn primary" id="resume">Verder ▶</button>
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
-    ${flight.winged ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
+    ${flight.winged && !inside ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
     ${mission || sprint || inside || !progress.license ? '' : `<button class="btn small" id="to-garage">${toGarage ? '🔧 Stop met de weg wijzen' : '🔧 Wijs de weg naar een garage'}</button>`}
     ${parked ? `<button class="btn small" id="to-vehicle">${parked.isBike ? '🚲 Terug naar je fiets' : '🚗 Terug naar je auto'}</button>` : ''}
     <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
@@ -1309,7 +1343,7 @@ input.bindHoldButton($('fly-btn'), flyButton);
 /** Get out of your vehicle, or in again */
 function stepButton() {
   sound.unlockAudio();
-  if (outside() && frozen <= 0) stepAction()?.run();
+  if (mode === 'play' && frozen <= 0) stepAction()?.run();
 }
 input.bindHoldButton($('step-btn'), stepButton);
 input.bindHoldButton($('garage-btn'), garageButton);
@@ -1497,11 +1531,11 @@ function update(dt) {
   if (navigating) {
     routeLine = flight.state === 'air' ? null : buddy.line;
     if (arrived()) {
-      const { name } = navigating;
+      const { name, garage: atGarage } = navigating;
       stopNavigating();
       sound.fanfare();
       buddy.say('We zijn er!', 4);
-      toast(`🎉 We zijn er!<small>${name.replace(/[&<>"]/g, '')}</small>`, 4);
+      toast(`🎉 We zijn er!<small>${name.replace(/[&<>"]/g, '')}${atGarage ? '. Druk op GARAGE om naar binnen te gaan.' : ''}</small>`, 4);
     }
   }
 
@@ -1851,7 +1885,10 @@ let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   $('hud').classList.toggle('inside', !!inside);
-  if (inside) setText($('mission-label'), inside.label);
+  if (inside) {
+    setText($('mission-label'), inside.label);
+    updateStepButton();
+  }
   if (mode !== 'play' || inside) return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
@@ -1931,6 +1968,7 @@ async function init() {
   emblems = new Emblems(map);
   people = new People(map, renderer);
   garages = new GarageStops(map, garageSpot);
+  garageHall = new GarageHall(progress, garageEvents);
   buildings = [
     {
       place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, schoolEvents), bell: sound.schoolBell,
@@ -1954,7 +1992,11 @@ async function init() {
       rideOn();
     },
     close: rideOn,
-    going: () => navigating?.name || ''
+    going: () => navigating?.name || '',
+    garage: () => {
+      const { name, spot } = garages.nearest(player);
+      return { x: spot.x, y: spot.y, name, emoji: '🔧', garage: true };
+    }
   });
   cam.x = player.x;
   cam.y = player.y;
@@ -1979,7 +2021,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, inside, buildings, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, inside, buildings, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, garageHall, toGarage };
   }
 };
 
