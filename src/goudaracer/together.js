@@ -23,9 +23,8 @@ function formatTime(t) {
 
 export class Together {
   /**
-   * deps: showDialog(html, handlers), back() to the menu, ride(vehicle) starts riding ('bike' or 'car'),
-   * toast(html, seconds), name() your name, canDrive() whether you may drive a car, car() the car you
-   * drive ({ emoji, name }), race(sprint) starts a race (countdown included)
+   * deps: showDialog(html, handlers), back() to the menu, ride() starts riding freely, toast(html, seconds), name() your
+   * name, car() the car you drive in races ({ emoji, name }), vehicle() what you ride freely on, race(sprint) starts a race (countdown included)
    */
   constructor(deps) {
     this.deps = deps;
@@ -185,15 +184,14 @@ export class Together {
     else status = client.isHost ? `🎉 ${esc(other.name)} doet mee! Kies een race:` : `🎉 Je rijdt samen met ${esc(host?.name || other.name)}!<br>${esc(host?.name || other.name)} kiest een race…`;
     let races = '';
     const handlers = {
-      'tg-bike': () => this.ride('bike'),
+      'tg-ride': () => this.ride(),
       'tg-stop': () => {
         this.leave();
         this.deps.back();
       }
     };
     const car = this.deps.car();
-    const canDrive = this.deps.canDrive();
-    if (canDrive) handlers['tg-car'] = () => this.ride('car');
+    const now = this.deps.vehicle();
     if (client.isHost && other) {
       races = SPRINTS.map((sp) => {
         const from = LANDMARKS[sp.from];
@@ -220,8 +218,7 @@ export class Together {
       <div class="license" id="tg-status">${status}</div>
       ${races}
       ${races ? '<h3 class="group">Of rij gewoon samen rond</h3>' : ''}
-      <button class="btn ${races ? '' : 'primary'}" id="tg-bike"><span class="emoji">🚲</span><span class="label">Samen fietsen</span></button>
-      ${canDrive ? `<button class="btn" id="tg-car"><span class="emoji">${car.emoji}</span><span class="label">Samen rijden in de ${esc(car.name.toLowerCase())}</span></button>` : ''}
+      <button class="btn ${races ? '' : 'primary'}" id="tg-ride"><span class="emoji">${now.emoji}</span><span class="label">${now.type === 'bike' ? 'Samen fietsen' : `Samen rijden in de ${esc(now.name.toLowerCase())}`}</span></button>
       <button class="btn small" id="tg-stop">Stoppen</button>
     `, handlers);
   }
@@ -242,11 +239,11 @@ export class Together {
     }
   }
 
-  ride(vehicle) {
+  ride() {
     this.inLobby = false;
     this.inResult = false;
     this.racing = false;
-    this.deps.ride(vehicle);
+    this.deps.ride();
   }
 
   startRace(race) {

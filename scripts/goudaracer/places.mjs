@@ -4,7 +4,7 @@
 
 // In order of importance: when two emblems would overlap, the later kind moves the most
 export const PLACE_KINDS = ['hospital', 'pool', 'station', 'police', 'fire', 'church', 'cheese', 'townhall', 'museum',
-  'theatre', 'cinema', 'windmill', 'library', 'school', 'supermarket', 'pharmacy', 'doctor', 'dentist', 'vet', 'diy',
+  'theatre', 'cinema', 'windmill', 'library', 'school', 'garage', 'supermarket', 'pharmacy', 'doctor', 'dentist', 'vet', 'diy',
   'toys', 'bakery', 'icecream', 'cheeseshop'];
 
 // Kinds that usually have a whole building: one big emblem in the middle of the roof, and their own roof colour.
@@ -35,6 +35,8 @@ export function placeKind(tags) {
   if (is('man_made', 'windmill')) return 'windmill';
   if (is('amenity', 'library')) return 'library';
   if (is('amenity', 'school', 'college')) return 'school';
+  // A shop with parts only is no garage
+  if (is('shop', 'car', 'car_repair', 'tyres') && !/automaterialen/i.test(tags.name)) return 'garage';
   if (is('shop', 'supermarket')) return 'supermarket';
   if (is('amenity', 'pharmacy') || is('healthcare', 'pharmacy')) return 'pharmacy';
   if (is('amenity', 'doctors', 'clinic') || is('healthcare', 'doctor', 'clinic')) return 'doctor';
@@ -144,7 +146,7 @@ export function locatePlaces(places, buildings) {
         return outline.filter((q) => pointInRing(q, p.ring)).length > outline.length / 2;
       }).sort((o1, o2) => o2.area - o1.area)[0];
     }
-    if (!b && p.kind !== 'station') b = nearest(p.at, WHOLE.has(p.kind) ? 600 : 250, mainBuilding);
+    if (!b && p.kind !== 'station') b = nearest(p.at, WHOLE.has(p.kind) || p.kind === 'garage' ? 600 : 250, mainBuilding);
     // A station without a building has its emblem on the platforms; anything else needs a roof
     if (!b && p.kind !== 'station') continue;
     found.push({ ...p, b });
@@ -167,7 +169,7 @@ export function locatePlaces(places, buildings) {
     const alone = kept.every((q) => q === p || q.b !== p.b);
     if (!p.b) return { ...p, x: p.at[0], y: p.at[1], r: 50 };
     const { rings, box } = p.b;
-    const [maxR, minR] = whole ? [80, 30] : [p.kind === 'supermarket' ? 42 : 30, 23];
+    const [maxR, minR] = whole ? [80, 30] : [p.kind === 'supermarket' || p.kind === 'garage' ? 42 : 30, 23];
     const at = whole && (alone || p.ring)
       ? bestPoint(box, (q) => clearance(q, rings))
       // Close to where the shop is, but on the roof

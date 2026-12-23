@@ -1,6 +1,7 @@
 /**
- * The garage: cars you buy with dragons. Bought cars are kept in progress.cars (saved in the cloud too);
- * the car you drive is progress.car, kept on this device only. The dragons earned are only
+ * What a garage has for you: cars you buy with dragons. You go to one on the map for it (garageStops.js).
+ * Bought cars are kept in progress.cars (saved in the cloud too); the car you drive is progress.car, and whether
+ * you ride freely by bike or by car is progress.ride, both kept on this device only. The dragons earned are only
  * ever counted up: what you can still spend is that count minus the price of what you bought and what an angry
  * teacher took (progress.lostDragons).
  *
@@ -12,6 +13,11 @@
  */
 
 import { dragonCount } from './dragons.js';
+
+export const BIKE = {
+  id: 'bike', type: 'bike', emoji: '🚲', name: 'Fiets', price: 0,
+  text: 'Je eigen fiets. Kan bijna overal komen: ook op het fietspad en over smalle bruggetjes.'
+};
 
 export const CARS = [
   {
@@ -74,7 +80,7 @@ export function buyCar(progress, id) {
   const car = CARS.find((c) => c.id === id);
   if (!car || ownsCar(progress, id) || wallet(progress) < car.price) return false;
   progress.cars = [...(progress.cars || []), id];
-  progress.car = id;
+  chooseRide(progress, id);
   return true;
 }
 
@@ -86,7 +92,7 @@ export function ownsWings(progress) {
 export function buyWings(progress) {
   if (ownsWings(progress) || !ownsCar(progress, WINGS.car) || wallet(progress) < WINGS.price) return false;
   progress.cars = [...progress.cars, WINGS.id];
-  progress.car = WINGS.car;
+  chooseRide(progress, WINGS.car);
   return true;
 }
 
@@ -120,4 +126,15 @@ export function buyFlight(progress) {
 /** The car you drive now */
 export function chosenCar(progress) {
   return CARS.find((c) => c.id === progress.car && ownsCar(progress, c.id)) || CARS[0];
+}
+
+/** What you ride freely on: the bike, or the car you drive now */
+export function chosenRide(progress) {
+  return progress.license && progress.ride === 'car' ? chosenCar(progress) : BIKE;
+}
+
+/** From now on you ride freely on this: the id of a car, or BIKE.id */
+export function chooseRide(progress, id) {
+  progress.ride = id === BIKE.id ? 'bike' : 'car';
+  if (id !== BIKE.id) progress.car = id;
 }

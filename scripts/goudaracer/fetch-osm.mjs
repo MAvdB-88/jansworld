@@ -36,7 +36,7 @@ const query = `[out:json][timeout:240][bbox:${BBOX}];
  node["crossing"];
  nwr["amenity"~"^(hospital|doctors|clinic|dentist|pharmacy|veterinary|school|college|police|fire_station|townhall|library|cinema|theatre|ice_cream)"];
  nwr["healthcare"~"^(hospital|doctor|clinic|dentist|pharmacy)"];
- nwr["shop"~"^(supermarket|bakery|cheese|toys|doityourself)$"];
+ nwr["shop"~"^(supermarket|bakery|cheese|toys|doityourself|car|car_repair|tyres)$"];
  nwr["tourism"="museum"];
  nwr["railway"="station"];
  nwr["leisure"~"^(water_park|swimming_pool)$"];
