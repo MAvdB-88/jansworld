@@ -1,4 +1,4 @@
-/** The front door of a building you can go into (school.js), drawn on the map with a bouncing arrow above it. */
+/** The front door of a building you can go into (school.js, pool.js), drawn on the map with a bouncing arrow above it. */
 
 import { roundRect } from './vehicle.js';
 
