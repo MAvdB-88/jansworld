@@ -297,6 +297,29 @@ export class MapRenderer {
     return true;
   }
 
+  /** Is there a bridge over water at a point: for the road, or for the railway? A water bus sails under it */
+  bridgeAt(x, y) {
+    const type = this.areaTypeAt(x, y);
+    if (type === 'bridge') return true;
+    let found = false;
+    this.map.forEdgesNear(x, y, 8, (edge, i) => {
+      if (found || !(edge.road.flags & F.BRIDGE)) return;
+      const { pts } = edge;
+      const ax = pts[i * 2];
+      const ay = pts[i * 2 + 1];
+      const dx = pts[i * 2 + 2] - ax;
+      const dy = pts[i * 2 + 3] - ay;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      found = Math.hypot(x - ax - dx * t, y - ay - dy * t) < this.totalWidth(edge.road) / 2 + 0.7;
+    });
+    if (found) return true;
+    if (type !== 'water') return false;
+    // The railway over the water; a building in the water is not a bridge
+    const b = this.map.bounds;
+    const bucket = this.buckets.get(Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK));
+    return !bucket.buildings.some((bld) => pointInRings(bld.rings, x, y));
+  }
+
   /** The topmost area type at a point (using the bucket of the chunk the point is in) */
   areaTypeAt(x, y) {
     const b = this.map.bounds;

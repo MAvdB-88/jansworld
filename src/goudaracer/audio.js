@@ -42,6 +42,12 @@ export function horn() {
   tone(494, 0, 0.45, { type: 'square', volume: 0.05 });
 }
 
+/** The horn of a ship */
+export function shipHorn() {
+  tone(116, 0, 1, { type: 'sawtooth', volume: 0.09 });
+  tone(146, 0, 1, { type: 'sawtooth', volume: 0.07 });
+}
+
 /** Hel-lo! */
 export function hello() {
   tone(520, 0, 0.14, { type: 'triangle', volume: 0.14, endFreq: 660 });

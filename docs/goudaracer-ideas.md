@@ -71,7 +71,7 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 - [ ] **Collect and return**: round up runaway sheep or chickens into a pen.
 
 ## Customization and progression
-- [x] **Garage**: unlock new cars, each handling a little differently: a race car and a monster truck, bought with dragons.
+- [x] **Garage**: unlock new cars, each handling a little differently: a race car, a monster truck and a bus that sails, bought with dragons.
 - [x] **A buddy that flies along**: the drone from the garage shows the way to any address, puts speed cameras to sleep
   and lifts you over ditches (100 m at a time).
 - [ ] **Paint and stickers**: colours, decals, horns, trails (sparkles, rainbows), wheel styles.

@@ -25,6 +25,10 @@ export const CARS = [
   {
     id: 'monster', type: 'monster', emoji: '🛻', name: 'Monstertruck', price: 25,
     text: 'Enorme wielen! Duwt auto\'s opzij, rijdt er dwars overheen en kan goed door het gras.'
+  },
+  {
+    id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 250,
+    text: 'Een gele bus die ook kan varen! Rij zo het water in en vaar onder de bruggen door.'
   }
 ];
 
