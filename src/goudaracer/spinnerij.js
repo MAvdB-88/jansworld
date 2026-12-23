@@ -8,12 +8,9 @@ import { room } from './school.js';
 
 /** Where the front door is on the map: in the long wall along the Turfsingel */
 export const SPINNERIJ = {
-  name: 'Cultuurhuis de Garenspinnerij', short: 'Garenspinnerij', emoji: '🎵',
+  name: 'Cultuurhuis de Garenspinnerij', emoji: '🎵', the: 'de Garenspinnerij',
   lat: 52.0082695, lon: 4.7050361,
   angle: -0.839, // the way you walk out of the door
-  hint: '🎵 Loop naar de deur van de Garenspinnerij om naar binnen te gaan!',
-  hintRiding: '🥁 Hier is je drumles!<small>Stap uit en loop naar de deur van de Garenspinnerij, dan kun je naar binnen.</small>',
-  welcome: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!',
   chased: (r) => `😡 Dit is ${r.lesson}, niet jouw les!<small>Rennen! De leraar komt achter je aan!</small>`,
   teacher: 'De leraar',
   way: 'Jouw les is in het drumlokaal, boven. Daar kun je draken verdienen!',
@@ -31,11 +28,13 @@ export const SPINNERIJ_PLAN = {
   corridor: { x: 0.5, y: 11, w: 36, h: 4 },
   stairs: { x: 36.5, y: 11, w: 7, h: 4 },
   exit: { x: 17.25, y: 25.5, w: 2, h: 0.5 }, // the front door, on the lowest floor
+  name: 'Garenspinnerij', emoji: '🎵', // for the top of the screen
   colors: { wall: '#a8452f', floor: '#d8cdbf', tiles: '#c9bba9' }, // red brick
-  talk: {
+  words: {
     shouts: ['HÉ! Wij zijn aan het oefenen!', 'Je verstoort de muziek!', 'Eruit! Dit is jouw les niet!', 'Ssst! Naar je eigen les!'],
     welcome: 'Hoi drummer! Pak je stokken!',
-    knowsYou: 'O, jij hoort bij de drumles!',
+    safe: 'O, jij hoort bij de drumles!',
+    giveUp: 'Pff… niet meer doen, hè!',
     sign: 'jouw les'
   },
   floors: [

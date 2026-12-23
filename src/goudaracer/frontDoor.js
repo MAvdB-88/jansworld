@@ -1,4 +1,4 @@
-/** The front door of a building you can go into (school.js, spinnerij.js), drawn on the map with a bouncing arrow above it. */
+/** The front door of a building you can go into (school.js, pool.js, spinnerij.js), drawn on the map with a bouncing arrow above it. */
 
 import { roundRect } from './vehicle.js';
 
@@ -6,11 +6,8 @@ const REACH = 3.4; // metres from the door mat
 const INK = '#2a2230';
 
 export class FrontDoor {
-  /** place: { lat, lon, angle }, on the wall; angle is the way you walk out. building: the Interior behind it */
-  constructor(map, place, building) {
-    this.place = place;
-    this.building = building;
-    this.told = false; // that you can go in here
+  /** place: { lat, lon, angle }, on the wall; angle is the way you walk out */
+  constructor(map, place) {
     const p = map.project(place.lat, place.lon);
     this.x = p.x;
     this.y = p.y;

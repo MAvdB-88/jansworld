@@ -6,12 +6,9 @@
 
 /** Where the front door is on the map: in the wall along the Adriaen Gerridsz de Vrijestraat */
 export const SCHOOL = {
-  name: 'Sint Aloysiusschool', short: 'School', emoji: '🏫',
+  name: 'Sint Aloysiusschool', emoji: '🏫', the: 'je school',
   lat: 52.0149264, lon: 4.7211953,
   angle: -0.163, // the way you walk out of the door
-  hint: '🏫 Loop naar de deur van school om naar binnen te gaan!',
-  hintRiding: '🏫 Hier is je school!<small>Stap uit en loop naar de deur, dan kun je naar binnen.</small>',
-  welcome: 'Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!',
   chased: (r) => `😡 Dit is ${r.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`,
   teacher: 'De juf',
   way: 'Jouw klas is groep 6, boven. Daar kun je draken verdienen!',
@@ -45,11 +42,13 @@ export const SCHOOL_PLAN = {
   corridor: { x: 0.5, y: 11, w: 36, h: 4 },
   stairs: { x: 36.5, y: 11, w: 7, h: 4 },
   exit: { x: 17.25, y: 25.5, w: 2, h: 0.5 }, // the front door, on the lowest floor
+  name: 'School', emoji: '🏫', // for the top of the screen
   colors: { wall: '#8a5a44', floor: '#f1e7d3', tiles: '#e3d5ba' },
-  talk: { // what the teachers say
+  words: { // what the teachers say
     shouts: ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'],
     welcome: 'Hoi! Ga maar lekker zitten!',
-    knowsYou: 'O, je zit in groep 6!',
+    safe: 'O, je zit in groep 6!',
+    giveUp: 'Pff… niet meer doen, hè!',
     sign: 'jouw klas'
   },
   floors: [
