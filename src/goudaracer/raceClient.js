@@ -177,7 +177,7 @@ export class RaceClient {
     if (this.sendTimer > 0) return;
     this.sendTimer = SEND_EVERY;
     const r = (n) => Math.round(n * 100) / 100;
-    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type, h: r(vehicle.z), w: vehicle.look ? 1 : 0 });
+    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type, h: r(vehicle.z), w: vehicle.look?.wings === undefined ? 0 : 1 });
   }
 
   /** Metres a player still had to go in their latest message, or null */

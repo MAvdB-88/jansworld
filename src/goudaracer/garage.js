@@ -3,6 +3,8 @@
  * the car you drive is progress.car, kept on this device only. Dragons are never taken away: what you
  * can still spend is every dragon earned minus the price of what you bought.
  *
+ * The drone buddy (buddy.js) flies along with every car and with the bike; it is kept in progress.cars as BUDDY.id.
+ *
  * The monster truck can get wings. They are kept in progress.cars too, as WINGS.id. Flight distance is
  * bought in packs: progress.flightPacks counts all packs ever bought and progress.flightUsed the metres
  * ever flown, so that saves from two devices can be combined.
@@ -29,6 +31,11 @@ export const WINGS = {
   id: 'monster-wings', car: 'monster', emoji: '🛩️', name: 'Vleugels', price: 150,
   text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt!'
 };
+/** The drone that flies along: see buddy.js */
+export const BUDDY = {
+  id: 'drone', emoji: '🚁', name: 'Dronemaatje', price: 350,
+  text: 'Vliegt met je mee! Wijst de weg naar elk adres, laat flitspalen slapen en tilt je over een sloot.'
+};
 export const FLIGHT_PACK = { metres: 750, price: 50 };
 
 /** The dragons that can still be spent, to show on screen */
@@ -45,7 +52,7 @@ export function ownsCar(progress, id) {
 export function wallet(progress) {
   if (progress.endlessDragons) return Infinity;
   const spent = CARS.filter((c) => c.price && ownsCar(progress, c.id)).reduce((a, c) => a + c.price, 0);
-  const extras = (ownsWings(progress) ? WINGS.price : 0) + (progress.flightPacks || 0) * FLIGHT_PACK.price;
+  const extras = (ownsWings(progress) ? WINGS.price : 0) + (ownsBuddy(progress) ? BUDDY.price : 0) + (progress.flightPacks || 0) * FLIGHT_PACK.price;
   return Math.max(0, dragonCount(progress).total - spent - extras);
 }
 
@@ -67,6 +74,17 @@ export function buyWings(progress) {
   if (ownsWings(progress) || !ownsCar(progress, WINGS.car) || wallet(progress) < WINGS.price) return false;
   progress.cars = [...progress.cars, WINGS.id];
   progress.car = WINGS.car;
+  return true;
+}
+
+export function ownsBuddy(progress) {
+  return ownsCar(progress, BUDDY.id);
+}
+
+/** Buys the drone buddy; returns true when it worked */
+export function buyBuddy(progress) {
+  if (ownsBuddy(progress) || wallet(progress) < BUDDY.price) return false;
+  progress.cars = [...(progress.cars || []), BUDDY.id];
   return true;
 }
 

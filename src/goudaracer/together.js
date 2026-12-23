@@ -362,10 +362,9 @@ export class Together {
     for (const p of client.others) {
       const pose = client.pose(p.id);
       if (!pose) continue;
-      // A monster truck with wings: they spread as it climbs above the roofs
-      const look = pose.winged && {
-        wings: Math.max(0, Math.min(1, (pose.z - ROOF) / 4)), z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z)
-      };
+      // In the air: flying, or lifted by a drone. A monster truck's wings spread as it climbs above the roofs
+      const look = (pose.winged || pose.z > 0) && { z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z) };
+      if (pose.winged) look.wings = Math.max(0, Math.min(1, (pose.z - ROOF) / 4));
       drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look });
       // Name above, kept upright when the map turns
       ctx.save();
