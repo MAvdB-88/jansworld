@@ -48,6 +48,24 @@ export function hello() {
   tone(700, 0.16, 0.24, { type: 'triangle', volume: 0.14, endFreq: 520 });
 }
 
+/** An angry teacher: two sharp notes and a grumble */
+export function angry() {
+  tone(740, 0, 0.12, { type: 'square', volume: 0.06 });
+  tone(740, 0.16, 0.22, { type: 'square', volume: 0.06, endFreq: 520 });
+  tone(140, 0.1, 0.4, { type: 'sawtooth', volume: 0.06, endFreq: 90 });
+}
+
+/** Oh no: dragons lost */
+export function sad() {
+  [440, 392, 349, 262].forEach((f, i) => tone(f, i * 0.16, 0.3, { type: 'triangle', volume: 0.14 }));
+}
+
+/** A right answer in the quiz */
+export function correct() {
+  tone(784, 0, 0.15, { type: 'triangle', volume: 0.14 });
+  tone(1175, 0.12, 0.35, { type: 'triangle', volume: 0.14 });
+}
+
 /** A car door */
 export function door() {
   tone(210, 0, 0.09, { type: 'square', volume: 0.06, endFreq: 120 });

@@ -256,6 +256,9 @@
     #lift-left.low { background: rgba(200, 30, 20, 0.8); }
     #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
+    #hud.inside #speedo, #hud.inside #street, #hud.inside #button-stack, #hud.inside #buttons, #hud.inside #view-btn,
+    #hud.inside #wanted { display: none; }
+    #hud.inside #toast { top: auto; bottom: 7%; }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
@@ -299,6 +302,11 @@
     .panel h2 { margin: 0 0 calc(10px * var(--m)); font-size: calc(30px * var(--m)); }
     .panel h3.group { margin: calc(16px * var(--m)) 0 4px; font-size: calc(20px * var(--m)); text-align: left; }
     .panel p { font-size: calc(20px * var(--m)); line-height: 1.35; margin: calc(8px * var(--m)) 0 calc(16px * var(--m)); }
+    .answers { display: grid; grid-template-columns: 1fr 1fr; gap: calc(12px * var(--m)); margin: calc(12px * var(--m)) 0; }
+    .answers .btn { margin: 0; min-height: calc(74px * var(--m)); }
+    @media (max-width: 420px) { .answers { grid-template-columns: 1fr; } }
+    .btn.good { background: #2f8f3a; color: #fff; }
+    .btn.bad { background: #c8281c; color: #fff; }
     .panel .big { font-size: calc(64px * var(--m)); line-height: 1.1; }
     .btn {
       display: flex;

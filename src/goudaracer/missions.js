@@ -55,6 +55,7 @@ export function emptyProgress() {
     catches: {}, // when and how often each dragon was caught (dragons.js)
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
+    quizDragons: 0, lostDragons: 0, // won in the quiz at school, and lost to an angry teacher
     rivalSkill: 0 // 0: not raced yet
   };
 }
@@ -76,6 +77,8 @@ export function readProgress(player = null) {
         car: typeof p.car === 'string' ? p.car : 'cheese',
         flightPacks: Number.isFinite(p.flightPacks) ? p.flightPacks : 0,
         flightUsed: Number.isFinite(p.flightUsed) ? p.flightUsed : 0,
+        quizDragons: Number.isFinite(p.quizDragons) ? p.quizDragons : 0,
+        lostDragons: Number.isFinite(p.lostDragons) ? p.lostDragons : 0,
         rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0
       };
     }
