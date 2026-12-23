@@ -179,6 +179,68 @@ export function schoolBell() {
   for (let i = 0; i < 6; i++) tone(1400, i * 0.09, 0.08, { type: 'square', volume: 0.04 });
 }
 
+// ---------- Drums and music (drums.js) ----------
+
+let noise = null;
+/** A hiss, for snares and cymbals; type and freq are those of the filter it goes through */
+function hiss(start, duration, type, freq, volume) {
+  if (!ctx) return;
+  if (!noise) {
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const t = ctx.currentTime + start;
+  const source = ctx.createBufferSource();
+  source.buffer = noise;
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = freq;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.start(t, Math.random() * 0.4, duration + 0.05);
+}
+
+const DRUMS = {
+  kick: () => {
+    tone(150, 0, 0.32, { volume: 0.7, endFreq: 42 });
+    tone(900, 0, 0.02, { type: 'square', volume: 0.05 });
+  },
+  snare: () => {
+    hiss(0, 0.2, 'highpass', 1500, 0.3);
+    tone(230, 0, 0.12, { type: 'triangle', volume: 0.3, endFreq: 150 });
+  },
+  hat: () => hiss(0, 0.08, 'highpass', 7500, 0.22),
+  tom1: () => tone(240, 0, 0.35, { volume: 0.5, endFreq: 130 }),
+  tom2: () => tone(185, 0, 0.4, { volume: 0.5, endFreq: 98 }),
+  floor: () => tone(125, 0, 0.5, { volume: 0.6, endFreq: 62 }),
+  crash: () => {
+    hiss(0, 1.4, 'highpass', 4500, 0.26);
+    hiss(0, 0.3, 'bandpass', 3000, 0.14);
+  },
+  ride: () => {
+    hiss(0, 0.6, 'highpass', 8000, 0.12);
+    tone(3150, 0, 0.5, { type: 'triangle', volume: 0.05 });
+  }
+};
+
+/** One hit on a drum: kick, snare, hat, tom1, tom2, floor, crash or ride */
+export function drum(id) {
+  DRUMS[id]?.();
+}
+
+/** A note of a tune, by its MIDI number (60 is the middle C) */
+export function note(midi, start, duration, volume) {
+  tone(440 * 2 ** ((midi - 69) / 12), start, duration, { type: 'triangle', volume });
+}
+
+/** Two drum sticks against each other, to count in */
+export function stick(start) {
+  tone(1900, start, 0.05, { type: 'square', volume: 0.1 });
+}
+
 /** Two-tone Dutch siren while the police are chasing */
 export function setSiren(on) {
   if (!ctx) return;
