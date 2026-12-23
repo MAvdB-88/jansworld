@@ -26,10 +26,14 @@ import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
   CARS, WINGS, BUDDY, FLIGHT_PACK, ownsCar, ownsWings, ownsBuddy, wallet, walletText, buyCar, buyWings, buyBuddy, buyFlight,
-  flightLeft, useFlight, chosenCar
+  flightLeft, useFlight, chosenCar, loseDragons
 } from './garage.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
+import { Interior } from './interior.js';
+import { SCHOOL, SCHOOL_PLAN } from './school.js';
+import { FrontDoor } from './frontDoor.js';
+import { Quiz } from './quiz.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -47,6 +51,7 @@ const MAP_URL = `${import.meta.env.BASE_URL}goudaracer/gouda-map.json`;
 const MINI_SCALE = 0.3; // minimap pixels per metre
 const MINI_RADIUS = 82;
 const CAUGHT_PENALTY = 20;
+const TEACHER_FINE = 5; // dragons you lose when an angry teacher catches you
 const CAUGHT_WAIT = 10; // seconds you stand still when the police catch you in a sprint (against Sem or a friend)
 const ARRIVE_DIST = 10;
 
@@ -100,6 +105,9 @@ let people;
 let player; // what you steer: your vehicle, or yourself on foot
 let parked = null; // on foot: the vehicle you got out of
 let leaving = false; // braking to get out
+let door; // the front door of the school, on the map
+let school; // the school from the inside
+let inside = null; // the building you walk around in, or null
 let flight; // moves the player: driving, and flying with the monster truck
 let buddy; // the drone that flies along
 let addressDialog;
@@ -209,6 +217,7 @@ function dragonBook() {
 
 function showMenu() {
   mode = 'menu';
+  inside = null;
   together.leave();
   sound.setSiren(false);
   $('hud').classList.add('hidden');
@@ -423,6 +432,7 @@ const canStepIn = () => !!parked && Math.hypot(parked.x - player.x, parked.y - p
 
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
+  if (player.onFoot && door.near(player) && !mission) return { icon: '🏫', label: 'NAAR BINNEN', run: goInside };
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
   return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
@@ -474,6 +484,87 @@ function stepIn() {
   rules.reset();
   if (player.isBike) sound.bell();
   else sound.door();
+}
+
+// ---------- Inside the school ----------
+
+const outside = () => mode === 'play' && !inside;
+
+function goInside() {
+  if (police.active) toast('😅 De politie is je kwijt!', 3);
+  else {
+    toast(`🏫 ${SCHOOL.name}<small>Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!</small>`, 5);
+  }
+  police.reset();
+  sound.setSiren(false);
+  sound.schoolBell();
+  inside = school;
+  school.enter();
+}
+
+function goOutside() {
+  inside = null;
+  const p = door.step;
+  player.x = p.x;
+  player.y = p.y;
+  player.angle = door.angle;
+  player.speed = 0;
+  cam.x = p.x;
+  cam.y = p.y;
+  rules.reset();
+  storeProgress();
+  $('mission-label').textContent = freeLabel();
+}
+
+const quiz = new Quiz({
+  showDialog,
+  earn: (n) => {
+    progress.quizDragons = (progress.quizDragons || 0) + n;
+    keeper.keep();
+  },
+  done: () => {
+    storeProgress();
+    hideDialog();
+    mode = 'play';
+  },
+  sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare }
+});
+
+const schoolEvents = {
+  chased: (room) => {
+    sound.angry();
+    toast(`😡 Dit is ${room.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`, 2.5);
+  },
+  caught: () => {
+    const lost = loseDragons(progress, TEACHER_FINE);
+    storeProgress();
+    sound.sad();
+    toast(lost
+      ? `😡 De juf heeft je te pakken! −${lost} ${lost === 1 ? 'draak' : 'draken'}<small>Jouw klas is groep 6, boven. Daar kun je draken verdienen!</small>`
+      : '😡 De juf heeft je te pakken!<small>Je hebt geen draken om af te pakken. In groep 6, boven, kun je ze verdienen!</small>', 4, 'police');
+  },
+  escaped: () => toast('😅 Ontsnapt aan de juf!', 2),
+  welcome: () => {
+    sound.chime();
+    toast('😊 Jouw klas!<small>Ga op je gele stoel zitten om mee te doen met de les.</small>', 4);
+  },
+  lesson: () => {
+    mode = 'paused';
+    // After a moment, so the finger that walked here does not press an answer
+    setTimeout(() => mode === 'paused' && inside && quiz.start(), 300);
+  },
+  stairs: () => sound.door(),
+  kick: () => sound.boing(),
+  exit: goOutside
+};
+
+let schoolTold = false;
+/** The first time you ride past the school on a free ride: you can go in */
+function tellAboutSchool() {
+  if (schoolTold || mission || sprint || toastTimer > 0 || !door.near(player, 28)) return;
+  schoolTold = true;
+  toast(player.onFoot ? '🏫 Loop naar de deur van school om naar binnen te gaan!'
+    : '🏫 Hier is je school!<small>Stap uit en loop naar de deur, dan kun je naar binnen.</small>', 4);
 }
 
 /** A parked vehicle for crash.collide: it does not give way to someone walking */
@@ -577,7 +668,7 @@ function freeLabel() {
 
 /** Asking the drone for the way to an address */
 function askAddress() {
-  if (mode !== 'play' || !buddy.active || mission || sprint) return;
+  if (!outside() || !buddy.active || mission || sprint) return;
   mode = 'paused';
   sound.setSiren(false);
   addressDialog.open();
@@ -660,6 +751,7 @@ function start(m, vehicleType, fromPlace = null) {
   duo = false;
   parked = null;
   leaving = false;
+  inside = null;
   $('place').classList.add('hidden');
   navigating = null;
   const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
@@ -1005,6 +1097,7 @@ function pause() {
       mode = 'play';
     },
     'to-vehicle': () => {
+      inside = null;
       stepIn();
       cam.x = player.x;
       cam.y = player.y;
@@ -1052,14 +1145,14 @@ input.bindHoldButton($('reverse-btn'), () => {
 /** Take off or land. Without flight distance: the shop, after a moment so the same tap does not press a button in it */
 function flyButton() {
   sound.unlockAudio();
-  if (mode !== 'play' || frozen > 0 || flight.toggle()) return;
+  if (!outside() || frozen > 0 || flight.toggle()) return;
   setTimeout(() => mode === 'play' && showFlightShop(), 350);
 }
 input.bindHoldButton($('fly-btn'), flyButton);
 /** Get out of your vehicle, or in again */
 function stepButton() {
   sound.unlockAudio();
-  if (mode === 'play' && frozen <= 0) stepAction()?.run();
+  if (outside() && frozen <= 0) stepAction()?.run();
 }
 input.bindHoldButton($('step-btn'), stepButton);
 window.addEventListener('keydown', (e) => {
@@ -1068,7 +1161,7 @@ window.addEventListener('keydown', (e) => {
 /** The drone picks you up, or puts you down */
 function liftButton() {
   sound.unlockAudio();
-  if (mode === 'play' && frozen <= 0 && buddy.active) flight.toggleLift();
+  if (outside() && frozen <= 0 && buddy.active) flight.toggleLift();
 }
 input.bindHoldButton($('lift-btn'), liftButton);
 // After a moment, so the same tap does not press a button in the dialog
@@ -1163,6 +1256,11 @@ function update(dt) {
     return;
   }
 
+  if (inside) {
+    inside.update(dt, input.walk());
+    return;
+  }
+
   if (frozen > 0) {
     frozen -= dt;
     flight.update(dt, { brake: true });
@@ -1213,6 +1311,7 @@ function update(dt) {
     toast('😅 De politie is je kwijt!', 3);
   }
   sound.setSiren(police.active);
+  tellAboutSchool();
 
   const found = dragons.update(dt, player);
   if (found) {
@@ -1477,6 +1576,12 @@ function drawMinimap() {
 }
 
 function draw(dt) {
+  if (inside) {
+    inside.draw(ctx, width, height, dpr, dt);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === 'play') input.draw(ctx);
+    return;
+  }
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
   const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
@@ -1497,6 +1602,7 @@ function draw(dt) {
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
   tiles.draw(ctx, view, ahead);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
+  door.draw(ctx, view, time, rotation.angle, player);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
   drawTarget();
@@ -1575,7 +1681,9 @@ function updateDroneButtons() {
 let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
-  if (mode !== 'play') return;
+  $('hud').classList.toggle('inside', !!inside);
+  if (inside) setText($('mission-label'), `🏫 ${inside.room && inside.room.kind !== 'hall' ? inside.room.name : 'School'} · ${inside.floorName}`);
+  if (mode !== 'play' || inside) return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
   updateStepButton();
@@ -1653,6 +1761,8 @@ async function init() {
   treasure = new Treasure(map, progress, dragons.sprites);
   emblems = new Emblems(map);
   people = new People(map, renderer);
+  door = new FrontDoor(map, SCHOOL);
+  school = new Interior(SCHOOL_PLAN, schoolEvents);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
@@ -1691,7 +1801,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating };
+    return { mode, player, parked, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating };
   }
 };
 

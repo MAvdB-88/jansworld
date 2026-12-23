@@ -19,6 +19,8 @@ GoudaRacer. Ticked items are in the game.
   A caught dragon is back after 10 minutes.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels. (Rooftop routes are in, for the monster truck with wings.)
 - [x] **Get out and walk**: leave your bike or car anywhere, walk around and wave at people.
+- [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class. (More buildings:
+  a floor plan like `school.js` for `interior.js`.)
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.

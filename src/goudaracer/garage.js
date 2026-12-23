@@ -1,7 +1,8 @@
 /**
  * The garage: cars you buy with dragons. Bought cars are kept in progress.cars (saved in the cloud too);
- * the car you drive is progress.car, kept on this device only. Dragons are never taken away: what you
- * can still spend is every dragon earned minus the price of what you bought.
+ * the car you drive is progress.car, kept on this device only. The dragons earned are only
+ * ever counted up: what you can still spend is that count minus the price of what you bought and what an angry
+ * teacher took (progress.lostDragons).
  *
  * The drone buddy (buddy.js) flies along with every car and with the bike; it is kept in progress.cars as BUDDY.id.
  *
@@ -53,7 +54,15 @@ export function wallet(progress) {
   if (progress.endlessDragons) return Infinity;
   const spent = CARS.filter((c) => c.price && ownsCar(progress, c.id)).reduce((a, c) => a + c.price, 0);
   const extras = (ownsWings(progress) ? WINGS.price : 0) + (ownsBuddy(progress) ? BUDDY.price : 0) + (progress.flightPacks || 0) * FLIGHT_PACK.price;
-  return Math.max(0, dragonCount(progress).total - spent - extras);
+  return Math.max(0, dragonCount(progress).total - spent - extras - (progress.lostDragons || 0));
+}
+
+/** Takes n dragons away, or as many as there are; returns how many */
+export function loseDragons(progress, n) {
+  const have = wallet(progress);
+  const lost = Math.min(n, have);
+  if (have !== Infinity) progress.lostDragons = (progress.lostDragons || 0) + lost;
+  return lost;
 }
 
 /** Buys a car if there are enough dragons; returns true when it worked */

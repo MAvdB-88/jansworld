@@ -157,11 +157,11 @@ export function timesCaught(progress, id) {
   return progress.dragons.includes(id) ? progress.catches[id]?.n || 1 : 0;
 }
 
-/** Dragons from stars, found on the map (every catch counts), and in all */
+/** Dragons from stars, found on the map (every catch counts), and in all (with those won in the quiz) */
 export function dragonCount(progress) {
   const fromStars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
   const found = (progress.dragons || []).reduce((a, id) => a + dragonValue(id) * (progress.catches?.[id]?.n || 1), 0);
-  return { fromStars, found, total: fromStars + found };
+  return { fromStars, found, total: fromStars + found + (progress.quizDragons || 0) };
 }
 
 /** The dragons' places on the map */
