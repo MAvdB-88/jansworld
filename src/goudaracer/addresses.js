@@ -19,7 +19,7 @@ const PLACE_NAME = { home: 'Thuis' };
 const KIND_WORDS = {
   hospital: 'ziekenhuis', pool: 'zwembad', station: 'station trein', police: 'politie', fire: 'brandweer', church: 'kerk',
   cheese: 'kaas kaaswinkel', townhall: 'gemeentehuis stadhuis', museum: 'museum', theatre: 'theater', cinema: 'bioscoop',
-  windmill: 'molen', library: 'bibliotheek', school: 'school', supermarket: 'supermarkt', pharmacy: 'apotheek',
+  windmill: 'molen', library: 'bibliotheek', school: 'school', garage: 'garage autogarage autobedrijf', supermarket: 'supermarkt', pharmacy: 'apotheek',
   doctor: 'dokter huisarts', dentist: 'tandarts', vet: 'dierenarts', diy: 'bouwmarkt', toys: 'speelgoed speelgoedwinkel',
   bakery: 'bakker', icecream: 'ijs ijssalon', cheeseshop: 'kaas kaaswinkel'
 };

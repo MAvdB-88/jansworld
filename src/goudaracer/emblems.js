@@ -114,6 +114,41 @@ const EMBLEMS = {
     poly(g, [33, 8, 40, 11, 33, 13], '#ff8a1f', 2);
     circle(g, 29, 9, 1.5, INK, 0);
   }],
+  garage: ['#ffb84d', (g) => {
+    // A car on a bridge lift, with a spanner over it
+    g.fillStyle = '#5b6472';
+    g.fillRect(-32, 24, 64, 7);
+    g.fillRect(-4, 24, 8, 14);
+    shape(g, '#2f8fe0', () => {
+      g.moveTo(-34, 14);
+      g.lineTo(-33, 2);
+      g.lineTo(-20, -2);
+      g.lineTo(-11, -15);
+      g.lineTo(12, -15);
+      g.lineTo(22, -2);
+      g.lineTo(34, 3);
+      g.lineTo(34, 14);
+      g.closePath();
+    });
+    poly(g, [-13, -2, -7, -10, 0, -10, 0, -2], '#dff3ff', 2.5);
+    poly(g, [5, -2, 5, -10, 10, -10, 16, -2], '#dff3ff', 2.5);
+    for (const x of [-19, 19]) {
+      circle(g, x, 15, 8.5, '#39404c');
+      circle(g, x, 15, 3, '#dfe5ec', 0);
+    }
+    g.save();
+    g.translate(0, -28);
+    g.rotate(-0.35);
+    tube(g, '#e9eef4', 6, () => {
+      g.moveTo(-13, 0);
+      g.lineTo(13, 0);
+    });
+    for (const x of [-16, 16]) {
+      circle(g, x, 0, 7, '#e9eef4', 3);
+      circle(g, x * 1.25, 0, 3.4, '#ffb84d', 0);
+    }
+    g.restore();
+  }],
   station: ['#bfe3ff', (g) => {
     // The front of a yellow and blue train
     stroke(g, '#6b5a4c', 5, () => {

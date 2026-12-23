@@ -255,6 +255,7 @@
     #lift-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #lift-left.low { background: rgba(200, 30, 20, 0.8); }
     #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
+    #garage-btn { background: rgba(214, 120, 0, 0.9); pointer-events: auto; }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #hud.inside #speedo, #hud.inside #street, #hud.inside #button-stack, #hud.inside #buttons, #hud.inside #view-btn,
     #hud.inside #wanted { display: none; }
@@ -422,6 +423,7 @@
           <div id="fly-left" class="pill">0 m</div>
           <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
         </div>
+        <button id="garage-btn" class="round-btn hidden">🔧<span>GARAGE</span></button>
         <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>
     </div>
