@@ -363,7 +363,8 @@ export class Together {
       // In the air: flying, or lifted by a drone. A monster truck's wings spread as it climbs above the roofs
       const look = (pose.winged || pose.z > 0) && { z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z) };
       if (pose.winged) look.wings = Math.max(0, Math.min(1, (pose.z - ROOF) / 4));
-      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look, afloat: pose.vehicle === 'waterbus' && flight.ground.terrainAt(pose.x, pose.y) === TERRAIN.WATER });
+      const wet = flight.ground.terrainAt(pose.x, pose.y) === TERRAIN.WATER;
+      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look, afloat: pose.vehicle === 'waterbus' && wet, under: pose.vehicle === 'lelievlet' && !wet });
       // Name above, kept upright when the map turns
       ctx.save();
       ctx.translate(pose.x, pose.y);

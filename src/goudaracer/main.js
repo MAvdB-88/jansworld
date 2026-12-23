@@ -5,7 +5,7 @@
  */
 
 import { loadMap, F } from './map.js';
-import { MapRenderer } from './render.js';
+import { MapRenderer, TERRAIN } from './render.js';
 import { MapTiles } from './tiles.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
@@ -35,6 +35,8 @@ import { Person } from './person.js';
 import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { FrontDoor } from './frontDoor.js';
+import { Jetty } from './lelievlet.js';
+import { drawWind, drawWindDial, windAngle } from './wind.js';
 import { Quiz } from './quiz.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
@@ -107,6 +109,8 @@ let people;
 let player; // what you steer: your vehicle, or yourself on foot
 let parked = null; // on foot: the vehicle you got out of
 let leaving = false; // braking to get out
+let jetty; // at the scouting, with the lelievlet
+let sailing = null; // sailing the lelievlet: { walker: you, when you came to the jetty on foot }
 let door; // the front door of the school, on the map
 let school; // the school from the inside
 let inside = null; // the building you walk around in, or null
@@ -540,7 +544,7 @@ let wasAfloat = false;
 let sailingTold = false;
 /** The water bus drives into the water or out of it */
 function updateSailing(dt) {
-  if (player.afloat && Math.abs(player.speed) > 1 && Math.random() < dt * 3) flight.puff('ripple', 1);
+  if (player.afloat && !sailing && Math.abs(player.speed) > 1 && Math.random() < dt * 3) flight.puff('ripple', 1);
   if (player.afloat === wasAfloat) return;
   wasAfloat = player.afloat;
   if (player.onFoot) return;
@@ -553,6 +557,8 @@ function updateSailing(dt) {
 
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
+  if (sailing) return jetty.canMoor(player) ? { icon: '⚓', label: 'AANLEGGEN', run: moor } : null;
+  if (canSail()) return { icon: '⛵', label: 'ZEILEN', run: goSailing };
   if (player.onFoot && door.near(player) && !mission) return { icon: '🏫', label: 'NAAR BINNEN', run: goInside };
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
@@ -595,6 +601,8 @@ function stepOut() {
 }
 
 function stepIn() {
+  if (sailing) wasAfloat = false;
+  sailing = null;
   player = parked;
   player.empty = false;
   parked = null;
@@ -605,6 +613,77 @@ function stepIn() {
   rules.reset();
   if (player.isBike) sound.bell();
   else sound.door();
+}
+
+// ---------- Sailing at the scouting ----------
+
+const canSail = () => !sailing && !mission && !sprint && flight.state === 'street' && !player.afloat && jetty.near(player);
+
+let sailTold = false;
+let rowTold = false;
+let rowTime = 0;
+
+/** Into the lelievlet; your bike or car stays behind on the quay */
+function goSailing() {
+  if (police.active) toast('😅 De politie is je kwijt!', 3);
+  police.reset();
+  sound.setSiren(false);
+  stopNavigating();
+  stopGuiding();
+  leaving = false;
+  sailing = { walker: player.onFoot ? player : null };
+  if (!player.onFoot) {
+    parked = player;
+    parked.speed = 0;
+    parked.empty = true;
+  }
+  takeOver(jetty.launch());
+  sound.shipBell();
+  rowTime = 0;
+  scoutingTold = true;
+  if (sailTold) return;
+  sailTold = true;
+  toast('⛵ Je zeilt in de lelievlet!<small>Schuif waar je heen wilt. Volg het water naar het noorden: daar kom je op de grote plas!</small>', 6);
+}
+
+/** Back at the jetty: on foot, or on what you came with */
+function moor() {
+  const { walker } = sailing;
+  if (walker) {
+    walker.speed = 0;
+    sailing = null;
+    takeOver(walker);
+  } else stepIn();
+  sound.shipBell();
+  toast('⚓ Netjes aangelegd!', 2);
+}
+
+/** You steer this now: the boat, or yourself when you get out of it */
+function takeOver(next) {
+  player = next;
+  wasAfloat = player.afloat; // no splash
+  const { recharge } = flight;
+  flight.reset(player, false);
+  flight.recharge = recharge;
+  rules.reset();
+  $('mission-label').textContent = freeLabel();
+}
+
+/** The first time you have to row: why, and what to do about it */
+function tellAboutWind(dt) {
+  if (rowTold || !sailing) return;
+  rowTime = player.rowing && !player.under && player.speed > 1 ? rowTime + dt : 0;
+  if (rowTime < 1 || toastTimer > 0) return;
+  rowTold = true;
+  toast('💨 Wind tegen! Nu moet je roeien.<small>Vaar schuin tegen de wind in, heen en weer: dan bollen de zeilen weer.</small>', 5);
+}
+
+let scoutingTold = false;
+/** The first time you come past the scouting on a free ride */
+function tellAboutScouting() {
+  if (scoutingTold || mission || sprint || sailing || toastTimer > 0 || !jetty.near(player, 40)) return;
+  scoutingTold = true;
+  toast('⛺ Hier is je scouting!<small>Je kunt niet naar binnen, maar de lelievlet ligt klaar aan de steiger. Ga je mee zeilen?</small>', 5);
 }
 
 // ---------- Inside the school ----------
@@ -783,6 +862,7 @@ function buddyEvent() {
 function freeLabel() {
   if (navigating) return `${navigating.emoji} ${navigating.name}`;
   if (toGarage) return `🔧 ${toGarage.name}`;
+  if (sailing) return '⛵ Zeilen';
   if (player.onFoot) return '🚶 Te voet';
   if (together.active) return together.label(travel());
   return player.isBike ? '🚲 Vrij fietsen' : `${chosenCar(progress).emoji} Vrij rijden`;
@@ -790,7 +870,7 @@ function freeLabel() {
 
 /** Asking the drone for the way to an address */
 function askAddress() {
-  if (!outside() || !buddy.active || mission || sprint) return;
+  if (!outside() || !buddy.active || mission || sprint || sailing) return;
   mode = 'paused';
   sound.setSiren(false);
   addressDialog.open();
@@ -879,6 +959,7 @@ function start(m, vehicleType, fromPlace = null) {
   duo = false;
   parked = null;
   leaving = false;
+  sailing = null;
   inside = null;
   $('place').classList.add('hidden');
   navigating = null;
@@ -981,6 +1062,7 @@ function putInVehicle(type, x, y, angle) {
   player = new Vehicle(type, x, y, angle);
   parked = null;
   leaving = false;
+  sailing = null;
   flight.reset(player, hasWingsOn(player));
   cam.x = player.x;
   cam.y = player.y;
@@ -1174,7 +1256,16 @@ function finishMission() {
   storeProgress();
   const next = MISSIONS[index + 1];
   const late = total > par;
-  const handlers = { menu: showMenu, again: () => start(m, m.vehicle) };
+  const handlers = {
+    menu: showMenu,
+    again: () => start(m, m.vehicle),
+    sail: () => {
+      start(null, m.vehicle, PLACES.scouting);
+      goSailing();
+      cam.x = player.x;
+      cam.y = player.y;
+    }
+  };
   let nextButton = '';
   if (earnedLicense) {
     nextButton = '<button class="btn primary" id="license">Bekijk je beloning! 🎁</button>';
@@ -1192,6 +1283,7 @@ function finishMission() {
     ${late ? 'Net te laat… probeer het nog eens voor 3 sterren!' : 'Precies op tijd!'}</p>
     ${earned ? `<p>🐉 Je verdient ${earned} ${earned === 1 ? 'draak' : 'draken'} voor je sterren!</p>` : ''}
     ${nextButton}
+    ${m.to === 'scouting' ? '<button class="btn small" id="sail">Zeilen in de lelievlet! ⛵</button>' : ''}
     <button class="btn small" id="again">Nog een keer</button>
     <button class="btn small" id="menu">Menu</button>
   `, handlers);
@@ -1223,7 +1315,7 @@ function pause() {
     <button class="btn primary" id="resume">Verder ▶</button>
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
     ${flight.winged ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
-    ${mission || sprint || inside || !progress.license ? '' : `<button class="btn small" id="to-garage">${toGarage ? '🔧 Stop met de weg wijzen' : '🔧 Wijs de weg naar een garage'}</button>`}
+    ${mission || sprint || inside || sailing || !progress.license ? '' : `<button class="btn small" id="to-garage">${toGarage ? '🔧 Stop met de weg wijzen' : '🔧 Wijs de weg naar een garage'}</button>`}
     ${parked ? `<button class="btn small" id="to-vehicle">${parked.isBike ? '🚲 Terug naar je fiets' : '🚗 Terug naar je auto'}</button>` : ''}
     <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
   `, {
@@ -1304,7 +1396,7 @@ window.addEventListener('keydown', (e) => {
 /** The drone picks you up, or puts you down */
 function liftButton() {
   sound.unlockAudio();
-  if (outside() && frozen <= 0 && buddy.active) flight.toggleLift();
+  if (outside() && frozen <= 0 && buddy.active && !sailing) flight.toggleLift();
 }
 input.bindHoldButton($('lift-btn'), liftButton);
 // After a moment, so the same tap does not press a button in the dialog
@@ -1331,9 +1423,10 @@ input.bindHoldButton($('bell-btn'), () => {
     return;
   }
   if (player?.isBike) sound.bell();
+  else if (sailing) sound.shipBell();
   else if (player?.afloat) sound.shipHorn();
   else sound.horn();
-  if (mode === 'play') people.ring(player);
+  if (mode === 'play') sailing ? people.greet(player) : people.ring(player);
 });
 canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 
@@ -1458,6 +1551,8 @@ function update(dt) {
   }
   sound.setSiren(police.active);
   tellAboutSchool();
+  tellAboutScouting();
+  tellAboutWind(dt);
   updateGarage();
 
   const found = dragons.update(dt, player);
@@ -1648,6 +1743,7 @@ function drawMinimap() {
     ctx.stroke();
   }
   dragons.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, time);
+  if (!mission && !sprint) jetty.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, !!sailing);
   if (!mission && !sprint) garages.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, player, progress.license && !target);
   if (target) {
     const [x, y] = toMini(target.x, target.y);
@@ -1732,7 +1828,7 @@ function draw(dt) {
   }
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
-  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : sailing ? 1.15 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
   const look = (player.isBike ? 1.2 : 1.0) * player.speed;
@@ -1751,6 +1847,8 @@ function draw(dt) {
   tiles.draw(ctx, view, ahead);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   door.draw(ctx, view, time, rotation.angle, player);
+  jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
+  if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
   if (!mission && !sprint) garages.draw(ctx, view, time, rotation.angle);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
@@ -1776,6 +1874,7 @@ function draw(dt) {
     ctx.setTransform(dpr * ui, 0, 0, dpr * ui, 0, 0);
     drawTargetArrow(scale);
     drawMinimap();
+    if (sailing) drawWindDial(ctx, width / ui - MINI_RADIUS - 14, MINI_RADIUS * 2 + 62, windAngle() + rotation.angle, player.rowing);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     input.draw(ctx);
   }
@@ -1813,14 +1912,14 @@ function updateStepButton() {
   setText($('folder-btn').querySelector('[data-for="bell-btn"]'), bell);
   folder.show('reverse-btn', !player.onFoot);
   folder.show('brake-btn', !player.onFoot);
-  setText($('bell-label'), player.onFoot ? 'ZWAAI' : player.isBike ? 'BEL' : 'TOETER');
+  setText($('bell-label'), player.onFoot ? 'ZWAAI' : player.isBike || sailing ? 'BEL' : 'TOETER');
 }
 
 /** The buttons of the drone: lifting, with the metres or the seconds left, and (in the folder) asking for an address */
 function updateDroneButtons() {
-  $('drone-box').classList.toggle('hidden', !buddy.active);
-  folder.show('nav-btn', buddy.active && !mission && !sprint);
-  if (!buddy.active) return;
+  $('drone-box').classList.toggle('hidden', !buddy.active || !!sailing);
+  folder.show('nav-btn', buddy.active && !mission && !sprint && !sailing);
+  if (!buddy.active || sailing) return;
   const up = flight.state === 'lift';
   const tired = flight.recharge > 0;
   setText($('lift-icon'), up ? '🪂' : tired ? '🔋' : '🪝');
@@ -1916,6 +2015,7 @@ async function init() {
   emblems = new Emblems(map);
   people = new People(map, renderer);
   door = new FrontDoor(map, SCHOOL);
+  jetty = new Jetty(map);
   garages = new GarageStops(map, garageSpot);
   school = new Interior(SCHOOL_PLAN, schoolEvents);
   const home = placePoint(PLACES.home);
@@ -1956,7 +2056,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, sailing, jetty, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
   }
 };
 
