@@ -45,7 +45,7 @@ export class Vehicle {
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
     this.z = 0; // height above the street in metres (flight.js)
     this.empty = false; // parked: nobody on the bike (main.js)
-    this.look = null; // extra drawing options of a truck with wings (flight.js)
+    this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
 
   /** This vehicle as a body for crash.collide; world is used to keep it out of buildings and water */
@@ -333,6 +333,18 @@ export function roundRect(ctx, x, y, w, h, r) {
 export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   ctx.save();
   ctx.translate(x, y);
+  if (opts.z > 0 && type !== 'monster') {
+    // Lifted by the drone: a shadow on the ground to the south-east, and the vehicle closer to you
+    ctx.save();
+    ctx.translate((opts.lift || 0) * 0.3, (opts.lift || 0) * 0.3);
+    ctx.rotate(angle);
+    const { length, width } = SPECS[type] || SPECS.car;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    roundRect(ctx, -length / 2, -width / 2, length, width, width * 0.3);
+    ctx.fill();
+    ctx.restore();
+    ctx.scale(1 + opts.z * 0.018, 1 + opts.z * 0.018);
+  }
   ctx.rotate(angle);
   if (type === 'walker') {
     const { hop = 0, time = 0, speed = 0, stride = speed > 0.3 ? time * 11 : null } = opts;

@@ -7,6 +7,9 @@
  * - landing: going down to whatever is below: street, roof or water
  * - roof:   driving on top of buildings; over the edge you fall
  * - fall:   tumbling down from a roof; the next roof catches you when it comes in time
+ * - lift:   hanging under the drone buddy (buddy.js), any vehicle: over water and the railway, not over houses
+ * - rescue: the drone brings it to the nearest place where it can stand
+ * - lower:  the drone puts it down
  * - loose:  landed on water (the big tyres float) or on the railway: drive on until you are on dry land
  */
 
@@ -25,6 +28,16 @@ const SINK = 11; // m/s down while landing
 const GRAVITY = 13;
 const FALL_SPEED = 5; // m/s forward at least when falling, to get clear of the wall
 const LOW = 150; // metres left at which you get a warning
+
+// Lifted by the drone
+export const LIFT_METRES = 100;
+const LIFT_HEIGHT = 5; // lower than the roofs
+const LIFT_OVER = 12; // above the roofs, when the drone has to bring you somewhere
+const LIFT_SPEED = 9;
+const LIFT_BACK = 4;
+const LIFT_TURN = 2.2;
+const LIFT_LOW = 25; // metres left at which you get a warning
+const RECHARGE = 20; // seconds before the drone can lift again
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -48,6 +61,8 @@ export class Flight {
         return t === TERRAIN.BLOCKED && inside(x, y) && !this.roofAt(x, y) ? TERRAIN.GROUND : t;
       }
     };
+    // For a vehicle under the drone only houses are in the way
+    this.liftWorld = { terrainAt: (x, y) => (inside(x, y) && !this.roofAt(x, y) ? TERRAIN.ROAD : TERRAIN.BLOCKED) };
     this.state = 'street';
     this.v = null;
     this.effects = []; // dust, splashes and cries: { kind, x, y, t, life }
@@ -63,11 +78,19 @@ export class Flight {
     this.bank = 0;
     this.pitch = 0;
     this.effects = [];
+    this.calling = false; // waiting for the drone to pick the vehicle up
+    this.recharge = 0; // seconds until the drone can lift again
+    this.liftLeft = 0;
     this.setLook();
   }
 
   get flying() {
-    return this.state === 'air' || this.state === 'landing' || this.state === 'fall';
+    return this.state === 'air' || this.state === 'landing' || this.state === 'fall' || this.lifted;
+  }
+
+  /** Hanging under the drone? */
+  get lifted() {
+    return this.state === 'lift' || this.state === 'rescue' || this.state === 'lower';
   }
 
   get canTakeOff() {
@@ -76,7 +99,7 @@ export class Flight {
 
   /** The take-off and landing button; returns false when there is no flight distance left to take off */
   toggle() {
-    if (!this.winged) return true;
+    if (!this.winged || this.lifted) return true;
     if (this.state === 'air') {
       this.state = 'landing';
       return true;
@@ -84,6 +107,7 @@ export class Flight {
     if (!this.canTakeOff) return this.state === 'landing' || this.state === 'fall';
     if (this.state !== 'landing') this.puff('dust', 7);
     this.state = 'air';
+    this.calling = false;
     this.warned = this.fuel.left() <= LOW;
     this.v.slideX = this.v.slideY = this.v.spin = 0;
     this.v.reversing = false;
@@ -117,7 +141,10 @@ export class Flight {
 
   update(dt, ctrl) {
     const v = this.v;
+    if (!this.lifted) this.recharge = Math.max(0, this.recharge - dt);
+    if (this.calling) ctrl = { brake: true };
     if (this.state === 'street') v.update(dt, ctrl, this.ground);
+    else if (this.lifted) this.updateLift(dt, ctrl);
     else if (this.state === 'loose') this.updateLoose(dt, ctrl);
     else if (this.state === 'roof') this.updateRoof(dt, ctrl);
     else {
@@ -145,7 +172,7 @@ export class Flight {
     const v = this.v;
     v.look = this.winged
       ? { wings: this.spread, z: v.z, lift: this.lift(v.x, v.y, v.z), bank: this.bank, pitch: this.pitch }
-      : null;
+      : v.z > 0 ? { z: v.z, lift: this.lift(v.x, v.y, v.z) } : null;
   }
 
   // ---------- In the air ----------
@@ -253,6 +280,130 @@ export class Flight {
     this.vz = 0;
     this.v.bounce = 0.5;
     if (!this.floating || state === 'roof') this.puff('dust', 8);
+  }
+
+  // ---------- Under the drone ----------
+
+  /** The lift button: call the drone to pick you up, or have it put you down */
+  toggleLift() {
+    if (this.calling) this.calling = false;
+    else if (this.state === 'lift') this.putDown();
+    else if ((this.state === 'street' || this.state === 'loose') && this.recharge <= 0) {
+      if (this.hasRoom) this.calling = true;
+      else this.onEvent('noroom');
+    }
+  }
+
+  /** Nothing overhead that the vehicle would be lifted into? */
+  get hasRoom() {
+    const v = this.v;
+    return !v.blocked(this.liftWorld, v.x, v.y, v.angle);
+  }
+
+  /** The drone has arrived and holds the vehicle */
+  hook() {
+    if (!this.calling) return;
+    this.calling = false;
+    if (!this.hasRoom) {
+      this.onEvent('noroom');
+      return;
+    }
+    const v = this.v;
+    v.slideX = v.slideY = v.spin = 0;
+    v.reversing = false;
+    this.state = 'lift';
+    this.liftLeft = LIFT_METRES;
+    this.liftWarned = false;
+    this.start = { x: v.x, y: v.y };
+    this.onEvent('lift');
+  }
+
+  updateLift(dt, ctrl) {
+    const v = this.v;
+    v.bumped += dt;
+    if (this.state === 'lower') {
+      v.speed = 0;
+      v.z -= 5 * dt;
+      if (v.z > 0) return;
+      this.settle('street', 0);
+      this.recharge = RECHARGE;
+      this.onEvent('putdown');
+      return;
+    }
+    if (this.state === 'rescue') {
+      this.bringTo(dt, this.spot);
+      return;
+    }
+    v.z = Math.min(LIFT_HEIGHT, v.z + 5 * dt);
+    const touch = ctrl.targetAngle !== undefined && ctrl.throttle > 0.05;
+    const off = touch ? wrapAngle(ctrl.targetAngle - v.angle) : 0;
+    const steer = touch ? clamp(off * 2.5, -1, 1) : ctrl.steer || 0;
+    let want = touch ? LIFT_SPEED * ctrl.throttle * (Math.abs(off) > 1.2 ? 0.2 : 1) : ctrl.gas ? LIFT_SPEED : 0;
+    if (ctrl.back || ctrl.reverse) want = -LIFT_BACK;
+    if (ctrl.brake || v.z < 1.5) want = 0;
+    v.speed += clamp(want - v.speed, -14 * dt, 8 * dt);
+    v.lastTurn = steer * LIFT_TURN * dt;
+    if (v.lastTurn) v.tryTurn(this.liftWorld, v.lastTurn);
+    const { x, y } = v;
+    if (!v.tryMove(this.liftWorld, Math.cos(v.angle) * v.speed * dt, Math.sin(v.angle) * v.speed * dt, dt)) v.speed = 0;
+    this.liftLeft = Math.max(0, this.liftLeft - Math.hypot(v.x - x, v.y - y));
+    if (this.liftLeft <= 0) {
+      this.onEvent('liftempty');
+      this.bring(this.findSpot(12) || this.findSpot(60, true) || this.findSpot(LIFT_METRES + 10) || this.start);
+    } else if (this.liftLeft <= LIFT_LOW && !this.liftWarned) {
+      this.liftWarned = true;
+      this.onEvent('liftlow');
+    }
+  }
+
+  /** Down here, or at most a few steps aside; not in the water or on the railway */
+  putDown() {
+    const spot = this.findSpot(4);
+    if (spot) this.bring(spot);
+    else this.onEvent('nospot');
+  }
+
+  /** The nearest place within maxDist metres where the vehicle can stand as it is turned now, or null */
+  findSpot(maxDist, onRoad = false) {
+    const v = this.v;
+    for (let r = 0; r <= maxDist; r += r < 6 ? 0.5 : 1) {
+      const steps = r ? Math.max(8, Math.ceil(r * 3)) : 1;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const x = v.x + Math.cos(a) * r;
+        const y = v.y + Math.sin(a) * r;
+        if (onRoad && this.ground.terrainAt(x, y) !== TERRAIN.ROAD) continue;
+        if (!v.blocked(this.ground, x, y, v.angle)) return { x, y };
+      }
+    }
+    return null;
+  }
+
+  bring(spot) {
+    this.state = 'rescue';
+    this.spot = spot;
+    // Over the houses when they are in between
+    const v = this.v;
+    const n = Math.ceil(Math.hypot(spot.x - v.x, spot.y - v.y));
+    spot.height = 0;
+    for (let i = 0; i <= n; i++) {
+      const k = n ? i / n : 0;
+      if (v.blocked(this.liftWorld, v.x + (spot.x - v.x) * k, v.y + (spot.y - v.y) * k, v.angle)) spot.height = LIFT_OVER;
+    }
+  }
+
+  bringTo(dt, spot) {
+    const v = this.v;
+    v.speed = 0;
+    if (v.z < spot.height) {
+      v.z = Math.min(spot.height, v.z + 7 * dt);
+      return;
+    }
+    const d = Math.hypot(spot.x - v.x, spot.y - v.y);
+    const k = d > 0 ? Math.min(1, (10 * dt) / d) : 1;
+    v.x += (spot.x - v.x) * k;
+    v.y += (spot.y - v.y) * k;
+    if (k === 1) this.state = 'lower';
   }
 
   // ---------- On roofs and water ----------

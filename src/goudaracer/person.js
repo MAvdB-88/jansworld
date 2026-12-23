@@ -47,8 +47,9 @@ export class Person extends Vehicle {
   }
 
   draw(ctx) {
-    this.look = { hop: this.hop / HOP, stride: this.speed > 0.2 ? this.stride : null };
+    const { look } = this; // from flight.js, while the drone carries you
+    this.look = { ...look, hop: this.hop / HOP, stride: this.speed > 0.2 ? this.stride : null };
     super.draw(ctx, 0);
-    this.look = null; // (a look is only for a truck with wings)
+    this.look = look;
   }
 }

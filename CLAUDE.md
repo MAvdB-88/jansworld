@@ -35,6 +35,8 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   emblem from `src/goudaracer/emblems.js`: a new kind needs a tag in the query of `fetch-osm.mjs`, a rule in
   `places.mjs` and a picture in `emblems.js`.
   Shapes that OpenStreetMap lacks (the Groenhovenbad's hall and slide) are in `corrections.mjs`, drawn by hand.
+  The house numbers for the drone buddy (`addresses.json`) are made by `node scripts/goudaracer/build-addresses.mjs`,
+  after `build-map.mjs`; the game only loads them when the address screen opens.
   Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
   are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
   The map pictures (tiles) are also painted in a Web Worker (`src/goudaracer/tileWorker.js`, managed by `tiles.js`):

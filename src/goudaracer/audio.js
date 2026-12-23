@@ -110,6 +110,18 @@ export function takeOff() {
   tone(160, 0, 0.8, { type: 'triangle', volume: 0.14, endFreq: 640 });
 }
 
+/** The drone puts a speed camera to sleep: a zap and a yawn */
+export function zap() {
+  tone(1900, 0, 0.16, { type: 'square', volume: 0.05, endFreq: 500 });
+  tone(700, 0.18, 0.5, { type: 'triangle', volume: 0.12, endFreq: 230 });
+}
+
+/** The drone winds up its cables */
+export function hoist() {
+  rush(0, 0.8, { from: 500, to: 1500, volume: 0.12 });
+  tone(220, 0, 0.7, { type: 'triangle', volume: 0.12, endFreq: 440 });
+}
+
 /** Wheels on the ground, or on a roof */
 export function touchDown() {
   tone(95, 0, 0.25, { type: 'triangle', volume: 0.25, endFreq: 50 });

@@ -49,7 +49,7 @@ export function nextSkill(skill, won, margin) {
 }
 
 /** A route (Float32Array [x, y, ...]) with distances, to measure progress and look ahead along it */
-class Path {
+export class Path {
   constructor(points) {
     this.pts = points;
     this.n = points.length >> 1;
