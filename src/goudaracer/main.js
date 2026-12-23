@@ -34,9 +34,11 @@ import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
 import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
+import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
 import { FrontDoor } from './frontDoor.js';
 import { Quiz } from './quiz.js';
+import { DrumLesson } from './drums.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -608,7 +610,7 @@ function stepIn() {
   else sound.door();
 }
 
-// ---------- Inside the school and the swimming pool ----------
+// ---------- Inside a building ----------
 
 const outside = () => mode === 'play' && !inside;
 
@@ -639,7 +641,8 @@ function goOutside() {
   $('mission-label').textContent = freeLabel();
 }
 
-const quiz = new Quiz({
+/** What a lesson needs: dragons to earn, and getting up when it is over */
+const lessonDeps = {
   showDialog,
   earn: (n) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
@@ -649,37 +652,38 @@ const quiz = new Quiz({
     storeProgress();
     hideDialog();
     mode = 'play';
-  },
-  sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare }
-});
+  }
+};
+const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
+const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
 
-const schoolEvents = {
+/** What happens inside a building with lessons; startLesson: when you sit down in your own class */
+const insideEvents = (place, startLesson) => ({
   chased: (room) => {
     sound.angry();
-    toast(`😡 Dit is ${room.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`, 2.5);
+    toast(place.chased(room), 2.5);
   },
   caught: () => {
     const lost = loseDragons(progress, TEACHER_FINE);
     storeProgress();
     sound.sad();
-    toast(lost
-      ? `😡 De juf heeft je te pakken! −${lost} ${lost === 1 ? 'draak' : 'draken'}<small>Jouw klas is groep 6, boven. Daar kun je draken verdienen!</small>`
-      : '😡 De juf heeft je te pakken!<small>Je hebt geen draken om af te pakken. In groep 6, boven, kun je ze verdienen!</small>', 4, 'police');
+    const fine = lost ? ` −${lost} ${lost === 1 ? 'draak' : 'draken'}` : '';
+    toast(`😡 ${place.teacher} heeft je te pakken!${fine}<small>${lost ? '' : 'Je hebt geen draken om af te pakken. '}${place.way}</small>`, 4, 'police');
   },
-  escaped: () => toast('😅 Ontsnapt aan de juf!', 2),
+  escaped: () => toast(place.escaped, 2),
   welcome: () => {
     sound.chime();
-    toast('😊 Jouw klas!<small>Ga op je gele stoel zitten om mee te doen met de les.</small>', 4);
+    toast(place.mine, 4);
   },
   lesson: () => {
     mode = 'paused';
     // After a moment, so the finger that walked here does not press an answer
-    setTimeout(() => mode === 'paused' && inside && quiz.start(), 300);
+    setTimeout(() => mode === 'paused' && inside && startLesson(), 300);
   },
   stairs: () => sound.door(),
   kick: () => sound.boing(),
   exit: goOutside
-};
+});
 
 const swimEvents = poolEvents({
   toast,
@@ -1739,6 +1743,7 @@ function drawMinimap() {
 }
 
 function draw(dt) {
+  if (drums.open) return; // it fills the screen
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1933,12 +1938,17 @@ async function init() {
   garages = new GarageStops(map, garageSpot);
   buildings = [
     {
-      place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, schoolEvents), bell: sound.schoolBell,
+      place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, insideEvents(SCHOOL, () => quiz.start())), bell: sound.schoolBell,
       hello: 'Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!'
     },
     {
       place: POOL, door: new FrontDoor(map, POOL), interior: new SwimmingPool(swimEvents), bell: sound.door,
       hello: 'Jouw badje is rechts, met de glijbaan. In de andere baden is zwemles: daar mag je niet in!'
+    },
+    {
+      place: SPINNERIJ, door: new FrontDoor(map, SPINNERIJ), bell: sound.door,
+      interior: new Interior(SPINNERIJ_PLAN, insideEvents(SPINNERIJ, () => drums.choose())),
+      hello: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!'
     }
   ];
   const home = placePoint(PLACES.home);
@@ -1979,7 +1989,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, inside, buildings, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, inside, buildings, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
   }
 };
 
