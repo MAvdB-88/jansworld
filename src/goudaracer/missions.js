@@ -57,6 +57,8 @@ export function emptyProgress() {
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
     quizDragons: 0, lostDragons: 0, // won in the quiz at school, and lost to an angry teacher
+    runBest: 0, jumpBest: 0, putBest: 0, // records on the athletics track (athletics.js)
+    sport: {}, // your level in each event there, kept on this device only
     rivalSkill: 0 // 0: not raced yet
   };
 }
@@ -82,6 +84,10 @@ export function readProgress(player = null) {
         flightUsed: Number.isFinite(p.flightUsed) ? p.flightUsed : 0,
         quizDragons: Number.isFinite(p.quizDragons) ? p.quizDragons : 0,
         lostDragons: Number.isFinite(p.lostDragons) ? p.lostDragons : 0,
+        runBest: Number.isFinite(p.runBest) ? p.runBest : 0,
+        jumpBest: Number.isFinite(p.jumpBest) ? p.jumpBest : 0,
+        putBest: Number.isFinite(p.putBest) ? p.putBest : 0,
+        sport: p.sport && typeof p.sport === 'object' ? p.sport : {},
         rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0
       };
     }

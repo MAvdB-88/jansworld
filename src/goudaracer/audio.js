@@ -157,6 +157,33 @@ export function fall() {
   tone(1500, 0, 1.05, { volume: 0.13, endFreq: 260 });
 }
 
+/** The starting gun */
+export function gun() {
+  rush(0, 0.35, { from: 2600, to: 300, volume: 0.45 });
+  tone(170, 0, 0.18, { type: 'square', volume: 0.12, endFreq: 50 });
+}
+
+/** The people in the stand cheer */
+export function cheer() {
+  rush(0, 1.8, { from: 700, to: 1100, volume: 0.13 });
+  rush(0.15, 1.5, { from: 1500, to: 2100, volume: 0.07 });
+}
+
+/** One step on the track */
+export function step() {
+  tone(190, 0, 0.05, { type: 'triangle', volume: 0.12, endFreq: 90 });
+}
+
+/** Landing in the sand */
+export function sand() {
+  rush(0, 0.45, { from: 2600, to: 700, volume: 0.25 });
+}
+
+/** The shot flies off */
+export function swish() {
+  rush(0, 0.4, { from: 500, to: 2400, volume: 0.16 });
+}
+
 export function splash() {
   rush(0, 0.7, { from: 1800, to: 350, volume: 0.35 });
 }

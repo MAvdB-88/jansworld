@@ -10,7 +10,11 @@ const FLAGS = ['license', 'licenseShown', 'hintShown', 'endlessDragons'];
 const MAX_MISSIONS = 100;
 const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
-const COUNTERS = { flightPacks: 1000, flightUsed: 1000000, quizDragons: 1000000, lostDragons: 1000000 }; // with their maximum
+// With their maximum. The last three are records on the athletics track: mm/s, cm and cm
+const COUNTERS = {
+  flightPacks: 1000, flightUsed: 1000000, quizDragons: 1000000, lostDragons: 1000000,
+  runBest: 20000, jumpBest: 2000, putBest: 5000
+};
 const MAX_CATCHES = 100000; // of one dragon
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DRAGON_ID = /^[a-z]{1,20}-\d{1,4}$/;
