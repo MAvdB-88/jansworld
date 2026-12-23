@@ -23,7 +23,10 @@ import { ProgressKeeper } from './progressKeeper.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { Emblems } from './emblems.js';
-import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
+import {
+  CARS, WINGS, FLIGHT_PACK, ownsCar, ownsWings, wallet, buyCar, buyWings, buyFlight, flightLeft, useFlight, chosenCar
+} from './garage.js';
+import { Flight } from './flight.js';
 import { People } from './people.js';
 import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from './sprints.js';
 import { Together } from './together.js';
@@ -89,6 +92,7 @@ let dragons;
 let emblems;
 let people;
 let player;
+let flight; // moves the player: driving, and flying with the monster truck
 let mode = 'loading'; // loading, menu, play, paused, done
 let mission = null; // current mission, or null when riding freely
 let sprint = null; // current sprint (a race against the rival), or null
@@ -293,14 +297,158 @@ function showGarage(message = '') {
       <span class="stars">${action}</span>
     </button>`;
   }).join('');
+  const hasMonster = ownsCar(progress, WINGS.car);
+  const hasWings = ownsWings(progress);
+  handlers.wings = () => {
+    if (hasWings) return;
+    if (!hasMonster) showGarage('🔒 Koop eerst de monstertruck, dan kunnen er vleugels op!');
+    else if (buyWings(progress)) {
+      sound.fanfare();
+      storeProgress();
+      showGarage(`🎉 Je monstertruck heeft nu vleugels! Koop vliegafstand om op te stijgen.`);
+    } else showGarage(`Je hebt nog ${WINGS.price - coins} draken nodig voor de vleugels. Zoek ze op de kaart of haal sterren!`);
+  };
+  handlers.flight = () => {
+    if (!hasWings) showGarage('🔒 Koop eerst de vleugels!');
+    else if (buyFlight(progress)) {
+      sound.chime();
+      storeProgress();
+      showGarage(`🛫 Je kunt nu ${Math.ceil(flightLeft(progress))} m vliegen!`);
+    } else showGarage(tooFewForFlight());
+  };
+  const extra = (id, open, emoji, name, text, action) => `<button class="btn ${open ? '' : 'locked'}" id="${id}">
+      <span class="emoji">${emoji}</span>
+      <span class="label">${name}<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">${text}</small></span>
+      <span class="stars">${action}</span>
+    </button>`;
+  const canBuyWings = hasMonster && coins >= WINGS.price;
+  const extras = '<h3 class="group">Voor de monstertruck</h3>' +
+    extra('wings', hasWings || canBuyWings, WINGS.emoji, WINGS.name, WINGS.text,
+      hasWings ? '✅ Van jou' : `${canBuyWings ? 'Koop:' : '🔒'} ${WINGS.price} 🐉`) +
+    extra('flight', hasWings && coins >= FLIGHT_PACK.price, '🛫', `${FLIGHT_PACK.metres} m vliegen`,
+      hasWings ? `Je kunt nog ${Math.ceil(flightLeft(progress))} m vliegen.` : 'Hiervoor heb je eerst vleugels nodig.',
+      `${hasWings && coins >= FLIGHT_PACK.price ? 'Koop:' : '🔒'} ${FLIGHT_PACK.price} 🐉`);
   showDialog(`
     <div class="big">🔧</div>
     <h2>Garage</h2>
     <div class="license">${message || `Je hebt 🐉 ${coins} ${coins === 1 ? 'draak' : 'draken'} om uit te geven.`}</div>
     ${rows}
+    ${extras}
     <button class="btn primary" id="drive">Rijden in de ${current.name.toLowerCase()}! ${current.emoji}</button>
     <button class="btn small" id="back">Terug</button>
   `, handlers);
+}
+
+function tooFewForFlight() {
+  const short = FLIGHT_PACK.price - wallet(progress);
+  return `Je hebt nog ${short} ${short === 1 ? 'draak' : 'draken'} nodig voor ${FLIGHT_PACK.metres} m vliegen. Zoek ze op de kaart!`;
+}
+
+/** Buying flight distance along the way */
+function showFlightShop(message = '') {
+  if (mode !== 'play' && mode !== 'paused') return;
+  mode = 'paused';
+  sound.setSiren(false);
+  const left = Math.ceil(flightLeft(progress));
+  const coins = wallet(progress);
+  const drive = () => {
+    hideDialog();
+    mode = 'play';
+  };
+  showDialog(`
+    <div class="big">🛫</div>
+    <h2>${left ? `Je kunt nog ${left} m vliegen` : 'Je vliegafstand is op!'}</h2>
+    <div class="license">${message || `Je hebt 🐉 ${coins} draken.`}</div>
+    <button class="btn ${coins >= FLIGHT_PACK.price ? '' : 'locked'}" id="flight-buy"><span class="emoji">🛫</span><span class="label">${FLIGHT_PACK.metres} m vliegen</span><span class="stars">${FLIGHT_PACK.price} 🐉</span></button>
+    ${left && !flight.flying ? '<button class="btn primary" id="flight-go">Opstijgen! 🛫</button>' : ''}
+    <button class="btn ${left && !flight.flying ? 'small' : 'primary'}" id="flight-back">Verder rijden ▶</button>
+    ${flight.flying ? '' : '<button class="btn small" id="flight-road">🆘 Zet me terug op de weg</button>'}
+  `, {
+    'flight-buy': () => {
+      if (!buyFlight(progress)) {
+        showFlightShop(tooFewForFlight());
+        return;
+      }
+      sound.chime();
+      storeProgress();
+      showFlightShop(`🎉 Gekocht! Je hebt nog 🐉 ${wallet(progress)} draken.`);
+    },
+    'flight-go': () => {
+      drive();
+      flight.toggle();
+    },
+    'flight-back': drive,
+    'flight-road': () => {
+      backToRoad();
+      drive();
+    }
+  });
+}
+
+/** Puts the player on the nearest road, for when you landed somewhere without a way out */
+function backToRoad() {
+  const hit = map.nearestEdge(player.x, player.y, 600, (e) => e.road.carOK);
+  if (!hit) return;
+  player = new Vehicle(player.type, hit.x, hit.y, Math.atan2(hit.dy, hit.dx));
+  player.passenger = !!mission?.passenger;
+  flight.reset(player, hasWingsOn(player));
+  rules.reset();
+  cam.x = player.x;
+  cam.y = player.y;
+  rotation.snap(player);
+}
+
+const hasWingsOn = (vehicle) => vehicle.type === WINGS.car && ownsWings(progress);
+
+/** The sounds and messages of flying */
+function flightEvent(name) {
+  if (name === 'takeoff' || name === 'fall') toastTimer = Math.min(toastTimer, 0.01); // the tip has been followed
+  const metres = () => `${Math.ceil(flightLeft(progress))} m`;
+  switch (name) {
+    case 'takeoff':
+      sound.takeOff();
+      if (police.active) toast('🛫 Daar kan de politie niet bij!', 2.5);
+      break;
+    case 'low':
+      sound.beep();
+      toast(`⚠️ Nog ${metres()} vliegen!<small>Zoek een mooie plek om te landen.</small>`, 2.5);
+      break;
+    case 'empty':
+      sound.beep();
+      toast('🛬 Je vliegafstand is op!<small>Je monstertruck landt vanzelf.</small>', 3);
+      break;
+    case 'roof':
+      sound.touchDown();
+      toast('🏠 Je staat op het dak!<small>Rij er maar eens vanaf…</small>', 2.5);
+      break;
+    case 'jump':
+      sound.boing();
+      toast('🤸 Van dak naar dak!', 1.5);
+      break;
+    case 'splash':
+      sound.splash();
+      toast('💦 Plons!<small>Je grote banden drijven: vaar naar de kant.</small>', 3);
+      break;
+    case 'fall':
+      sound.fall();
+      break;
+    case 'fell':
+      sound.boing();
+      sound.bump();
+      break;
+    default:
+      sound.touchDown();
+  }
+  if (!flight.flying) storeProgress(); // landed: what you flew is gone
+}
+
+let flightKept = 0; // metres flown at the last save on this device
+/** Flies away part of the bought distance; saved now and then, so a reload does not give it back */
+function burnFlight(metres) {
+  useFlight(progress, metres);
+  if (Math.abs(progress.flightUsed - flightKept) < 50) return;
+  flightKept = progress.flightUsed;
+  keeper.keep();
 }
 
 function briefing(m) {
@@ -347,6 +495,7 @@ function start(m, vehicleType, fromPlace = null) {
   const type = vehicleType === 'car' ? chosenCar(progress).type : 'bike';
   player = new Vehicle(type, from.x, from.y, Math.atan2(from.dy, from.dx));
   player.passenger = !!m?.passenger;
+  flight.reset(player, hasWingsOn(player));
   cam.x = player.x;
   cam.y = player.y;
   traffic.reset();
@@ -399,6 +548,8 @@ function start(m, vehicleType, fromPlace = null) {
     storeProgress();
   } else if (m) {
     toast(`Op naar ${target.name}!`, 3);
+  } else if (flight.canTakeOff && !progress.flightUsed) {
+    toast('🛫 Je monstertruck kan vliegen!<small>Druk op de groene knop om op te stijgen, en nog een keer om te landen.</small>', 5);
   }
 }
 
@@ -420,6 +571,7 @@ function rideTogether(vehicleType) {
 function toPoliceStation() {
   const p = placePoint(POLICE_STATION, player.isBike ? 'bike' : 'car');
   player = new Vehicle(player.type, p.x, p.y, Math.atan2(p.dy, p.dx));
+  flight.reset(player, hasWingsOn(player));
   cam.x = player.x;
   cam.y = player.y;
   rotation.snap(player);
@@ -501,6 +653,14 @@ function startSprint(sp, withFriend = false) {
   toast(`🏁 Op naar ${to.emoji} ${to.name}!<small>Klaar voor de start…</small>`, 1.4);
 }
 
+/** Is the player at the target? Flying over it does not count */
+function arrived() {
+  if (Math.hypot(player.x - target.x, player.y - target.y) >= ARRIVE_DIST) return false;
+  if (!flight.flying) return true;
+  if (toastTimer <= 0) toast('🛬 Land hier om te finishen!', 1.5);
+  return false;
+}
+
 function updateSprint(dt) {
   if (countdown > 0) {
     const before = Math.ceil(countdown - 0.5);
@@ -533,12 +693,12 @@ function updateSprint(dt) {
     if (together.otherFinished()) leading = false;
     else if (otherLeft !== null && leading && otherLeft - playerLeft < -6) leading = false;
     else if (otherLeft !== null && !leading && otherLeft - playerLeft > 6) leading = true;
-    if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishDuo();
+    if (arrived()) finishDuo();
     return;
   }
   const gap = rival.remaining - playerLeft; // metres the player is ahead
   rival.update(dt, gap, player);
-  const hit = collide(player.body(renderer), rival.v.body(renderer));
+  const hit = onStreet() && collide(player.body(renderer), rival.v.body(renderer));
   if (hit && hit.impact > 2.5) sound.bump();
   if (leading && gap < -6) leading = false;
   else if (!leading && gap > 6) leading = true;
@@ -547,7 +707,7 @@ function updateSprint(dt) {
     leading = false;
     toast(`😮 ${RIVAL_NAME} is al bij de finish!<small>Rij snel door, dan haal je nog sterren.</small>`, 3);
   }
-  if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishSprint();
+  if (arrived()) finishSprint();
 }
 
 /** At the finish of a race against a friend: the room compares both times */
@@ -659,6 +819,7 @@ function pause() {
     <h2>Pauze</h2>
     <button class="btn primary" id="resume">Verder ▶</button>
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
+    ${flight.winged ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
     <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
   `, {
     resume: () => {
@@ -667,6 +828,7 @@ function pause() {
     },
     // A race against a friend cannot start again on your own
     ...(duo ? {} : { restart: () => (sprint ? startSprint(sprint) : start(mission, player.isBike ? 'bike' : 'car')) }),
+    flight: () => showFlightShop(),
     menu: showMenu
   });
 }
@@ -702,6 +864,16 @@ input.bindHoldButton($('reverse-btn'), () => {
 }, () => {
   input.reverseButton = false;
 });
+/** Take off or land. Without flight distance: the shop, after a moment so the same tap does not press a button in it */
+function flyButton() {
+  sound.unlockAudio();
+  if (mode !== 'play' || frozen > 0 || flight.toggle()) return;
+  setTimeout(() => mode === 'play' && showFlightShop(), 350);
+}
+input.bindHoldButton($('fly-btn'), flyButton);
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'f' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea')) flyButton();
+});
 input.bindHoldButton($('bell-btn'), () => {
   sound.unlockAudio();
   if (player?.isBike) sound.bell();
@@ -712,8 +884,12 @@ canvas.addEventListener('pointerdown', () => sound.unlockAudio());
 
 // ---------- Update ----------
 
+/** Is the player down among the traffic, and not up in the air or on a roof? */
+const onStreet = () => player.z < 2;
+
 function playerObstacles() {
-  const list = [{ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 }];
+  const list = [];
+  if (onStreet()) list.push({ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
   if (rival) list.push({ x: rival.v.x, y: rival.v.y, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
   return list;
@@ -725,7 +901,7 @@ function movers() {
   const add = (x, y, angle, speed, slideX, slideY, length, width) => list.push({
     x, y, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
   });
-  add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
+  if (onStreet()) add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
   for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
   if (rival) add(rival.v.x, rival.v.y, rival.v.angle, rival.v.speed, rival.v.slideX, rival.v.slideY, rival.v.spec.length, rival.v.spec.width);
   for (const c of traffic.cars) add(c.x, c.y, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
@@ -770,21 +946,23 @@ function update(dt) {
 
   if (frozen > 0) {
     frozen -= dt;
-    player.update(dt, { brake: true }, renderer);
+    flight.update(dt, { brake: true });
   } else {
-    player.update(dt, input.control(rotation.angle), renderer);
+    flight.update(dt, input.control(rotation.angle));
   }
   if (player.bumped === 0) sound.bump();
-  collideWithTraffic(player);
+  if (onStreet()) collideWithTraffic(player);
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
-  for (const u of police.units) {
+  for (const u of onStreet() ? police.units : []) {
     const hit = collide(player.body(renderer), u.body(renderer));
     if (hit && hit.impact > 2.5) sound.bump();
   }
   traffic.update(dt, player, playerObstacles());
   people.update(dt, player, movers());
 
-  const offence = rules.update(dt, player);
+  // No traffic rules in the air, on roofs or on the water
+  if (flight.state !== 'street') rules.leaveRoad();
+  const offence = flight.state === 'street' ? rules.update(dt, player) : null;
   if (offence) {
     police.offence(player);
     sound.whistle();
@@ -838,7 +1016,7 @@ function update(dt) {
         if (route && mode === 'play') routeLine = route.points;
       });
     }
-    if (Math.hypot(player.x - target.x, player.y - target.y) < ARRIVE_DIST) finishMission();
+    if (arrived()) finishMission();
   }
 }
 
@@ -1048,7 +1226,7 @@ function drawMinimap() {
 function draw(dt) {
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
-  const wantZoom = player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  const wantZoom = flight.state === 'air' ? 0.5 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
   const look = (player.isBike ? 1.2 : 1.0) * player.speed;
@@ -1076,8 +1254,10 @@ function draw(dt) {
   dragons.draw(ctx, view, time, rotation.angle);
   if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
   police.draw(ctx, time);
-  if (playing) together.draw(ctx, time, rotation.angle);
+  if (playing) together.draw(ctx, time, rotation.angle, flight);
+  flight.drawUnder(ctx);
   player.draw(ctx, time);
+  flight.drawOver(ctx, rotation.angle);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   cameras.drawScreenFlash(ctx, width, height);
@@ -1095,11 +1275,24 @@ function setText(el, text) {
   if (el.textContent !== String(text)) el.textContent = text;
 }
 
+/** The button to take off and land, with the metres you can still fly */
+function updateFlyButton() {
+  $('fly-box').classList.toggle('hidden', !flight.winged);
+  if (!flight.winged) return;
+  const up = flight.state === 'air';
+  const left = Math.ceil(flightLeft(progress));
+  setText($('fly-icon'), up ? '🛬' : '🛫');
+  setText($('fly-label'), up ? 'LANDEN' : left ? 'VLIEGEN' : 'KOPEN');
+  setText($('fly-left'), `${left} m`);
+  $('fly-left').classList.toggle('low', left <= 150);
+}
+
 let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   if (mode !== 'play') return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
+  updateFlyButton();
   const limitEl = $('limit');
   if (!player.isBike && rules.limit) {
     limitEl.classList.remove('hidden');
@@ -1107,7 +1300,7 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
-  $('flitser').classList.toggle('hidden', player.isBike || !cameras.ahead(player));
+  $('flitser').classList.toggle('hidden', player.isBike || flight.state !== 'street' || !cameras.ahead(player));
   const street = $('street');
   street.classList.toggle('hidden', !rules.street);
   setText(street, rules.street || '');
@@ -1169,6 +1362,8 @@ async function init() {
   people = new People(map, renderer);
   const home = placePoint(PLACES.home);
   player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
+  flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
+  flight.reset(player, false);
   cam.x = player.x;
   cam.y = player.y;
   rotation.snap(player);
@@ -1192,7 +1387,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together };
+    return { mode, player, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, emblems, progress, people, sprint, rival, together, flight };
   }
 };
 

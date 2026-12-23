@@ -72,6 +72,47 @@ export function boing() {
   tone(90, 0, 0.2, { type: 'square', volume: 0.05, endFreq: 60 });
 }
 
+/** A burst of noise through a filter that slides from one pitch to another: wind and water */
+function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
+  if (!ctx) return;
+  const t = ctx.currentTime + start;
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + duration);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.start(t);
+}
+
+/** The monster truck takes off */
+export function takeOff() {
+  rush(0, 0.9, { from: 300, to: 2200, volume: 0.25 });
+  tone(160, 0, 0.8, { type: 'triangle', volume: 0.14, endFreq: 640 });
+}
+
+/** Wheels on the ground, or on a roof */
+export function touchDown() {
+  tone(95, 0, 0.25, { type: 'triangle', volume: 0.25, endFreq: 50 });
+  tone(1500, 0.02, 0.12, { type: 'square', volume: 0.025, endFreq: 1100 });
+}
+
+/** Wheee: falling off a roof */
+export function fall() {
+  tone(1500, 0, 1.05, { volume: 0.13, endFreq: 260 });
+}
+
+export function splash() {
+  rush(0, 0.7, { from: 1800, to: 350, volume: 0.35 });
+}
+
 /** A sparkly run of notes: you found a dragon */
 export function chime() {
   [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.06, 0.3, { type: 'triangle', volume: 0.1 }));

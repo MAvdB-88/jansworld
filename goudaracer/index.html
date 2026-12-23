@@ -188,6 +188,18 @@
     }
     .round-btn span { font-size: max(8px, calc(13px * var(--u))); margin-top: calc(4px * var(--u)); }
     .round-btn.down { background: rgba(255, 255, 255, 0.4); transform: scale(0.94); }
+    /* Taking off and landing, for the monster truck with wings: above the other buttons */
+    #fly-box {
+      position: absolute;
+      right: calc(env(safe-area-inset-right, 0px) + 16px * var(--u));
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 30px * var(--u) + max(50px, calc(86px * var(--u))));
+      display: flex;
+      align-items: center;
+      gap: calc(10px * var(--u));
+    }
+    #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
+    #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
+    #fly-left.low { background: rgba(200, 30, 20, 0.8); }
     #brake-btn { background: rgba(200, 30, 20, 0.6); }
     #reverse-btn { background: rgba(30, 90, 200, 0.6); }
     #reverse-btn span { font-size: max(7px, calc(11px * var(--u))); }
@@ -318,6 +330,10 @@
     </div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
+    <div id="fly-box" class="hidden">
+      <div id="fly-left" class="pill">0 m</div>
+      <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
+    </div>
     <div id="buttons">
       <button id="bell-btn" class="round-btn">🔔<span>BEL</span></button>
       <button id="reverse-btn" class="round-btn">⬇️<span>ACHTERUIT</span></button>

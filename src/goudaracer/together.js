@@ -9,6 +9,7 @@
 import { RaceClient, createRoom } from './raceClient.js';
 import { drawVehicle } from './vehicle.js';
 import { SPRINTS, LANDMARKS } from './sprints.js';
+import { ROOF } from './flight.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const OTHER = { shirt: '#2f7bff', helmet: '#ffffff', frame: '#1f4fbf', color: '#2f7bff' };
@@ -354,14 +355,18 @@ export class Together {
     if (this.client && !this.inLobby) this.client.update(dt, player, left);
   }
 
-  /** The other players' bikes and cars with their names; ctx is in world metres */
-  draw(ctx, time, viewAngle) {
+  /** The other players' bikes and cars with their names; ctx is in world metres, flight knows the roofs */
+  draw(ctx, time, viewAngle, flight) {
     const client = this.client;
     if (!client) return;
     for (const p of client.others) {
       const pose = client.pose(p.id);
       if (!pose) continue;
-      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER });
+      // A monster truck with wings: they spread as it climbs above the roofs
+      const look = pose.winged && {
+        wings: Math.max(0, Math.min(1, (pose.z - ROOF) / 4)), z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z)
+      };
+      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look });
       // Name above, kept upright when the map turns
       ctx.save();
       ctx.translate(pose.x, pose.y);

@@ -48,6 +48,13 @@ export class Rules {
     this.wrongRoad = 0;
   }
 
+  /** In the air, on a roof or on the water: no road, no rules */
+  leaveRoad() {
+    this.reset();
+    this.limit = null;
+    this.street = '';
+  }
+
   /** Returns an offence key, or null */
   update(dt, player) {
     this.time += dt;

@@ -5,6 +5,7 @@
 
 import { TERRAIN } from './render.js';
 import { circleRow } from './crash.js';
+import { drawWings } from './wings.js';
 
 export const SPECS = {
   bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55, mass: 100 },
@@ -40,6 +41,8 @@ export class Vehicle {
     this.slideY = 0;
     this.spin = 0; // turning speed from a crash (rad/s)
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
+    this.z = 0; // height above the street in metres (flight.js)
+    this.look = null; // extra drawing options of a truck with wings (flight.js)
   }
 
   /** This vehicle as a body for crash.collide; world is used to keep it out of buildings and water */
@@ -304,7 +307,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, ...this.look });
   }
 }
 
@@ -327,7 +330,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     ctx.scale(1.3, 1.3); // a little larger than life, so it is easy to spot
     drawBike(ctx, type === 'police-bike', opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
-  else if (type === 'monster') drawMonster(ctx, opts);
+  else if (type === 'monster') drawMonster(ctx, { ...opts, angle });
   else {
     if (opts.squash) {
       // Driven over by the monster truck: flat as a pancake for a moment, then it pops back up
@@ -477,13 +480,31 @@ function drawRaceCar(ctx, { speed = 0, color = '#e2231a' }) {
   ctx.fillRect(-2.3, -0.3, 0.12, 0.6);
 }
 
-/** Monster truck from the garage: huge wheels and a body up high, bouncing after driving over a car */
-function drawMonster(ctx, { time = 0, speed = 0, bounce = 0, color = '#7b3fe4' }) {
+/**
+ * Monster truck from the garage: huge wheels and a body up high, bouncing after driving over a car.
+ * With wings (0 folded to 1 spread; undefined: none) it can be at height z, lift metres above what is below
+ * it; bank and pitch (0 to 1) tilt it in a bend and in a fall.
+ */
+function drawMonster(ctx, opts) {
+  const { time = 0, speed = 0, bounce = 0, color = '#7b3fe4', wings, z = 0, lift = 0, pitch = 0, angle = 0 } = opts;
   const ink = '#2a2230';
   const hop = bounce > 0 ? Math.sin((bounce / 0.5) * Math.PI) : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.save();
+  if (lift > 0) {
+    // High up: the shadow falls to the south-east, however the truck is turned
+    ctx.rotate(-angle);
+    ctx.translate(lift * 0.3, lift * 0.3);
+    ctx.rotate(angle);
+  }
+  ctx.fillStyle = `rgba(0,0,0,${0.3 - Math.min(0.1, lift * 0.005)})`;
   roundRect(ctx, -2.5 + 0.4 + hop * 0.5, -1.45 + 0.4 + hop * 0.5, 5.2, 2.9, 0.7);
   ctx.fill();
+  if (wings > 0.05) drawWings(ctx, opts, true);
+  ctx.restore();
+  // Closer to you when it is higher; nose down and wobbling in a fall
+  const size = 1 + z * 0.018;
+  ctx.scale(size * (1 - 0.28 * pitch), size);
+  if (pitch > 0) ctx.rotate(Math.sin(time * 16) * 0.12 * pitch);
   // Big knobbly tyres, turning as it drives
   const roll = (time * speed * 0.8) % 0.5;
   for (const u of [1.65, -1.65]) {
@@ -497,6 +518,7 @@ function drawMonster(ctx, { time = 0, speed = 0, bounce = 0, color = '#7b3fe4' }
   }
   ctx.save();
   ctx.scale(1 + hop * 0.12, 1 + hop * 0.12);
+  if (wings !== undefined) drawWings(ctx, opts);
   // Body
   roundRect(ctx, -2.3, -0.95, 4.6, 1.9, 0.45);
   ctx.fillStyle = color;

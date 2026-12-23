@@ -16,7 +16,7 @@ GoudaRacer. Ticked items are in the game.
 
 ## Collecting and exploring
 - [x] **Collectibles across the map**: 350 coloured dragons hidden all over Gouda; the nearest ones always show on the minimap.
-- [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels, rooftop routes.
+- [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels. (Rooftop routes are in, for the monster truck with wings.)
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.
@@ -69,7 +69,8 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 ## Customization and progression
 - [x] **Garage**: unlock new cars, each handling a little differently: a race car and a monster truck, bought with dragons.
 - [ ] **Paint and stickers**: colours, decals, horns, trails (sparkles, rainbows), wheel styles.
-- [ ] **Upgrades**: better grip, bigger boost, higher jumps.
+- [ ] **Upgrades**: better grip, bigger boost, higher jumps. (Wings for the monster truck are in: bought with dragons, and so is
+  the distance to fly.)
 - [x] **Star ratings per challenge**: 1 to 3 stars, which brings players back to try again.
 
 ## Movement and physics fun

@@ -116,7 +116,8 @@ export class Police {
         u.checkY = u.y;
       }
 
-      u.catch = dist < (player.isBike ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
+      // Up in the air or on a roof they cannot reach you
+      u.catch = player.z < 3 && dist < (player.isBike ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
       if (u.catch > CATCH_TIME) {
         this.reset();
         return 'caught';

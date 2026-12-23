@@ -1,7 +1,11 @@
 /**
  * The garage: cars you buy with dragons. Bought cars are kept in progress.cars (saved in the cloud too);
  * the car you drive is progress.car, kept on this device only. Dragons are never taken away: what you
- * can still spend is every dragon earned minus the price of the cars you bought.
+ * can still spend is every dragon earned minus the price of what you bought.
+ *
+ * The monster truck can get wings. They are kept in progress.cars too, as WINGS.id. Flight distance is
+ * bought in packs: progress.flightPacks counts all packs ever bought and progress.flightUsed the metres
+ * ever flown, so that saves from two devices can be combined.
  */
 
 import { dragonCount } from './dragons.js';
@@ -21,6 +25,12 @@ export const CARS = [
   }
 ];
 
+export const WINGS = {
+  id: 'monster-wings', car: 'monster', emoji: '🛩️', name: 'Vleugels', price: 150,
+  text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt!'
+};
+export const FLIGHT_PACK = { metres: 750, price: 50 };
+
 export function ownsCar(progress, id) {
   return id === 'cheese' || (progress.cars || []).includes(id);
 }
@@ -28,7 +38,8 @@ export function ownsCar(progress, id) {
 /** Dragons that can still be spent */
 export function wallet(progress) {
   const spent = CARS.filter((c) => c.price && ownsCar(progress, c.id)).reduce((a, c) => a + c.price, 0);
-  return Math.max(0, dragonCount(progress).total - spent);
+  const extras = (ownsWings(progress) ? WINGS.price : 0) + (progress.flightPacks || 0) * FLIGHT_PACK.price;
+  return Math.max(0, dragonCount(progress).total - spent - extras);
 }
 
 /** Buys a car if there are enough dragons; returns true when it worked */
@@ -37,6 +48,34 @@ export function buyCar(progress, id) {
   if (!car || ownsCar(progress, id) || wallet(progress) < car.price) return false;
   progress.cars = [...(progress.cars || []), id];
   progress.car = id;
+  return true;
+}
+
+export function ownsWings(progress) {
+  return ownsCar(progress, WINGS.id);
+}
+
+/** Buys the wings for the monster truck; returns true when it worked */
+export function buyWings(progress) {
+  if (ownsWings(progress) || !ownsCar(progress, WINGS.car) || wallet(progress) < WINGS.price) return false;
+  progress.cars = [...progress.cars, WINGS.id];
+  progress.car = WINGS.car;
+  return true;
+}
+
+/** Metres you can still fly */
+export function flightLeft(progress) {
+  return Math.max(0, (progress.flightPacks || 0) * FLIGHT_PACK.metres - (progress.flightUsed || 0));
+}
+
+export function useFlight(progress, metres) {
+  progress.flightUsed = Math.min((progress.flightPacks || 0) * FLIGHT_PACK.metres, (progress.flightUsed || 0) + metres);
+}
+
+/** Buys one pack of flight distance; returns true when it worked */
+export function buyFlight(progress) {
+  if (!ownsWings(progress) || wallet(progress) < FLIGHT_PACK.price) return false;
+  progress.flightPacks = (progress.flightPacks || 0) + 1;
   return true;
 }
 
