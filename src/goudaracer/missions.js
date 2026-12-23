@@ -74,6 +74,15 @@ export function saveProgress(p) {
   }
 }
 
+/** Forgets the progress on this device (after logging out) */
+export function clearProgress() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // storage disabled: nothing was kept
+  }
+}
+
 export function isUnlocked(progress, index) {
   if (MISSIONS[index].vehicle === 'car' && !progress.license) return false;
   return index === 0 || !!progress.stars[MISSIONS[index - 1].id];

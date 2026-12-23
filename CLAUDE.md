@@ -12,7 +12,7 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
 
 | URL | Page | Code |
 |---|---|---|
-| `/jansworld/` | Landing page "Jan's spellen", to pick a game | `index.html` (plain HTML and CSS) |
+| `/jansworld/` | Landing page "Jan's spellen", to pick a game and to log in or out | `index.html`, `src/landing/` |
 | `/jansworld/aliens/` | Jan's World (the platformer) | `aliens/index.html`, `src/` (everything not under `src/goudaracer/`) |
 | `/jansworld/goudaracer/` | GoudaRacer (top-down racer on the real map of Gouda) | `goudaracer/index.html`, `src/goudaracer/` |
 
@@ -48,8 +48,11 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   `npx wrangler dev --config workers/goudaracer-race/wrangler.toml` next to
   `npx wrangler pages dev dist --do RACE_ROOMS=RaceRoom@goudaracer-race`.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
-  endpoints under `functions/jansworld/api/goudaracer/`. All games share one origin, so the Jan's World login
-  session in `localStorage` can be reused.
+  endpoints under `functions/jansworld/api/goudaracer/`.
+- Logging in and out happens only on the landing page, for all games together. All games share one origin, so
+  they read the session from `localStorage` (`ProgressManager`). A game that wants the player to log in sends
+  them to `loginUrl('<game>')` (`src/account.js`); the games it can return to are listed in
+  `src/landing/main.js`. Progress that a game keeps on the device must be saved and cleared in `logout` there.
 - A new game gets its own `<name>/index.html`, an entry in `vite.config.js` and a tile on the landing page.
 
 ## Working with several agents at the same time

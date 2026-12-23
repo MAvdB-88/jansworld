@@ -17,11 +17,12 @@ import { Projectile } from './entities/Projectile.js';
 import { LeaderboardManager } from './LeaderboardManager.js';
 import { showHighscores } from './ui/HighscoreOverlay.js';
 import { addPauseButton } from './ui/PauseMenu.js';
-import { goToOtherGames, otherGamesLink, OTHER_GAMES_LABEL } from './ui/otherGames.js';
+import { goToOtherGames, OTHER_GAMES_LABEL } from './ui/otherGames.js';
 import { fullscreenEnabled, onFullscreenTap } from './ui/fullscreen.js';
 import { ProgressManager } from './ProgressManager.js';
+import { loginUrl, reloadWhenPlayerChanged } from './account.js';
 import { JumpInput } from './JumpInput.js';
-import { h, openOverlay, isTouchDevice, focusIfKeyboard, keepVisibleOnFocus, setLandscapeOnly } from './ui/dom.js';
+import { isTouchDevice, setLandscapeOnly } from './ui/dom.js';
 import { CustomLevel } from './editor/CustomLevel.js';
 import { EditorScene } from './editor/EditorScene.js';
 import { MyLevelsScene } from './editor/MyLevelsScene.js';
@@ -29,6 +30,7 @@ import { addCustomLevelHud, showCustomLevelComplete } from './editor/customPlay.
 
 // Shared ProgressManager instance
 const progressManager = new ProgressManager();
+reloadWhenPlayerChanged();
 
 // ---------------------------------------------------------------------------
 // LoginScene
@@ -39,121 +41,12 @@ class LoginScene extends Phaser.Scene {
   }
 
   create() {
-    // The login form is HTML and works upright too
-    setLandscapeOnly(false);
-
-    // If already logged in, skip straight to level select
     if (progressManager.isLoggedIn()) {
       this.scene.start('LevelSelectScene');
       return;
     }
-
-    this._buildLoginUI();
-  }
-
-  _buildLoginUI() {
-    // Removed automatically when this scene shuts down
-    const overlay = openOverlay(this, { className: 'ui-solid', cardClass: 'login-card', label: 'Inloggen' });
-
-    const nameInput = h('input', {
-      class: 'ui-input', id: 'login-name', type: 'text', maxlength: '30',
-      autocomplete: 'off', autocorrect: 'off',
-      autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'next'
-    });
-    const dobInput = h('input', { class: 'ui-input', id: 'login-dob', type: 'date', enterkeyhint: 'go' });
-
-    // Autocomplete dropdown; mousedown keeps the focus in the name field on desktop
-    const dropdown = h('div', { class: 'ui-suggestions', role: 'listbox', hidden: true,
-      onmousedown: (e) => e.preventDefault() });
-
-    const errText = h('div', { class: 'ui-error', role: 'alert' });
-    const loginBtn = h('button', { class: 'ui-btn ui-btn-green', type: 'submit' }, 'Inloggen');
-    const regBtn = h('button', { class: 'ui-btn ui-btn-blue', type: 'button' }, 'Nieuw account');
-
-    const form = h('form', { class: 'ui-stack', novalidate: true },
-      h('div', { class: 'ui-field' },
-        h('label', { class: 'ui-label', for: 'login-name' }, 'Gebruikersnaam'), nameInput, dropdown),
-      h('div', { class: 'ui-field' },
-        h('label', { class: 'ui-label', for: 'login-dob' }, 'Geboortedatum'), dobInput),
-      errText,
-      h('div', { class: 'ui-row' }, loginBtn, regBtn)
-    );
-
-    overlay.card.append(
-      h('h1', { class: 'ui-title' }, "Jan's World"),
-      h('p', { class: 'ui-subtitle' }, 'Inloggen of registreren'),
-      form,
-      otherGamesLink()
-    );
-    keepVisibleOnFocus(nameInput);
-    keepVisibleOnFocus(dobInput);
-    focusIfKeyboard(nameInput);
-
-    let searchTimeout = null;
-    nameInput.addEventListener('input', () => {
-      clearTimeout(searchTimeout);
-      const q = nameInput.value.trim();
-      if (!q) { dropdown.hidden = true; return; }
-      searchTimeout = setTimeout(async () => {
-        const names = await progressManager.searchPlayers(q);
-        if (nameInput.value.trim() !== q) return; // the player kept typing
-        dropdown.replaceChildren(...names.map(name => h('button', {
-          class: 'ui-suggestion', type: 'button', role: 'option',
-          onclick: () => {
-            nameInput.value = name;
-            dropdown.hidden = true;
-            focusIfKeyboard(dobInput);
-          }
-        }, name)));
-        dropdown.hidden = names.length === 0;
-      }, 250);
-    });
-    nameInput.addEventListener('blur', () => setTimeout(() => { dropdown.hidden = true; }, 200));
-    // Enter in the name field moves on to the date when that is still empty
-    nameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !dobInput.value) {
-        e.preventDefault();
-        dropdown.hidden = true;
-        dobInput.focus();
-      }
-    });
-
-    const getFields = () => ({
-      name: nameInput.value.trim(),
-      dob: dobInput.value
-    });
-
-    const validate = ({ name, dob }) => {
-      if (!name) { errText.textContent = 'Vul een gebruikersnaam in.'; return false; }
-      if (!dob)  { errText.textContent = 'Vul je geboortedatum in.'; return false; }
-      errText.textContent = '';
-      return true;
-    };
-
-    const submit = async (button, action, busyText, failText) => {
-      const fields = getFields();
-      if (!validate(fields)) return;
-      const label = button.textContent;
-      loginBtn.disabled = regBtn.disabled = true;
-      button.textContent = busyText;
-      const result = await action(fields.name, fields.dob);
-      if (result.success) {
-        overlay.close();
-        this.scene.start('LevelSelectScene');
-      } else {
-        errText.textContent = result.error || failText;
-        loginBtn.disabled = regBtn.disabled = false;
-        button.textContent = label;
-      }
-    };
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      submit(loginBtn, (n, d) => progressManager.login(n, d), 'Bezig...', 'Inloggen mislukt.');
-    });
-    regBtn.addEventListener('click', () => {
-      submit(regBtn, (n, d) => progressManager.register(n, d), 'Bezig...', 'Registratie mislukt.');
-    });
+    // Logging in happens on the landing page, for all games together. It comes back here afterwards.
+    window.location.replace(loginUrl('aliens'));
   }
 }
 
@@ -299,20 +192,10 @@ class LevelSelectScene extends Phaser.Scene {
     });
     build.on('pointerdown', () => this.scene.start('MyLevelsScene'));
 
-    // Logout button (bottom right), big enough to hit with a thumb
-    const logoutW = Math.round(170 * s);
-    const logoutH = Math.round(56 * s);
-    const logout = addTextButton(this, w - 20 - logoutW / 2, h - 20 - logoutH / 2, logoutW, logoutH, 'Uitloggen', {
-      fontSize: px(22), fill: 0x333344, hover: 0x555566
-    });
-    logout.on('pointerdown', () => {
-      progressManager.logout();
-      this.scene.start('LoginScene');
-    });
-
-    // Back to the game picker (bottom left), mirrors the logout button
+    // Back to the game picker (bottom left), where you also log out
     const otherW = Math.round(260 * s);
-    const other = addTextButton(this, 20 + otherW / 2, h - 20 - logoutH / 2, otherW, logoutH, OTHER_GAMES_LABEL, {
+    const otherH = Math.round(56 * s);
+    const other = addTextButton(this, 20 + otherW / 2, h - 20 - otherH / 2, otherW, otherH, OTHER_GAMES_LABEL, {
       fontSize: px(22), fill: 0x553388, hover: 0x7744aa
     });
     other.on('pointerdown', goToOtherGames);

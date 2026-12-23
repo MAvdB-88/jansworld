@@ -1,8 +1,8 @@
 /**
- * Keeps GoudaRacer progress in the cloud with the Jan's World account, so missions, stars and the
+ * Keeps GoudaRacer progress in the cloud with the player's account, so missions, stars and the
  * driving licence survive a browser that forgets its storage and can be taken to another device.
- * The login is the one Jan's World keeps in localStorage (all games share one origin), so a player
- * who logged in there is logged in here too, and the other way round.
+ * Logging in and out happens on the landing page (src/landing/), which keeps the login in localStorage
+ * for all games (they share one origin).
  */
 
 const SESSION_KEY = 'jansworld_session';
@@ -43,44 +43,11 @@ export class CloudSave {
   }
 
   /**
-   * Logs in (or makes a new account when register is true) and stores the shared session.
-   * Returns { ok: true } or { ok: false, error }.
-   */
-  async login(playerName, dateOfBirth, register = false) {
-    try {
-      const data = await post(register ? 'registerPlayer' : 'loginPlayer', { playerName, dateOfBirth });
-      const old = readSession();
-      this.session = {
-        playerName: data.playerName,
-        dateOfBirth,
-        highestUnlockedLevel: data.highestUnlockedLevel ?? (old?.playerName === data.playerName ? old.highestUnlockedLevel : 1)
-      };
-      try {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(this.session));
-      } catch {
-        // storage disabled: logged in until the page closes
-      }
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, error: e instanceof TypeError ? 'Geen verbinding met internet.' : e.message };
-    }
-  }
-
-  logout() {
-    this.session = null;
-    try {
-      localStorage.removeItem(SESSION_KEY);
-    } catch {
-      // nothing to remove
-    }
-  }
-
-  /**
    * Sends progress and gets back the combination with what was saved before (best stars, every
    * unlock). Returns that progress, or null when not logged in or offline.
    */
   async sync(progress) {
-    this.session = readSession(); // Jan's World may have logged in or out in another tab
+    this.session = readSession(); // may have logged in or out in another tab
     if (!this.session) return null;
     try {
       const data = await post('goudaracer/progress', {
