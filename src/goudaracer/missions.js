@@ -36,8 +36,8 @@ export const MISSIONS = [
   },
   {
     id: 'gamma', emoji: '🚀', title: 'Naar de Gamma', from: 'pool', to: 'gamma', vehicle: 'car',
-    intro: 'Je gaat een waterraket bouwen! Rij naar de Gamma voor PVC-buizen, tape en een fietsventiel voor je raketlanceerder.',
-    done: 'Alles gekocht! Nu kun je je raketlanceerder bouwen. 🚀'
+    intro: 'Je gaat een raket bouwen! Rij naar de Gamma. Binnen verzamel je alles wat je nodig hebt.',
+    done: 'Je bent bij de Gamma! Ga naar binnen en bouw je raket. 🚀'
   },
   {
     id: 'athletics', emoji: '🏃', title: 'Naar atletiek', from: 'gamma', to: 'athletics', vehicle: 'car',
@@ -54,6 +54,7 @@ export function emptyProgress() {
     player: null, stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese',
     ride: 'bike', // what you ride freely on: 'bike', or 'car' for the car above
     catches: {}, // when and how often each dragon was caught (dragons.js)
+    rocketBest: 0, // metres: how high your best rocket came (gamma.js)
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
     quizDragons: 0, lostDragons: 0, // won in the quiz at school, and lost to an angry teacher
@@ -74,6 +75,7 @@ export function readProgress(player = null) {
         dragons: Array.isArray(p.dragons) ? p.dragons.filter((d) => typeof d === 'string') : [],
         catches: p.catches && typeof p.catches === 'object' ? p.catches : {},
         cars: Array.isArray(p.cars) ? p.cars.filter((c) => typeof c === 'string') : [],
+        rocketBest: Number.isFinite(p.rocketBest) ? p.rocketBest : 0,
         endlessDragons: !!p.endlessDragons,
         car: typeof p.car === 'string' ? p.car : 'cheese',
         // Saves from before the garages on the map: who may drive a car starts in it

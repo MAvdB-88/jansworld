@@ -59,6 +59,7 @@ async function logout() {
   const nothingToSave = sameProgress({ ...progress, hintShown: false }, emptyProgress());
   if (nothingToSave || (await keeper.sync())) {
     keeper.reset(); // open GoudaRacer tabs go along with it
+    localStorage.removeItem('goudaracer.rocket'); // the rocket you were building (gamma.js)
     progressManager.logout();
     refresh();
     return;

@@ -266,6 +266,10 @@
     #brake-btn, #folder-btn [data-for="brake-btn"] { background: rgba(200, 30, 20, 0.7); }
     #reverse-btn, #folder-btn [data-for="reverse-btn"] { background: rgba(30, 90, 200, 0.7); }
     #reverse-btn span, #lift-btn span { font-size: max(7px, calc(11px * var(--u))); }
+    /* Building and launching the rocket (stage.js), over the HUD */
+    #stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #stage .top-btn { left: calc(env(safe-area-inset-left, 0px) + 10px * var(--u)); }
+    #stage:not(.hidden) + #attribution { display: none; }
     #attribution {
       position: fixed;
       bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
@@ -430,6 +434,10 @@
     <div id="buttons">
       <button id="folder-btn" class="round-btn" aria-label="Meer knoppen" aria-expanded="false"><i data-for="nav-btn" class="hidden">📍</i><i data-for="bell-btn">🔔</i><i data-for="reverse-btn">⬇️</i><i data-for="brake-btn">✋</i></button>
     </div>
+  </div>
+  <div id="stage" class="hidden">
+    <canvas></canvas>
+    <button class="top-btn" aria-label="Stoppen">✕</button>
   </div>
   <div id="attribution">Kaart © OpenStreetMap-bijdragers</div>
 

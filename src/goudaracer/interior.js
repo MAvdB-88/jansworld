@@ -642,7 +642,7 @@ export class Interior {
   }
 }
 
-function text(ctx, s, x, y, size, color = INK, edge = null) {
+export function text(ctx, s, x, y, size, color = INK, edge = null) {
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -657,7 +657,7 @@ function text(ctx, s, x, y, size, color = INK, edge = null) {
 }
 
 /** Words on a small sign */
-function plate(ctx, s, x, y, color, size) {
+export function plate(ctx, s, x, y, color, size) {
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   const w = ctx.measureText(s).width + size;
   roundRect(ctx, x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.4);

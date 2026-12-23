@@ -36,6 +36,7 @@ import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { FrontDoor } from './frontDoor.js';
 import { Quiz } from './quiz.js';
+import { Gamma } from './gamma.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -109,6 +110,7 @@ let parked = null; // on foot: the vehicle you got out of
 let leaving = false; // braking to get out
 let door; // the front door of the school, on the map
 let school; // the school from the inside
+let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
 let flight; // moves the player: driving, and flying with the monster truck
 let buddy; // the drone that flies along
@@ -554,6 +556,8 @@ function updateSailing(dt) {
 /** What the button for getting out and in does now, or null when there is nothing to do */
 function stepAction() {
   if (player.onFoot && door.near(player) && !mission) return { icon: '🏫', label: 'NAAR BINNEN', run: goInside };
+  const atGamma = player.onFoot && !mission && gamma.action(player, enterGamma);
+  if (atGamma) return atGamma;
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
   return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
@@ -623,12 +627,12 @@ function goInside() {
   school.enter();
 }
 
-function goOutside() {
+function goOutside(from = door) {
   inside = null;
-  const p = door.step;
+  const p = from.step;
   player.x = p.x;
   player.y = p.y;
-  player.angle = door.angle;
+  player.angle = from.angle;
   player.speed = 0;
   cam.x = p.x;
   cam.y = p.y;
@@ -687,6 +691,40 @@ function tellAboutSchool() {
   toast(player.onFoot ? '🏫 Loop naar de deur van school om naar binnen te gaan!'
     : '🏫 Hier is je school!<small>Stap uit en loop naar de deur, dan kun je naar binnen.</small>', 4);
 }
+
+function enterGamma() {
+  police.reset();
+  sound.setSiren(false);
+  sound.door();
+  inside = gamma.store;
+  gamma.enter(parked);
+}
+
+/** From the end of the mission straight into the shop, with the car outside */
+function missionToGamma() {
+  start(null, 'car', PLACES.gamma);
+  stepOut();
+  if (player.onFoot) enterGamma();
+}
+
+/** What the rocket needs from the game */
+const gammaGame = {
+  showDialog,
+  toast,
+  sound,
+  pause: () => {
+    mode = 'paused';
+    sound.setSiren(false);
+  },
+  play: rideOn,
+  exit: () => goOutside(gamma.door),
+  best: () => progress.rocketBest || 0,
+  reward: (n, metres) => {
+    progress.quizDragons = (progress.quizDragons || 0) + n;
+    progress.rocketBest = Math.max(progress.rocketBest || 0, metres);
+    storeProgress();
+  }
+};
 
 /** A parked vehicle for crash.collide: it does not give way to someone walking */
 const parkedBody = () => ({ ...parked.body(renderer), mass: 1e9, move: () => false, push: () => {} });
@@ -1185,12 +1223,18 @@ function finishMission() {
   } else if (!next) {
     nextButton = '<p>Je hebt alle missies gedaan! Er komen nog meer aan… 🧀</p>';
   }
+  let buildButton = '';
+  if (m.id === 'gamma') {
+    buildButton = '<button class="btn primary" id="build">Naar binnen: bouw een raket! 🚀</button>';
+    handlers.build = missionToGamma;
+  }
   showDialog(`
     <div class="big">${starText(stars)}</div>
     <h2>${m.done}</h2>
     <p>Tijd: ${formatTime(total)}${penalty ? ` (waarvan ${penalty} s straftijd)` : ''}<br>
     ${late ? 'Net te laat… probeer het nog eens voor 3 sterren!' : 'Precies op tijd!'}</p>
     ${earned ? `<p>🐉 Je verdient ${earned} ${earned === 1 ? 'draak' : 'draken'} voor je sterren!</p>` : ''}
+    ${buildButton}
     ${nextButton}
     <button class="btn small" id="again">Nog een keer</button>
     <button class="btn small" id="menu">Menu</button>
@@ -1459,6 +1503,7 @@ function update(dt) {
   sound.setSiren(police.active);
   tellAboutSchool();
   updateGarage();
+  if (!mission && !sprint && toastTimer <= 0) gamma.tell(player);
 
   const found = dragons.update(dt, player);
   if (found) {
@@ -1724,6 +1769,10 @@ function drawMinimap() {
 }
 
 function draw(dt) {
+  if (gamma.stage.open) { // building or launching the rocket fills the screen
+    gamma.stage.draw(dt);
+    return;
+  }
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1751,6 +1800,7 @@ function draw(dt) {
   tiles.draw(ctx, view, ahead);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   door.draw(ctx, view, time, rotation.angle, player);
+  gamma.draw(ctx, view, time, rotation.angle, player);
   if (!mission && !sprint) garages.draw(ctx, view, time, rotation.angle);
   const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
@@ -1836,7 +1886,7 @@ let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   $('hud').classList.toggle('inside', !!inside);
-  if (inside) setText($('mission-label'), `🏫 ${inside.room && inside.room.kind !== 'hall' ? inside.room.name : 'School'} · ${inside.floorName}`);
+  if (inside) setText($('mission-label'), inside.label || `🏫 ${inside.room && inside.room.kind !== 'hall' ? inside.room.name : 'School'} · ${inside.floorName}`);
   if (mode !== 'play' || inside) return;
   setText($('speed'), `${Math.round(Math.abs(player.speed) * 3.6)} km/u`);
   updateFlyButton();
@@ -1916,6 +1966,7 @@ async function init() {
   emblems = new Emblems(map);
   people = new People(map, renderer);
   door = new FrontDoor(map, SCHOOL);
+  gamma = new Gamma(map, $('stage'), gammaGame);
   garages = new GarageStops(map, garageSpot);
   school = new Interior(SCHOOL_PLAN, schoolEvents);
   const home = placePoint(PLACES.home);
@@ -1956,7 +2007,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, garages, garage, toGarage };
+    return { mode, player, parked, inside, door, school, quiz, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, toGarage };
   }
 };
 
