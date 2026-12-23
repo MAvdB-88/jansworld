@@ -2,8 +2,8 @@
  * Keeps the progress of the running game, the save on this device and the cloud save the same. Every page
  * holds its own copy of the progress, so this takes care that:
  * - two open tabs add up what they earned, instead of the last one to save wiping out the other;
- * - progress stays with its own account (progress.player), also when someone else logs in through Jan's
- *   World: the progress of the account before is set aside on this device until that player is back;
+ * - progress stays with its own account (progress.player), also when someone else logs in on the
+ *   landing page: the progress of the account before is set aside on this device until that player is back;
  * - cloud saves go one at a time, so an older one never arrives last.
  */
 

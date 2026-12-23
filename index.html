@@ -40,9 +40,25 @@
         calc(env(safe-area-inset-left, 0px) + 24px);
     }
     h1 {
-      margin: 8px 0 28px;
+      margin: 8px 0 16px;
       font-size: clamp(36px, 7vw, 64px);
       text-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+    }
+    /* Who is logged in, filled by src/landing/main.js */
+    .account {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 16px;
+      min-height: 52px;
+      margin-bottom: 24px;
+      font-size: 20px;
+    }
+    .account-name {
+      font-size: 24px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
     }
     .games {
       display: flex;
@@ -100,6 +116,7 @@
 </head>
 <body>
   <h1>Jan's spellen</h1>
+  <div class="account" id="account"></div>
   <main class="games">
     <a class="game jansworld" href="/jansworld/aliens/">
       <div class="picture">
@@ -114,5 +131,6 @@
       <div class="tagline">Fiets en rijd door het echte Gouda!</div>
     </a>
   </main>
+  <script type="module" src="/src/landing/main.js"></script>
 </body>
 </html>

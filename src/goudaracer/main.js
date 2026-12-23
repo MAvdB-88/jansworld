@@ -20,7 +20,7 @@ import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
 import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
-import { showAccount } from './accountDialog.js';
+import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
 import { Dragons, KINDS, dragonCount } from './dragons.js';
 import { Emblems } from './emblems.js';
 import { CARS, ownsCar, wallet, buyCar, chosenCar } from './garage.js';
@@ -60,7 +60,8 @@ resize();
 
 const input = new Input(canvas);
 const progress = loadProgress();
-const cloud = new CloudSave(); // progress in the cloud with the Jan's World account
+const cloud = new CloudSave(); // progress in the cloud with the player's account
+reloadWhenPlayerChanged();
 // Riding together with a friend on another device, who joins with a code
 const together = new Together({
   showDialog,
@@ -88,7 +89,7 @@ let dragons;
 let emblems;
 let people;
 let player;
-let mode = 'loading'; // loading, menu, account, play, paused, done
+let mode = 'loading'; // loading, menu, play, paused, done
 let mission = null; // current mission, or null when riding freely
 let sprint = null; // current sprint (a race against the rival), or null
 let rival = null;
@@ -163,11 +164,6 @@ const keeper = new ProgressKeeper(progress, cloud, () => {
 });
 const storeProgress = () => keeper.store();
 
-function progressSummary() {
-  const stars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
-  return `⭐ ${stars} ${stars === 1 ? 'ster' : 'sterren'} · 🐉 ${dragonCount(progress).total}${progress.license ? ' · 🪪 rijbewijs' : ''}`;
-}
-
 let shownDragons = -1;
 /** The dragon counter in the corner (dragons you can still spend); it jumps when it goes up */
 function showDragonCount() {
@@ -191,18 +187,6 @@ function dragonBook() {
   const parts = Object.keys(KINDS).filter((k) => book[k].total)
     .map((k) => `<span>${DOTS[k]} ${book[k].found}/${book[k].total}</span>`);
   return `<div class="book">🐉 ${wallet(progress)} draken ·${parts.join('')}</div>`;
-}
-
-function account() {
-  mode = 'account';
-  showAccount({
-    cloud,
-    showDialog,
-    back: showMenu,
-    syncNow: () => keeper.sync(),
-    summary: progressSummary,
-    resetLocal: () => keeper.reset()
-  });
 }
 
 // ---------- Menus ----------
@@ -244,7 +228,6 @@ function showMenu() {
     document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle fietsmissies!';
   };
   const handlers = {
-    account,
     together: () => together.open(),
     'free-bike': () => start(null, 'bike'),
     'free-car': () => (progress.license ? start(null, 'car') : needLicense()),
@@ -266,9 +249,9 @@ function showMenu() {
     <h1>🧀 GoudaRacer</h1>
     <div class="license">${license}</div>
     ${dragonBook()}
-    <button class="btn small" id="account">${cloud.playerName
-    ? `☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}`
-    : '💾 Voortgang bewaren'}</button>
+    ${cloud.playerName
+    ? `<div class="saved-as">☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}</div>`
+    : `<a class="btn small" id="login" href="${loginUrl('goudaracer')}">💾 Log in om je voortgang te bewaren</a>`}
     <button class="btn" id="together"><span class="emoji">👫</span><span class="label">Samen racen</span></button>
     ${missionButtons}
     <button class="btn" id="free-bike"><span class="emoji">🚲</span><span class="label">Vrij fietsen door Gouda</span></button>

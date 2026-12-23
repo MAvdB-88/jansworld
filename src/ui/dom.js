@@ -38,7 +38,7 @@ export function h(tag, props = {}, ...children) {
  * the scene shuts down. While it is open Phaser no longer swallows arrow keys and space, so
  * they can be typed into inputs.
  *
- * @param {Phaser.Scene} scene
+ * @param {Phaser.Scene|null} scene  null on a page without Phaser (the landing page)
  * @param {{ className?: string, cardClass?: string, label?: string }} options
  * @returns {{ root: HTMLElement, card: HTMLElement, close: () => void }}
  */
@@ -52,7 +52,7 @@ export function openOverlay(scene, { className = '', cardClass = '', label } = {
   }, card);
   document.body.appendChild(root);
 
-  const keyboard = scene.input && scene.input.keyboard;
+  const keyboard = scene?.input?.keyboard;
   if (keyboard) keyboard.disableGlobalCapture();
 
   let closed = false;
@@ -61,9 +61,9 @@ export function openOverlay(scene, { className = '', cardClass = '', label } = {
     closed = true;
     root.remove();
     if (keyboard) keyboard.enableGlobalCapture();
-    scene.events.off('shutdown', close);
+    scene?.events.off('shutdown', close);
   };
-  scene.events.once('shutdown', close);
+  scene?.events.once('shutdown', close);
 
   return { root, card, close };
 }
