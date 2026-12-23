@@ -48,6 +48,14 @@ export function shipHorn() {
   tone(146, 0, 1, { type: 'sawtooth', volume: 0.07 });
 }
 
+/** The bell of a boat: ting-ting */
+export function shipBell() {
+  for (const start of [0, 0.28]) {
+    tone(1245, start, 0.9, { volume: 0.13 });
+    tone(3340, start, 0.4, { volume: 0.04 });
+  }
+}
+
 /** Hel-lo! */
 export function hello() {
   tone(520, 0, 0.14, { type: 'triangle', volume: 0.14, endFreq: 660 });

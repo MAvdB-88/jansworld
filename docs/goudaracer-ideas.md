@@ -23,6 +23,7 @@ GoudaRacer. Ticked items are in the game.
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
   higher it goes, the more dragons; every launch leaves a scorch mark on the street.
+- [x] **Sail at the scouting**: a lelievlet at the jetty, with wind that turns: into the wind the scouts row.
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.

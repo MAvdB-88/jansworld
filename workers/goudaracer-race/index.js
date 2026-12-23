@@ -20,7 +20,7 @@ const MAX_MESSAGE = 1024;
 const MAX_RACE_TIME = 3600; // seconds
 
 const cleanName = (name) => String(name || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || 'Speler';
-const VEHICLES = ['bike', 'car', 'racecar', 'monster', 'walker', 'waterbus'];
+const VEHICLES = ['bike', 'car', 'racecar', 'monster', 'walker', 'waterbus', 'lelievlet'];
 
 export class RaceRoom extends DurableObject {
   constructor(ctx, env) {
