@@ -6,7 +6,7 @@
 
 /** Where the front door is on the map: in the wall along the Adriaen Gerridsz de Vrijestraat */
 export const SCHOOL = {
-  name: 'Sint Aloysiusschool', emoji: '🏫',
+  name: 'Sint Aloysiusschool', emoji: '🏫', the: 'je school',
   lat: 52.0149264, lon: 4.7211953,
   angle: -0.163 // the way you walk out of the door
 };
