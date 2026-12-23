@@ -1,7 +1,8 @@
 /**
  * Combining two copies of GoudaRacer progress (this device and the cloud save). Nothing is ever lost:
  * the best stars of each mission, every dragon found, every car bought and every unlock from either copy
- * are kept; of the flight distance bought and flown, the highest count of either. (Which car you drive is not merged: that stays on each device.) Used by the browser and
+ * are kept; of the flight distance bought and flown and of how often each dragon was caught, the highest
+ * count of either. (Which car you drive is not merged: that stays on each device.) Used by the browser and
  * by the API (functions/jansworld/api/goudaracer/progress.js), so it must not touch browser objects.
  */
 
@@ -10,7 +11,9 @@ const MAX_MISSIONS = 100;
 const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
 const MAX_FLIGHT = { flightPacks: 1000, flightUsed: 1000000 };
+const MAX_CATCHES = 100000; // of one dragon
 const ID = /^[a-z0-9_-]{1,40}$/i;
+const DRAGON_ID = /^[a-z]{1,20}-\d{1,4}$/;
 
 /** Turns anything into valid progress: unknown fields dropped, stars 1 to 3 */
 export function cleanProgress(p) {
@@ -23,6 +26,14 @@ export function cleanProgress(p) {
   }
   const dragons = Array.isArray(p?.dragons) ? p.dragons : [];
   out.dragons = [...new Set(dragons.filter((d) => typeof d === 'string' && ID.test(d)))].sort().slice(0, MAX_DRAGONS);
+  out.catches = {};
+  const now = Date.now();
+  for (const id of out.dragons) {
+    const c = DRAGON_ID.test(id) ? p.catches?.[id] : null;
+    const n = Math.floor(Number(c?.n));
+    // Never in the future (from a device with a wrong clock): that dragon would stay away too long
+    if (n >= 1) out.catches[id] = { n: Math.min(MAX_CATCHES, n), t: Math.min(now, Math.max(0, Math.round(Number(c.t)) || 0)) };
+  }
   const cars = Array.isArray(p?.cars) ? p.cars : [];
   out.cars = [...new Set(cars.filter((c) => typeof c === 'string' && ID.test(c)))].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = !!p?.[f];
@@ -36,6 +47,11 @@ export function mergeProgress(a, b) {
   const out = { stars: { ...x.stars } };
   for (const [id, n] of Object.entries(y.stars)) out.stars[id] = Math.max(out.stars[id] || 0, n);
   out.dragons = [...new Set([...x.dragons, ...y.dragons])].sort().slice(0, MAX_DRAGONS);
+  out.catches = { ...x.catches };
+  for (const [id, c] of Object.entries(y.catches)) {
+    const d = out.catches[id];
+    out.catches[id] = d ? { n: Math.max(d.n, c.n), t: Math.max(d.t, c.t) } : c;
+  }
   out.cars = [...new Set([...x.cars, ...y.cars])].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = x[f] || y[f];
   for (const f of Object.keys(MAX_FLIGHT)) out[f] = Math.max(x[f], y[f]);
