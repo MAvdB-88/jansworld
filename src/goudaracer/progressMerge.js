@@ -1,7 +1,7 @@
 /**
  * Combining two copies of GoudaRacer progress (this device and the cloud save). Nothing is ever lost:
  * the best stars of each mission, every dragon found, every car bought and every unlock from either copy
- * are kept; of everything that is counted (flight distance bought and flown, dragons won in the quiz and lost
+ * are kept; of everything that is counted (flight distance bought and flown, dragons won in lessons and lost
  * to an angry teacher, how often each dragon was caught) the highest count of either. (What you ride on is not merged: that stays on each device.) Used by the browser and
  * by the API (functions/jansworld/api/goudaracer/progress.js), so it must not touch browser objects.
  */

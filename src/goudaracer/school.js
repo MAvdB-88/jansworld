@@ -8,7 +8,12 @@
 export const SCHOOL = {
   name: 'Sint Aloysiusschool', emoji: '🏫', the: 'je school',
   lat: 52.0149264, lon: 4.7211953,
-  angle: -0.163 // the way you walk out of the door
+  angle: -0.163, // the way you walk out of the door
+  chased: (r) => `😡 Dit is ${r.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`,
+  teacher: 'De juf',
+  way: 'Jouw klas is groep 6, boven. Daar kun je draken verdienen!',
+  escaped: '😅 Ontsnapt aan de juf!',
+  mine: '😊 Jouw klas!<small>Ga op je gele stoel zitten om mee te doen met de les.</small>'
 };
 
 const COLUMNS = [0.5, 12.5, 24.5]; // left side of the rooms
@@ -18,7 +23,7 @@ const TOP = 0.5;
 const BOTTOM = 15.5;
 
 /** column 0 to 2, side 'top' or 'bottom' of the corridor; doors are always on the corridor */
-function room(column, side, name, extra) {
+export function room(column, side, name, extra) {
   const x = COLUMNS[column];
   const y = side === 'top' ? TOP : BOTTOM;
   const door = x + (column === 1 && side === 'bottom' ? 4.75 : 8.5);
@@ -29,7 +34,7 @@ function room(column, side, name, extra) {
   };
 }
 
-const lesson = (board, floor, dress, hair) => ({ kind: 'class', board, floor, dress, hair });
+const lesson = (board, floor, dress, hair) => ({ kind: 'class', board, floor, dress, hair, longHair: true });
 
 export const SCHOOL_PLAN = {
   width: 44,
@@ -37,6 +42,15 @@ export const SCHOOL_PLAN = {
   corridor: { x: 0.5, y: 11, w: 36, h: 4 },
   stairs: { x: 36.5, y: 11, w: 7, h: 4 },
   exit: { x: 17.25, y: 25.5, w: 2, h: 0.5 }, // the front door, on the lowest floor
+  name: 'School', emoji: '🏫', // for the top of the screen
+  colors: { wall: '#8a5a44', floor: '#f1e7d3', tiles: '#e3d5ba' },
+  words: { // what the teachers say
+    shouts: ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'],
+    welcome: 'Hoi! Ga maar lekker zitten!',
+    safe: 'O, je zit in groep 6!',
+    giveUp: 'Pff… niet meer doen, hè!',
+    sign: 'jouw klas'
+  },
   floors: [
     {
       name: 'beneden',

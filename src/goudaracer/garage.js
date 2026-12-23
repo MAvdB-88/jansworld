@@ -33,7 +33,7 @@ export const CARS = [
     text: 'Enorme wielen! Duwt auto\'s opzij, rijdt er dwars overheen en kan goed door het gras.'
   },
   {
-    id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 250,
+    id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 300,
     text: 'Een gele bus die ook kan varen! Rij zo het water in en vaar onder de bruggen door.'
   }
 ];
