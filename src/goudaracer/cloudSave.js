@@ -7,6 +7,7 @@
 
 const SESSION_KEY = 'jansworld_session';
 const API = import.meta.env.BASE_URL + 'api/';
+const TIMEOUT = 15000; // ms; saves wait for each other, so one without an answer may not hold up the rest
 
 function readSession() {
   try {
@@ -21,7 +22,8 @@ async function post(path, body) {
   const res = await fetch(API + path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout?.(TIMEOUT)
   });
   let data = {};
   try {
@@ -75,13 +77,18 @@ export class CloudSave {
     }
   }
 
+  /** Who is logged in now (Jan's World may have logged in or out in another tab), or null */
+  refresh() {
+    this.session = readSession();
+    return this.playerName;
+  }
+
   /**
    * Sends progress and gets back the combination with what was saved before (best stars, every
    * unlock). Returns that progress, or null when not logged in or offline.
    */
   async sync(progress) {
-    this.session = readSession(); // Jan's World may have logged in or out in another tab
-    if (!this.session) return null;
+    if (!this.refresh()) return null;
     try {
       const data = await post('goudaracer/progress', {
         playerName: this.session.playerName,
