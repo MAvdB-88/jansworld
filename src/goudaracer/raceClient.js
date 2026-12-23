@@ -53,7 +53,7 @@ export class RaceClient {
     this.vehicle = vehicle;
     this.handlers = handlers;
     this.room = null;
-    this.tracks = new Map(); // player id -> { offset, points: [{ t, x, y, a, s, v }] }
+    this.tracks = new Map(); // player id -> { offset, points: [{ t, x, y, a, s, v, h, w }] }
     this.closed = false;
     this.connected = false;
     this.sendTimer = 0;
@@ -157,7 +157,7 @@ export class RaceClient {
       // Their clock in ours: the smallest (arrival - sent) seen is the quickest trip; drift slowly upwards
       track.offset = Math.min(track.offset + 0.02, now - msg.t);
       if (track.points.length && msg.t <= track.points[track.points.length - 1].t) return;
-      track.points.push({ t: msg.t, x: msg.x, y: msg.y, a: msg.a, s: msg.s, d: msg.d, v: msg.v, at: now });
+      track.points.push({ t: msg.t, x: msg.x, y: msg.y, a: msg.a, s: msg.s, d: msg.d, v: msg.v, h: msg.h || 0, w: msg.w || 0, at: now });
       if (track.points.length > KEEP) track.points.shift();
       this.handlers.state?.(msg.id);
     } else if (msg.type === 'error') {
@@ -177,7 +177,7 @@ export class RaceClient {
     if (this.sendTimer > 0) return;
     this.sendTimer = SEND_EVERY;
     const r = (n) => Math.round(n * 100) / 100;
-    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type });
+    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type, h: r(vehicle.z), w: vehicle.look ? 1 : 0 });
   }
 
   /** Metres a player still had to go in their latest message, or null */
@@ -201,10 +201,10 @@ export class RaceClient {
     if (!a || t >= b.t) {
       // No newer position yet: carry on for a moment along the last heading
       const ahead = Math.min(0.25, Math.max(0, (t - b.t) / 1000));
-      return { x: b.x + Math.cos(b.a) * b.s * ahead, y: b.y + Math.sin(b.a) * b.s * ahead, angle: b.a, speed: b.s, vehicle: b.v };
+      return { x: b.x + Math.cos(b.a) * b.s * ahead, y: b.y + Math.sin(b.a) * b.s * ahead, angle: b.a, speed: b.s, vehicle: b.v, z: b.h, winged: !!b.w };
     }
     const k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1)));
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, angle: lerpAngle(a.a, b.a, k), speed: a.s + (b.s - a.s) * k, vehicle: b.v };
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, angle: lerpAngle(a.a, b.a, k), speed: a.s + (b.s - a.s) * k, vehicle: b.v, z: a.h + (b.h - a.h) * k, winged: !!b.w };
   }
 
   leave() {

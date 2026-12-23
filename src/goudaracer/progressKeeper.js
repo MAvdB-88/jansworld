@@ -22,10 +22,15 @@ export class ProgressKeeper {
 
   /** Saves on this device and, when logged in, in the cloud */
   store() {
+    this.keep();
+    this.sync();
+  }
+
+  /** Saves on this device only, for what changes all the time */
+  keep() {
     const news = this.pull();
     saveProgress(this.progress);
     if (news) this.onNews();
-    this.sync();
   }
 
   /** Brings in what another tab saved on this device; returns true when that changed anything */

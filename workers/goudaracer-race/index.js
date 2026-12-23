@@ -130,7 +130,8 @@ export class RaceRoom extends DurableObject {
       // Where this player is: pass it straight on to the others
       const out = JSON.stringify({
         type: 'state', id, t: +msg.t || 0, x: +msg.x || 0, y: +msg.y || 0, a: +msg.a || 0, s: +msg.s || 0, d: +msg.d || 0,
-        v: VEHICLES.includes(msg.v) ? msg.v : 'bike'
+        v: VEHICLES.includes(msg.v) ? msg.v : 'bike',
+        h: +msg.h || 0, w: msg.w ? 1 : 0 // height in metres, and whether it has wings
       });
       for (const other of this.ctx.getWebSockets()) {
         if (other === ws) continue;
