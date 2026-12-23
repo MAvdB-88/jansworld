@@ -26,7 +26,13 @@ const STAIRS_AT = 4.6; // metres up the stairs where you arrive at the other flo
 
 const SHIRTS = ['#e8443a', '#3586e8', '#46b84f', '#f5c22e', '#b05ce8', '#ff8a3d', '#1f8a8a', '#f2f2f2', '#ff6fae'];
 const HAIR = ['#3b2414', '#6b4226', '#e8b04a', '#1d1d1d', '#a3522a'];
-const SHOUTS = ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'];
+// What the teachers say; another building (pool.js) has words of its own
+const WORDS = {
+  shouts: ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'],
+  welcome: 'Hoi! Ga maar lekker zitten!',
+  safe: 'O, je zit in groep 6!',
+  giveUp: 'Pff… niet meer doen, hè!'
+};
 
 const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -77,6 +83,7 @@ export class Interior {
   constructor(plan, events) {
     this.plan = plan;
     this.events = events;
+    this.words = WORDS;
     this.floors = plan.floors.map((floor, f) => {
       const rooms = floor.rooms.map((r) => ({ ...r }));
       rooms.forEach((r, i) => furnish(r, f * 100 + i * 17 + 7));
@@ -99,6 +106,11 @@ export class Interior {
 
   get floorName() {
     return this.floors[this.floor].name;
+  }
+
+  /** Where you are, for the top of the screen */
+  get label() {
+    return `🏫 ${this.room && this.room.kind !== 'hall' ? this.room.name : 'School'} · ${this.floorName}`;
   }
 
   /** You come in through the front door */
@@ -247,17 +259,14 @@ export class Interior {
       this.events.exit();
       return;
     }
-    if (inside(stairs, me.x, me.y) && me.x > stairs.x + STAIRS_AT && !this.fade) {
+    if (stairs && inside(stairs, me.x, me.y) && me.x > stairs.x + STAIRS_AT && !this.fade) {
       this.fade = { t: 0, act: () => this.takeStairs() };
       return;
     }
     const room = this.roomAt(me.x, me.y);
     if (room !== this.room) {
       this.room = room;
-      if (room?.own) {
-        this.say(room.teacher, 'Hoi! Ga maar lekker zitten!', 4);
-        this.events.welcome(room);
-      }
+      if (room?.own) this.welcome(room);
     }
     this.updateChair(room);
     this.fieldTimer -= dt;
@@ -266,6 +275,12 @@ export class Interior {
       if (r.teacher) this.updateTeacher(dt, r.teacher, room);
       if (r.ball) this.updateBall(dt, r);
     }
+  }
+
+  /** You come into your own room; first: for the first time this visit */
+  welcome(room, first = true) {
+    this.say(room.teacher, this.words.welcome, 4);
+    this.events.welcome(room, first);
   }
 
   takeStairs() {
@@ -313,7 +328,7 @@ export class Interior {
       if (intruder) {
         t.state = 'startled';
         t.time = 0;
-        this.say(t, pick(SHOUTS), 2.5);
+        this.say(t, pick(this.words.shouts), 2.5);
         this.events.chased(t.room);
       } else if (t.state === 'teach') {
         // Up and down in front of the board; in your own class she looks at you
@@ -343,14 +358,15 @@ export class Interior {
     const dx = me.x - t.x;
     const dy = me.y - t.y;
     const near = Math.hypot(dx, dy);
+    const speed = this.chaseSpeed(t);
     let left = near;
-    if (near < 3 && this.clear(t.x, t.y, me.x, me.y)) this.step(t, me.x, me.y, TEACHER_SPEED, dt);
-    else left = this.follow(t, this.field, TEACHER_SPEED, dt) * CELL;
+    if (near < 3 && this.clear(t.x, t.y, me.x, me.y)) this.step(t, me.x, me.y, speed, dt);
+    else left = this.follow(t, this.field, speed, dt) * CELL;
     if (near < CATCH && this.safe <= 0) {
       this.catchMe(t);
     } else if (room?.own || t.time > GIVE_UP_TIME || left > GIVE_UP_DIST) {
       t.state = 'home';
-      this.say(t, room?.own ? 'O, je zit in groep 6!' : 'Pff… niet meer doen, hè!', 2);
+      this.say(t, room?.own ? this.words.safe : this.words.giveUp, 2);
       this.events.escaped();
     }
   }
@@ -362,17 +378,24 @@ export class Interior {
     return true;
   }
 
-  /** Got you: back to the corridor, in front of her classroom */
+  chaseSpeed() {
+    return TEACHER_SPEED;
+  }
+
+  /** Where you are put when you are caught: in the corridor, in front of her classroom */
+  putOut({ door, side }) {
+    return { x: door.x + door.w / 2, y: side === 'top' ? door.y + 2.4 : door.y - 1.9 };
+  }
+
+  /** Got you! */
   catchMe(t) {
-    const { door, side } = t.room;
     this.safe = SAFE_TIME + FADE;
     this.say(t, 'Hebbes!', 1.5);
     this.events.caught(t.room);
     this.fade = {
       t: 0,
       act: () => {
-        this.me.x = door.x + door.w / 2;
-        this.me.y = side === 'top' ? door.y + 2.4 : door.y - 1.9;
+        Object.assign(this.me, this.putOut(t.room));
         this.me.speed = 0;
         this.sendHome(true);
         this.cam = null;
@@ -442,7 +465,7 @@ export class Interior {
     if (this.floor === 0) this.drawExit(ctx);
     const teachers = this.rooms.map((r) => r.teacher).filter(Boolean);
     for (const t of teachers) this.drawTeacher(ctx, t);
-    me.draw(ctx);
+    this.drawMe(ctx);
     for (const t of teachers) this.drawMood(ctx, t);
     if (this.fade) {
       const dark = 1 - Math.abs(this.fade.t - FADE) / FADE;
@@ -450,6 +473,10 @@ export class Interior {
       ctx.fillStyle = `rgba(20,12,24,${Math.max(0, Math.min(1, dark))})`;
       ctx.fillRect(0, 0, width, height);
     }
+  }
+
+  drawMe(ctx) {
+    this.me.draw(ctx);
   }
 
   drawFloor(ctx) {
@@ -642,7 +669,7 @@ export class Interior {
   }
 }
 
-function text(ctx, s, x, y, size, color = INK, edge = null) {
+export function text(ctx, s, x, y, size, color = INK, edge = null) {
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -657,7 +684,7 @@ function text(ctx, s, x, y, size, color = INK, edge = null) {
 }
 
 /** Words on a small sign */
-function plate(ctx, s, x, y, color, size) {
+export function plate(ctx, s, x, y, color, size) {
   ctx.font = `800 ${size}px system-ui, sans-serif`;
   const w = ctx.measureText(s).width + size;
   roundRect(ctx, x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.4);
