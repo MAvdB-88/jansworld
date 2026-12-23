@@ -37,6 +37,7 @@ import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
+import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
 import { Jetty } from './lelievlet.js';
 import { drawWind, drawWindDial, windAngle } from './wind.js';
@@ -117,6 +118,7 @@ let leaving = false; // braking to get out
 let jetty; // at the scouting, with the lelievlet
 let sailing = null; // sailing the lelievlet: { walker: you, when you came to the jetty on foot }
 let buildings = []; // the ones you can go into: { place, door (on the map), interior, hello, bell, told }
+let trackOnMap; // the athletics track, drawn over the grass
 let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
 let flight; // moves the player: driving, and flying with the monster truck
@@ -598,7 +600,7 @@ function stepAction() {
   if (sailing) return jetty.canMoor(player) ? { icon: '⚓', label: 'AANLEGGEN', run: moor } : null;
   if (canSail()) return { icon: '⛵', label: 'ZEILEN', run: goSailing };
   const building = player.onFoot && !mission && buildings.find((b) => b.door.near(player));
-  if (building) return { icon: building.place.emoji, label: 'NAAR BINNEN', run: () => goInside(building) };
+  if (building) return { icon: building.place.emoji, label: building.place.enter || 'NAAR BINNEN', run: () => goInside(building) };
   const atGamma = player.onFoot && !mission && gamma.action(player, enterGamma);
   if (atGamma) return atGamma;
   if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
@@ -727,7 +729,7 @@ function tellAboutScouting() {
   toast('⛺ Hier is je scouting!<small>Je kunt niet naar binnen, maar de lelievlet ligt klaar aan de steiger. Ga je mee zeilen?</small>', 5);
 }
 
-// ---------- Inside a building ----------
+// ---------- Inside a building, and on the athletics track ----------
 
 const outside = () => mode === 'play' && !inside;
 
@@ -735,7 +737,8 @@ function goInside(building) {
   const { place, interior, hello, bell } = building;
   building.told = true;
   if (police.active) toast('😅 De politie is je kwijt!', 3);
-  else toast(`${place.emoji} ${place.name}<small>${hello}</small>`, 5);
+  else if (hello) toast(`${place.emoji} ${place.name}<small>${hello}</small>`, 5);
+  else toastTimer = Math.min(toastTimer, 0.01);
   police.reset();
   sound.setSiren(false);
   bell();
@@ -813,15 +816,39 @@ const swimEvents = poolEvents({
   exit: goOutside
 });
 
+const athletics = new Athletics({
+  canvas,
+  progress,
+  sound,
+  showDialog,
+  hold: () => (mode = 'paused'),
+  play: rideOn,
+  playing: () => mode === 'play' && inside === athletics,
+  earn: (n) => (progress.quizDragons = (progress.quizDragons || 0) + n),
+  save: storeProgress,
+  exit: () => {
+    rideOn();
+    goOutside();
+  },
+  menu: showMenu
+});
+
+/** After the mission to a building: you arrive there and go straight in */
+function goInsideAfterMission(building, m) {
+  start(null, m.vehicle, PLACES[m.to]);
+  stepOut();
+  if (player.onFoot) goInside(building);
+}
+
 /** The first time you ride past a building on a free ride: you can go in */
 function tellAboutBuildings() {
   if (mission || sprint || toastTimer > 0) return;
   const building = buildings.find((b) => !b.told && b.door.near(player, 28));
   if (!building) return;
   building.told = true;
-  const { emoji, the } = building.place;
-  toast(player.onFoot ? `${emoji} Loop naar de deur van ${the} om naar binnen te gaan!`
-    : `${emoji} Hier is ${the}!<small>Stap uit en loop naar de deur, dan kun je naar binnen.</small>`, 4);
+  const { emoji, the, way = 'de deur' } = building.place;
+  toast(player.onFoot ? `${emoji} Loop naar ${way} van ${the} om naar binnen te gaan!`
+    : `${emoji} Hier is ${the}!<small>Stap uit en loop naar ${way}, dan kun je naar binnen.</small>`, 4);
 }
 
 function enterGamma() {
@@ -1365,7 +1392,9 @@ function finishMission() {
     nextButton = `<button class="btn primary" id="next">Volgende missie: ${next.title} ${next.emoji}</button>`;
     handlers.next = () => briefing(next);
   } else if (!next) {
-    nextButton = '<p>Je hebt alle missies gedaan! Er komen nog meer aan… 🧀</p>';
+    const building = buildings.find((b) => b.mission === m.id);
+    if (building) handlers.enter = () => goInsideAfterMission(building, m);
+    nextButton = `${building ? `<button class="btn primary" id="enter">${building.join}</button>` : ''}<p>Je hebt alle missies gedaan! Er komen nog meer aan… 🧀</p>`;
   }
   let buildButton = '';
   if (m.id === 'gamma') {
@@ -1405,6 +1434,10 @@ function showLicense() {
 
 function pause() {
   if (mode !== 'play') return;
+  if (inside === athletics) {
+    athletics.pause();
+    return;
+  }
   mode = 'paused';
   sound.setSiren(false);
   showDialog(`
@@ -1926,7 +1959,7 @@ function draw(dt) {
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (mode === 'play') input.draw(ctx);
+    if (mode === 'play' && inside !== athletics) input.draw(ctx); // on the track you tap, without a joystick
     return;
   }
   // Camera: follow the player and look ahead; zoom out when driving fast
@@ -1948,6 +1981,7 @@ function draw(dt) {
   // Where the player will be in a few seconds, so the map there can be prepared in advance
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
   tiles.draw(ctx, view, ahead);
+  trackOnMap.draw(ctx, view);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   for (const { door } of buildings) door.draw(ctx, view, time, rotation.angle, player);
   gamma.draw(ctx, view, time, rotation.angle, player);
@@ -2124,6 +2158,7 @@ async function init() {
   gamma = new Gamma(map, $('stage'), gammaGame);
   jetty = new Jetty(map);
   garages = new GarageStops(map, garageSpot);
+  trackOnMap = new TrackOnMap(map);
   garageHall = new GarageHall(progress, garageEvents);
   buildings = [
     {
@@ -2138,6 +2173,10 @@ async function init() {
       place: SPINNERIJ, door: new FrontDoor(map, SPINNERIJ), bell: sound.door,
       interior: new Interior(SPINNERIJ_PLAN, insideEvents(SPINNERIJ, () => drums.choose())),
       hello: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!'
+    },
+    {
+      place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,
+      mission: 'athletics', join: 'Meedoen met de training! 🏅'
     }
   ];
   const home = placePoint(PLACES.home);
@@ -2182,7 +2221,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, sailing, jetty, inside, buildings, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage };
+    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage };
   }
 };
 

@@ -1,4 +1,7 @@
-/** The front door of a building you can go into (school.js, pool.js, spinnerij.js), drawn on the map with a bouncing arrow above it. */
+/**
+ * The front door of a building you can go into (school.js, pool.js, spinnerij.js), or the gate of the athletics track
+ * (athletics.js), drawn on the map with a bouncing sign above it.
+ */
 
 import { roundRect } from './vehicle.js';
 
@@ -6,12 +9,13 @@ const REACH = 3.4; // metres from the door mat
 const INK = '#2a2230';
 
 export class FrontDoor {
-  /** place: { lat, lon, angle }, on the wall; angle is the way you walk out */
+  /** place: { lat, lon, angle, sign }, on the wall; angle is the way you walk out */
   constructor(map, place) {
     const p = map.project(place.lat, place.lon);
     this.x = p.x;
     this.y = p.y;
     this.angle = place.angle;
+    this.sign = place.sign || '🚪';
     // Where you stand in front of it
     this.step = { x: p.x + Math.cos(this.angle) * 1.7, y: p.y + Math.sin(this.angle) * 1.7 };
   }
@@ -43,7 +47,7 @@ export class FrontDoor {
     ctx.font = `${player.onFoot ? 2.4 : 3}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🚪', 0, -2.6 - Math.abs(Math.sin(time * 3)) * 0.7);
+    ctx.fillText(this.sign, 0, -2.6 - Math.abs(Math.sin(time * 3)) * 0.7);
     ctx.restore();
   }
 }

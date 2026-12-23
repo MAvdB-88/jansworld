@@ -4,6 +4,8 @@ Non-violent game elements from other 2D open-world racing and driving games, kep
 GoudaRacer. Ticked items are in the game.
 
 ## Races and challenges in the world
+- [x] **Athletics**: at the track of AV Gouda, against three children of the club: tap fast for the 100 metres, tap at the
+  right moment for the long jump and the shot put. The first three earn dragons. (Ideas: hurdles, high jump, relay with a friend.)
 - [ ] **Checkpoint races**: drive through a chain of gates before the timer runs out; each gate adds a few
   seconds.
 - [x] **Point-to-point sprints**: a start marker, a finish flag and any route you like. Finding shortcuts is
