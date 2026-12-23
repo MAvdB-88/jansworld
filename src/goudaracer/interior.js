@@ -1,8 +1,8 @@
 /**
- * Walking around inside a building, seen from above. The floor plan (school.js) has floors with rooms along a
- * corridor, and stairs. In every classroom a lesson is going on: walk in and the teacher gets angry and
- * comes after you, until she catches you, you get away, or you reach your own class. In your own class the
- * teacher is happy to see you, and sitting down on your own chair starts the lesson (quiz.js).
+ * Walking around inside a building, seen from above. The floor plan (school.js, spinnerij.js) has floors with
+ * rooms along a corridor, and stairs. In every classroom a lesson is going on: walk in and the teacher gets
+ * angry and comes after you, until you are caught, you get away, or you reach your own class. In your own class
+ * the teacher is happy to see you, and sitting down on your own chair starts the lesson (quiz.js, drums.js).
  *
  * Teachers find their way with a distance field: how far every bit of floor is from the player.
  */
@@ -13,7 +13,6 @@ import { drawWalker } from './figures.js';
 import { roundRect } from './vehicle.js';
 
 const INK = '#2a2230';
-const WALL = '#8a5a44';
 const CELL = 0.5; // metres per cell of the distance field
 const TEACHER_SPEED = 4.2; // a little slower than you can run (5)
 const STARTLED = 0.8; // seconds before the teacher starts running
@@ -26,7 +25,6 @@ const STAIRS_AT = 4.6; // metres up the stairs where you arrive at the other flo
 
 const SHIRTS = ['#e8443a', '#3586e8', '#46b84f', '#f5c22e', '#b05ce8', '#ff8a3d', '#1f8a8a', '#f2f2f2', '#ff6fae'];
 const HAIR = ['#3b2414', '#6b4226', '#e8b04a', '#1d1d1d', '#a3522a'];
-const SHOUTS = ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'];
 
 const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -44,19 +42,25 @@ function furnish(room, seed) {
     room.things.push({ x: room.x + 0.4, y: room.y + 8.4, w: 2.4, h: 1.2, mat: true });
     return;
   }
-  if (room.kind !== 'class') return;
+  if (room.kind === 'store') {
+    for (const x of [1.2, 4.6, 8]) for (const y of [3.6, 6.6]) room.things.push({ x: room.x + x, y: room.y + y, w: 2, h: 1.2 });
+    return;
+  }
+  if (room.kind !== 'class' && room.kind !== 'music' && room.kind !== 'drums') return;
   const down = room.side === 'bottom' ? 1 : -1; // the way the children look: at the board, away from the corridor
   const front = down > 0 ? room.y + room.h : room.y;
   room.down = down;
   let n = seed;
-  for (const back of [3.5, 5.3, 7.1]) {
-    for (const x of [1.7, 4.3, 6.9, 9.5]) {
+  const rows = room.kind === 'class' ? [3.5, 5.3, 7.1] : room.kind === 'music' ? [3.8, 6.4] : [];
+  for (const back of rows) {
+    for (const x of room.kind === 'class' ? [1.7, 4.3, 6.9, 9.5] : [2, 5.75, 9.5]) {
       n = (n * 1103515245 + 12345) & 0x7fffffff;
       const desk = {
         x: room.x + x, y: front - down * back, shirt: SHIRTS[n % SHIRTS.length], hair: HAIR[(n >> 5) % HAIR.length],
         longHair: !!((n >> 9) & 1), phase: (n >> 3) % 100
       };
       desk.mine = room.own && back === 7.1 && x === 6.9;
+      if (room.play) desk.plays = room.play[room.desks.length % room.play.length];
       room.desks.push(desk);
       // The desk, with the child behind it; your own chair is free
       const top = desk.mine ? desk.y - 0.35 : down > 0 ? desk.y - 1.2 : desk.y - 0.35;
@@ -65,6 +69,13 @@ function furnish(room, seed) {
   }
   const mine = room.desks.find((d) => d.mine);
   if (mine) room.chair = { x: mine.x, y: mine.y - down * 0.95 };
+  if (room.kind === 'drums') {
+    // Your drum kit in the middle, looking at the board, with the stool behind it
+    room.kit = { x: room.x + 5.75, y: front - down * 4.6 };
+    room.chair = { x: room.kit.x, y: room.kit.y - down * 1.75 };
+    room.things.push({ x: room.kit.x - 1.7, y: room.kit.y - 0.85, w: 3.4, h: 1.7 });
+    for (const x of [0.4, 9.9]) room.things.push({ x: room.x + x, y: front - down * 1.4 - 0.6, w: 1.2, h: 1.2, amp: true });
+  }
   const home = { x: room.x + room.w / 2, y: front - down * 1.6 };
   room.teacher = { room, home, x: home.x, y: home.y, angle: 0, state: 'teach', time: 0, stride: 0, phase: seed, say: '', sayTime: 0 };
 }
@@ -77,6 +88,7 @@ export class Interior {
   constructor(plan, events) {
     this.plan = plan;
     this.events = events;
+    this.words = plan.words; // what the teachers say
     this.floors = plan.floors.map((floor, f) => {
       const rooms = floor.rooms.map((r) => ({ ...r }));
       rooms.forEach((r, i) => furnish(r, f * 100 + i * 17 + 7));
@@ -99,6 +111,11 @@ export class Interior {
 
   get floorName() {
     return this.floors[this.floor].name;
+  }
+
+  /** Where you are, for the top of the screen */
+  get label() {
+    return `${this.plan.emoji} ${this.room && this.room.kind !== 'hall' ? this.room.name : this.plan.name} · ${this.floorName}`;
   }
 
   /** You come in through the front door */
@@ -247,17 +264,14 @@ export class Interior {
       this.events.exit();
       return;
     }
-    if (inside(stairs, me.x, me.y) && me.x > stairs.x + STAIRS_AT && !this.fade) {
+    if (stairs && inside(stairs, me.x, me.y) && me.x > stairs.x + STAIRS_AT && !this.fade) {
       this.fade = { t: 0, act: () => this.takeStairs() };
       return;
     }
     const room = this.roomAt(me.x, me.y);
     if (room !== this.room) {
       this.room = room;
-      if (room?.own) {
-        this.say(room.teacher, 'Hoi! Ga maar lekker zitten!', 4);
-        this.events.welcome(room);
-      }
+      if (room?.own) this.welcome(room);
     }
     this.updateChair(room);
     this.fieldTimer -= dt;
@@ -266,6 +280,12 @@ export class Interior {
       if (r.teacher) this.updateTeacher(dt, r.teacher, room);
       if (r.ball) this.updateBall(dt, r);
     }
+  }
+
+  /** You come into your own room; first: for the first time this visit */
+  welcome(room, first = true) {
+    this.say(room.teacher, this.words.welcome, 4);
+    this.events.welcome(room, first);
   }
 
   takeStairs() {
@@ -313,7 +333,7 @@ export class Interior {
       if (intruder) {
         t.state = 'startled';
         t.time = 0;
-        this.say(t, pick(SHOUTS), 2.5);
+        this.say(t, pick(this.words.shouts), 2.5);
         this.events.chased(t.room);
       } else if (t.state === 'teach') {
         // Up and down in front of the board; in your own class she looks at you
@@ -343,14 +363,15 @@ export class Interior {
     const dx = me.x - t.x;
     const dy = me.y - t.y;
     const near = Math.hypot(dx, dy);
+    const speed = this.chaseSpeed(t);
     let left = near;
-    if (near < 3 && this.clear(t.x, t.y, me.x, me.y)) this.step(t, me.x, me.y, TEACHER_SPEED, dt);
-    else left = this.follow(t, this.field, TEACHER_SPEED, dt) * CELL;
+    if (near < 3 && this.clear(t.x, t.y, me.x, me.y)) this.step(t, me.x, me.y, speed, dt);
+    else left = this.follow(t, this.field, speed, dt) * CELL;
     if (near < CATCH && this.safe <= 0) {
       this.catchMe(t);
     } else if (room?.own || t.time > GIVE_UP_TIME || left > GIVE_UP_DIST) {
       t.state = 'home';
-      this.say(t, room?.own ? 'O, je zit in groep 6!' : 'Pff… niet meer doen, hè!', 2);
+      this.say(t, room?.own ? this.words.safe : this.words.giveUp, 2);
       this.events.escaped();
     }
   }
@@ -362,17 +383,24 @@ export class Interior {
     return true;
   }
 
-  /** Got you: back to the corridor, in front of her classroom */
+  chaseSpeed() {
+    return TEACHER_SPEED;
+  }
+
+  /** Where you are put when you are caught: in the corridor, in front of her classroom */
+  putOut({ door, side }) {
+    return { x: door.x + door.w / 2, y: side === 'top' ? door.y + 2.4 : door.y - 1.9 };
+  }
+
+  /** Got you! */
   catchMe(t) {
-    const { door, side } = t.room;
     this.safe = SAFE_TIME + FADE;
     this.say(t, 'Hebbes!', 1.5);
     this.events.caught(t.room);
     this.fade = {
       t: 0,
       act: () => {
-        this.me.x = door.x + door.w / 2;
-        this.me.y = side === 'top' ? door.y + 2.4 : door.y - 1.9;
+        Object.assign(this.me, this.putOut(t.room));
         this.me.speed = 0;
         this.sendHome(true);
         this.cam = null;
@@ -442,7 +470,7 @@ export class Interior {
     if (this.floor === 0) this.drawExit(ctx);
     const teachers = this.rooms.map((r) => r.teacher).filter(Boolean);
     for (const t of teachers) this.drawTeacher(ctx, t);
-    me.draw(ctx);
+    this.drawMe(ctx);
     for (const t of teachers) this.drawMood(ctx, t);
     if (this.fade) {
       const dark = 1 - Math.abs(this.fade.t - FADE) / FADE;
@@ -452,17 +480,21 @@ export class Interior {
     }
   }
 
+  drawMe(ctx) {
+    this.me.draw(ctx);
+  }
+
   drawFloor(ctx) {
-    const { corridor, stairs } = this.plan;
+    const { corridor, stairs, colors } = this.plan;
     const all = [corridor, stairs, ...this.rooms];
     // Walls: everything a bit larger in the wall's colour, with the floors on top
-    for (const [pad, color] of [[0.75, INK], [0.55, WALL]]) {
+    for (const [pad, color] of [[0.75, INK], [0.55, colors.wall]]) {
       ctx.fillStyle = color;
       for (const r of all) ctx.fillRect(r.x - pad, r.y - pad, r.w + pad * 2, r.h + pad * 2);
     }
-    ctx.fillStyle = '#f1e7d3';
+    ctx.fillStyle = colors.floor;
     ctx.fillRect(corridor.x, corridor.y, corridor.w, corridor.h);
-    ctx.fillStyle = '#e3d5ba';
+    ctx.fillStyle = colors.tiles;
     for (let i = 0; i < corridor.w; i++) {
       for (let j = 0; j < corridor.h; j++) if ((i + j) % 2) ctx.fillRect(corridor.x + i, corridor.y + j, 1, 1);
     }
@@ -488,13 +520,16 @@ export class Interior {
     ctx.fillStyle = 'rgba(42,34,48,0.12)';
     ctx.fillRect(r.x, r.y, r.w, 0.3);
     if (r.kind === 'class') this.drawClass(ctx, r);
+    else if (r.kind === 'music') this.drawMusic(ctx, r);
+    else if (r.kind === 'drums') this.drawDrums(ctx, r);
+    else if (r.kind === 'store') this.drawStore(ctx, r);
     else if (r.kind === 'library') this.drawLibrary(ctx, r);
     else if (r.kind === 'gym') this.drawGym(ctx, r);
     else this.drawHall(ctx, r);
   }
 
-  drawClass(ctx, r) {
-    // The board, on the wall away from the corridor
+  /** The board, on the wall away from the corridor */
+  drawBoard(ctx, r) {
     const by = r.down > 0 ? r.y + r.h - 0.95 : r.y + 0.05;
     roundRect(ctx, r.x + 1.6, by, r.w - 3.2, 0.9, 0.1);
     ctx.fillStyle = r.own ? '#2b5fa8' : '#22543d';
@@ -503,6 +538,10 @@ export class Interior {
     ctx.strokeStyle = '#d9a86a';
     ctx.stroke();
     text(ctx, r.board, r.x + r.w / 2, by + 0.48, 0.66, '#ffffff');
+  }
+
+  drawClass(ctx, r) {
+    this.drawBoard(ctx, r);
     const upset = r.teacher.state === 'startled' || r.teacher.state === 'chase';
     for (const d of r.desks) {
       ctx.save();
@@ -543,9 +582,109 @@ export class Interior {
       }
       ctx.restore();
     }
-    if (r.chair && !this.seated) {
-      text(ctx, '👇', r.chair.x, r.chair.y - 1.5 - Math.abs(Math.sin(this.time * 3)) * 0.4, 1.1);
+    this.drawArrow(ctx, r);
+  }
+
+  /** Points at your own chair */
+  drawArrow(ctx, r) {
+    if (r.chair && !this.seated) text(ctx, '👇', r.chair.x, r.chair.y - 1.5 - Math.abs(Math.sin(this.time * 3)) * 0.4, 1.1);
+  }
+
+  /** A music lesson: children with their instruments behind a music stand */
+  drawMusic(ctx, r) {
+    this.drawBoard(ctx, r);
+    const upset = r.teacher.state === 'startled' || r.teacher.state === 'chase';
+    for (const d of r.desks) {
+      const beat = this.time * 3 + d.phase;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      roundRect(ctx, -0.5, -0.22, 1, 0.44, 0.08);
+      ctx.fillStyle = '#4a4552';
+      ctx.fill();
+      ctx.lineWidth = 0.07;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-0.36, -0.15, 0.33, 0.3);
+      ctx.fillRect(0.03, -0.15, 0.33, 0.3);
+      ctx.save();
+      ctx.translate(0, -r.down * 0.8);
+      ctx.save();
+      ctx.rotate((r.down * Math.PI) / 2 + (upset ? 0 : Math.sin(beat) * 0.15));
+      ctx.scale(1.7, 1.7);
+      drawWalker(ctx, d);
+      ctx.restore();
+      ctx.translate(0.5, 0.1);
+      if (!upset) ctx.rotate(Math.sin(beat) * 0.15);
+      text(ctx, d.plays, 0, 0, 0.95);
+      ctx.restore();
+      if (upset && d.phase % 3 === 0) text(ctx, d.phase % 2 ? '😂' : '😮', 0.1, -r.down * 0.8 - 0.95, 0.85);
+      else if (!upset) {
+        // Notes that float up out of the instrument
+        const t = (this.time * 0.5 + d.phase * 0.13) % 1;
+        ctx.globalAlpha = 1 - t;
+        text(ctx, d.phase % 2 ? '♪' : '♫', -0.6 + Math.sin(t * 6) * 0.2, -r.down * 0.8 - 0.3 - t * 1.4, 0.8, '#7a2fb0');
+      }
+      ctx.restore();
     }
+  }
+
+  /** The drum room, with your own kit */
+  drawDrums(ctx, r) {
+    this.drawBoard(ctx, r);
+    const { kit, chair, down } = r;
+    ctx.fillStyle = '#b0362a';
+    roundRect(ctx, kit.x - 2.7, kit.y - down * 0.65 - 2.3, 5.4, 4.6, 0.4);
+    ctx.fill();
+    ctx.lineWidth = 0.12;
+    ctx.strokeStyle = '#ffd23f';
+    ctx.stroke();
+    for (const o of r.things) {
+      if (!o.amp) continue;
+      roundRect(ctx, o.x, o.y, o.w, o.h, 0.15);
+      ctx.fillStyle = '#3a3542';
+      ctx.fill();
+      ctx.lineWidth = 0.1;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      disc(ctx, o.x + o.w / 2, o.y + o.h / 2, 0.42, '#6b6478');
+    }
+    // The kit from above: x to the side, y towards the board
+    const at = (x, y, radius, color, middle) => {
+      disc(ctx, kit.x + x, kit.y + down * y, radius, color);
+      if (middle) disc(ctx, kit.x + x, kit.y + down * y, radius * middle, '#fff6d8');
+    };
+    at(0, 0.35, 0.8, '#e8443a', 0.7); // bass drum
+    at(-0.55, 0.2, 0.42, '#e8443a', 0.8); // toms
+    at(0.55, 0.2, 0.42, '#e8443a', 0.8);
+    at(-0.8, -0.55, 0.5, '#d0d4dc', 0.8); // snare
+    at(1.15, -0.5, 0.58, '#e8443a', 0.8); // floor tom
+    at(-1.5, -0.35, 0.45, '#ffd23f', 0); // cymbals
+    at(-1.3, 0.7, 0.55, '#ffc72e', 0);
+    at(1.35, 0.7, 0.6, '#ffc72e', 0);
+    const glow = 0.5 + Math.sin(this.time * 4) * 0.25;
+    ctx.beginPath();
+    ctx.arc(chair.x, chair.y, 0.75 + glow * 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,196,0,${glow})`;
+    ctx.fill();
+    disc(ctx, chair.x, chair.y, 0.45, '#ffd23f');
+    this.drawArrow(ctx, r);
+  }
+
+  /** Where the instruments are kept: nobody there to chase you */
+  drawStore(ctx, r) {
+    const stock = ['🎸', '🎻', '🎺', '🎷', '🥁', '🎹'];
+    r.things.forEach((o, i) => {
+      roundRect(ctx, o.x, o.y, o.w, o.h, 0.15);
+      ctx.fillStyle = '#b98650';
+      ctx.fill();
+      ctx.lineWidth = 0.1;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      text(ctx, stock[i], o.x + 0.55, o.y + 0.62, 0.85);
+      text(ctx, stock[i], o.x + 1.45, o.y + 0.62, 0.85);
+    });
+    text(ctx, '🎶 Kies je favoriet!', r.x + r.w / 2, r.y + r.h - 0.9, 0.75, INK);
   }
 
   drawLibrary(ctx, r) {
@@ -617,7 +756,7 @@ export class Interior {
 
   drawSign(ctx, r) {
     const y = r.side === 'top' ? 10.75 : 15.25;
-    plate(ctx, r.own ? `⭐ ${r.name}: jouw klas` : r.name, r.door.x + (r.own ? -3.9 : -2.4), y, r.own ? '#ffd23f' : '#ffffff', 0.72);
+    plate(ctx, r.own ? `⭐ ${r.name}: ${this.words.sign}` : r.name, r.door.x + (r.own ? -3.9 : -2.4), y, r.own ? '#ffd23f' : '#ffffff', 0.72);
   }
 
   drawTeacher(ctx, t) {
@@ -625,7 +764,7 @@ export class Interior {
     ctx.translate(t.x, t.y);
     ctx.rotate(t.angle);
     ctx.scale(2.5, 2.5);
-    drawWalker(ctx, { shirt: t.room.dress, hair: t.room.hair, longHair: true }, t.walking > 0 ? t.stride : null);
+    drawWalker(ctx, { shirt: t.room.dress, hair: t.room.hair, longHair: t.room.longHair }, t.walking > 0 ? t.stride : null);
     ctx.restore();
   }
 
@@ -654,6 +793,17 @@ export function text(ctx, s, x, y, size, color = INK, edge = null) {
   }
   ctx.fillStyle = color;
   ctx.fillText(s, x, y);
+}
+
+/** A round thing with an edge */
+function disc(ctx, x, y, radius, color) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 0.08;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
 }
 
 /** Words on a small sign */

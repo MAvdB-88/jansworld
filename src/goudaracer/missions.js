@@ -57,7 +57,7 @@ export function emptyProgress() {
     rocketBest: 0, // metres: how high your best rocket came (gamma.js)
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
-    quizDragons: 0, lostDragons: 0, // won in the quiz at school, and lost to an angry teacher
+    quizDragons: 0, lostDragons: 0, // won in the quiz at school and in the drum lesson, and lost to an angry teacher
     rivalSkill: 0 // 0: not raced yet
   };
 }

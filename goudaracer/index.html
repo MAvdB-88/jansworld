@@ -282,6 +282,10 @@
       white-space: nowrap;
     }
 
+    /* The drum kit of the drum lesson, over everything */
+    #drums, #drums canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #drums .top-btn { left: calc(env(safe-area-inset-left, 0px) + 10px * var(--u)); }
+
     /* ---------- Menus ---------- */
     .overlay {
       position: fixed;
@@ -444,6 +448,11 @@
   <div id="loading" class="overlay">
     <div>🧀 GoudaRacer</div>
     <div id="loading-text">Kaart van Gouda laden…</div>
+  </div>
+
+  <div id="drums" class="hidden">
+    <canvas></canvas>
+    <button class="top-btn" aria-label="Stoppen">✕</button>
   </div>
 
   <div id="dialog" class="overlay hidden">
