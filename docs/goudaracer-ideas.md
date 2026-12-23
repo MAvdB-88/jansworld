@@ -21,6 +21,7 @@ GoudaRacer. Ticked items are in the game.
 - [x] **Get out and walk**: leave your bike or car anywhere, walk around and wave at people.
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
+- [x] **Sail at the scouting**: a lelievlet at the jetty, with wind that turns: into the wind the scouts row.
 - [ ] **Map reveal**: the map uncovers as you drive through it.
 - [ ] **Landmarks to find**: "visit the lighthouse", "find the waterfall".
 - [ ] **Fast travel**: unlocked garages or bus stops you can jump between.
