@@ -1,7 +1,7 @@
 /**
  * On board the superyacht (yacht.js): two decks to walk around on. On the main deck a cinema, a disco, a bar with ice
  * cream, your bedroom, a play room, the wheelhouse and the garage of the jet ski; on the sun deck a swimming pool, a hot tub
- * and a helicopter. Nobody chases you here: it is all yours.
+ * and the helicopter that takes you to a garage. Nobody chases you here: it is all yours.
  *
  * Coordinates are metres from the top left corner, as in interior.js. The bow points to the right.
  */
@@ -11,6 +11,7 @@ import { drawSwimmer } from './pool.js';
 import { drawWalker, YOU } from './figures.js';
 import { roundRect } from './vehicle.js';
 import { drawJetSki } from './jetskiLook.js';
+import { drawHelicopter } from './helicopterLook.js';
 
 const INK = '#2a2230';
 const MID = 8; // the middle of the ship, across
@@ -94,11 +95,11 @@ const CREW = [
   { floor: 0, x: 45, y: 11, shirt: '#ffffff', hair: '#3b2414', says: ['Welkom aan boord, kapitein!', 'Waar varen we heen?', 'Pas op, een smalle brug! O nee, dat past.'] },
   { floor: 0, x: 22.8, y: 1.75, shirt: '#ff6fae', hair: '#e8b04a', longHair: true, says: ['IJsje, kapitein?', 'Kaasijs is het lekkerst!'] },
   { floor: 0, x: 29, y: 3.4, shirt: '#ffd23f', hair: '#1d1d1d', says: ['Zet hem op, DJ!', 'Dansen!'], dances: true },
-  { floor: 1, x: 30.2, y: 1.9, shirt: '#46b84f', hair: '#a3522a', says: ['Sapje erbij?', 'Lekker weer hè, kapitein!'] }
+  { floor: 1, x: 30.2, y: 1.9, shirt: '#46b84f', hair: '#a3522a', says: ['Naar de garage? Neem de helikopter!', 'Sapje erbij?', 'Lekker weer hè, kapitein!'] }
 ];
 
 export class YachtInside extends Interior {
-  /** events: sail(), jetski(), exit(), stairs(), splash(), kick(), treat(emoji, name), sleep(), awake(), film(); jetskiHere(): is it on board */
+  /** events: sail(), jetski(), fly(), exit(), stairs(), splash(), kick(), treat(emoji, name), sleep(), awake(), film(); jetskiHere(): is it on board */
   constructor(events, jetskiHere) {
     super(PLAN, events);
     this.jetskiHere = jetskiHere;
@@ -132,6 +133,13 @@ export class YachtInside extends Interior {
     Object.assign(this.me, { x: 6.6, y: 8, angle: 0 });
   }
 
+  /** On the sun deck, when you land there */
+  enterFromHelicopter() {
+    this.enter();
+    this.floor = 1;
+    Object.assign(this.me, { x: 37.4, y: 8, angle: Math.PI });
+  }
+
   /** With your finger still on the screen you would walk straight back: first off the stairs */
   takeStairs() {
     super.takeStairs();
@@ -154,7 +162,12 @@ export class YachtInside extends Interior {
 
   /** What there is to do here */
   get spots() {
-    if (this.floor === 1) return [{ x: 30.3, y: 3.8, icon: '🍹', label: 'SAPJE', run: () => this.eat('🍹', 'sinaasappel') }];
+    if (this.floor === 1) {
+      return [
+        { x: 42, y: MID, r: 4.6, icon: '🚁', label: 'VLIEGEN', run: () => this.events.fly() },
+        { x: 30.3, y: 3.8, icon: '🍹', label: 'SAPJE', run: () => this.eat('🍹', 'sinaasappel') }
+      ];
+    }
     return [
       { x: 42, y: 8, icon: '🛥️', label: 'VAREN', run: () => this.events.sail() },
       { x: JETSKI.x, y: JETSKI.y, r: 3, icon: '🌊', label: 'JETSKI', run: () => this.events.jetski() },
@@ -280,9 +293,12 @@ export class YachtInside extends Interior {
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(42, MID, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,196,0,${0.2 + Math.sin(this.time * 4) * 0.12})`;
+    ctx.fill();
     ctx.lineWidth = 0.25;
     ctx.strokeStyle = '#ffd23f';
     ctx.stroke();
+    plate(ctx, '🚁 Naar de garage', 42, MID - 4.6, '#ffd23f', 0.62);
     ctx.fillStyle = INK;
     const { stairs } = this.plan;
     ctx.fillRect(stairs.x, stairs.y - 0.2, stairs.w + 0.2, stairs.h + 0.4);
@@ -404,25 +420,7 @@ export class YachtInside extends Interior {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(-0.35);
-    ctx.lineWidth = 0.14;
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = '#e8443a';
-    ctx.fillRect(-4, -0.22, 3, 0.44);
-    ctx.strokeRect(-4, -0.22, 3, 0.44);
-    ctx.fillRect(-4.3, -0.8, 0.4, 1.6);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 1.9, 1.15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(1, 0, 0.75, 0.8, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#8fd8f5';
-    ctx.fill();
-    ctx.stroke();
-    ctx.rotate(this.time * 0.6);
-    ctx.fillStyle = 'rgba(42,34,48,0.75)';
-    ctx.fillRect(-3.2, -0.13, 6.4, 0.26);
-    ctx.fillRect(-0.13, -3.2, 0.26, 6.4);
+    drawHelicopter(ctx, { time: this.time });
     ctx.restore();
   }
 

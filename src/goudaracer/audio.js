@@ -352,6 +352,34 @@ export function stick(start) {
 }
 
 /** Two-tone Dutch siren while the police are chasing */
+let rotor = null;
+/** The chopping of the helicopter, as long as you fly it */
+export function setRotor(on) {
+  if (!ctx) return;
+  if (on && !rotor) {
+    const osc = ctx.createOscillator();
+    const chop = ctx.createOscillator();
+    const depth = ctx.createGain();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 62;
+    chop.type = 'triangle';
+    chop.frequency.value = 13;
+    gain.gain.value = 0.05;
+    depth.gain.value = 0.05;
+    chop.connect(depth).connect(gain.gain);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    chop.start();
+    rotor = { osc, chop, gain, depth };
+  } else if (!on && rotor) {
+    const { osc, chop, gain, depth } = rotor;
+    for (const g of [gain, depth]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    for (const o of [osc, chop]) o.stop(ctx.currentTime + 0.6);
+    rotor = null;
+  }
+}
+
 export function setSiren(on) {
   if (!ctx) return;
   if (on && !siren) {

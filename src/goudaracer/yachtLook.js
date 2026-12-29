@@ -5,6 +5,7 @@
 
 import { straightHull, halfWidth, LENGTH, BEAM } from './yachtHull.js';
 import { drawJetSki } from './jetskiLook.js';
+import { drawHelicopter } from './helicopterLook.js';
 import { drawWalker } from './figures.js';
 
 const INK = '#2a2230';
@@ -57,7 +58,8 @@ const BRIDGE = dense([[21.3, -2.7], [20.9, 0], [21.3, 2.7], [23.2, 3.1], [22.8, 
 const WINDOWS = [];
 for (let s = 24.4; s < 42; s += 3) for (const side of [-1, 1]) WINDOWS.push(deck(s, s + 2.2, 0.28, 0.2, side * 3.25));
 for (let s = 22; s < 46; s += 3.4) for (const side of [-1, 1]) WINDOWS.push(deck(s, s + 2.6, 0.24, 0.18, side * 4.08));
-const HELIPAD = circle(12.4, 0, 3.5);
+export const PAD = 12.4; // metres behind the tip
+const HELIPAD = circle(PAD, 0, 3.5);
 const H = [[[11, -1.3], [13.8, -1.3]], [[11, 1.3], [13.8, 1.3]], [[12.4, -1.3], [12.4, 1.3]]];
 const TUB = circle(39.4, 0, 1.55);
 const POOL = deck(50.4, 57.2, 2.5, 1);
@@ -96,8 +98,8 @@ function traceSlices(ctx, hull, under) {
   }
 }
 
-/** The whole yacht. jetski: is its jet ski on board; speed: for the foam */
-export function drawYacht(ctx, hull, { time = 0, speed = 0, jetski = true, flag = '#ff8a1f' } = {}) {
+/** The whole yacht. jetski and helicopter: are they on board; speed: for the foam */
+export function drawYacht(ctx, hull, { time = 0, speed = 0, jetski = true, helicopter = true, flag = '#ff8a1f' } = {}) {
   const under = hull.slices.some((a, i) => a.under && hull.slices[i + 1]?.under);
   if (under) {
     // Seen through the bridge
@@ -116,11 +118,11 @@ export function drawYacht(ctx, hull, { time = 0, speed = 0, jetski = true, flag 
     traceSlices(ctx, hull, false);
     ctx.clip();
   }
-  paint(ctx, hull, time, speed, jetski, flag);
+  paint(ctx, hull, time, speed, jetski, helicopter, flag);
   if (under) ctx.restore();
 }
 
-function paint(ctx, hull, time, speed, jetski, flag) {
+function paint(ctx, hull, time, speed, jetski, helicopter, flag) {
   const v = Math.min(1, Math.abs(speed) / 12);
   const fill = (points, color, line = 0.18) => {
     trace(ctx, hull, points);
@@ -198,6 +200,7 @@ function paint(ctx, hull, time, speed, jetski, flag) {
     trace(ctx, hull, [a, b], false);
     ctx.stroke();
   }
+  if (helicopter) spot(PAD, 0, () => drawHelicopter(ctx, { time }));
   // The pool, with light on the water, and sunbathers around it
   fill(POOL, '#ffffff');
   fill(POOL.map(([s, y]) => [53.8 + (s - 53.8) * 0.89, y * 0.84]), '#39c6ee', 0.12);

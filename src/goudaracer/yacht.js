@@ -6,7 +6,7 @@
 
 import { Boat, JetSki } from './boats.js';
 import { Hull } from './yachtHull.js';
-import { drawYacht } from './yachtLook.js';
+import { drawYacht, PAD } from './yachtLook.js';
 import { canFloat } from './water.js';
 
 // Wide water in every part of town, all of it connected
@@ -69,6 +69,7 @@ export class Yacht extends Boat {
     this.world = world;
     this.hull = new Hull(wayBack(world, x, y, angle), world);
     this.jetski = true; // is the jet ski on board
+    this.helicopter = true; // and the helicopter
   }
 
   /** In the harbour nearest to (x, y) */
@@ -99,6 +100,12 @@ export class Yacht extends Boat {
 
   inReach(who) {
     return this.distanceTo(who) < BOARD;
+  }
+
+  /** The middle of the helipad, and which way the ship points there */
+  get pad() {
+    const [x, y] = this.hull.at(PAD, 0);
+    return { x, y, angle: this.hull.frameAt(PAD).angle };
   }
 
   /** Along the whole ship, closest to it first */
@@ -132,7 +139,7 @@ export class Yacht extends Boat {
   }
 
   draw(ctx, time) {
-    drawYacht(ctx, this.hull, { time, speed: this.speed, jetski: this.jetski });
+    drawYacht(ctx, this.hull, { time, speed: this.speed, jetski: this.jetski, helicopter: this.helicopter });
   }
 }
 
