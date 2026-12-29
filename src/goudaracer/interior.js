@@ -459,7 +459,7 @@ export class Interior {
     const k = Math.min(1, dt * 6);
     this.cam = { x: this.cam.x + (want.x - this.cam.x) * k, y: this.cam.y + (want.y - this.cam.y) * k };
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#6fae52';
+    ctx.fillStyle = plan.outside || '#6fae52';
     ctx.fillRect(0, 0, width, height);
     ctx.translate(width / 2, height / 2);
     ctx.scale(scale, scale);
