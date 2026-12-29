@@ -1,7 +1,8 @@
 /**
  * The song that plays while you ride the fatbike: a cheerful Dutch party song, words and tune made for this game. It
- * goes round and round (loopSong.js). A robot voice sings along: every syllable is a buzz through the filters of its vowel. The
- * words are on the screen, to sing along with.
+ * goes round and round (loopSong.js). The music is worked out here; the singing is a recording of a computer voice, made
+ * by scripts/goudaracer/sing-fatbike-song.py: run that again when the words or the tune change. The words are on the
+ * screen, to sing along with.
  */
 
 import { LoopSong, level } from './loopSong.js';
@@ -10,6 +11,9 @@ const BPM = 140;
 const EIGHTH = 30 / BPM; // seconds
 const LINE = 16; // eighths: two bars
 const RATE = 44100;
+const SINGING = `${import.meta.env.BASE_URL}goudaracer/fatbike-zang.mp3`;
+const MARK = 0.25; // seconds from the tick in that file to the start of the song
+const LOUD = 0.8; // the singing, compared to the music
 
 // Every syllable: the word (a space or hyphen after it as on the screen), the note (MIDI) and how many eighths it lasts
 const LINES = [
@@ -28,14 +32,6 @@ const F = [53, 57, 60];
 const C = [48, 55, 64];
 const G = [55, 59, 62];
 const CHORDS = [Am, F, C, G, Am, F, C, G, C, G, Am, F, C, G, F, C];
-
-/** What the mouth does for a vowel: the pitches (Hz) that come through. The first one that is in the syllable counts */
-const VOWELS = [
-  ['ike', [600, 1750, 2600]], ['fat', [560, 1800, 2500]], // English words
-  ['aa', [800, 1300, 2500]], ['ee', [400, 2100, 2700]], ['ie', [290, 2250, 2900]], ['ij', [600, 1750, 2600]],
-  ['oo', [430, 800, 2400]], ['ou', [600, 1000, 2400]], ['a', [730, 1090, 2440]], ['e', [530, 1700, 2480]],
-  ['i', [400, 1900, 2550]], ['o', [500, 900, 2500]], ['u', [330, 1500, 2200]]
-];
 
 const hertz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 
@@ -76,37 +72,9 @@ async function renderLine(l) {
     source.connect(filter).connect(shape(t, length, volume)).connect(out);
     source.start(t, 0.1, length);
   };
-  const sing = (word, midi, t, length) => {
-    const [, formants] = VOWELS.find(([v]) => word.toLowerCase().includes(v));
-    if (/^[bdfgkpstvz]/i.test(word)) hiss(t, 0.05, 'highpass', 3500, 0.12); // the consonant in front
-    const gain = shape(t + 0.02, length - 0.02, 1);
-    gain.connect(out);
-    formants.forEach((freq, i) => {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = freq;
-      filter.Q.value = 7;
-      const level = ctx.createGain();
-      level.gain.value = [1.5, 1, 0.5][i];
-      filter.connect(level).connect(gain);
-      // Two voices, not quite the same, an octave below the tune
-      for (const cents of [-9, 9]) {
-        const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.value = hertz(midi - 12);
-        osc.detune.value = cents;
-        osc.connect(filter);
-        osc.start(t);
-        osc.stop(t + length);
-      }
-    });
-  };
-
   let at = 0;
-  for (const [word, midi, length] of LINES[l]) {
-    const t = at * EIGHTH;
-    sing(word, midi, t, length * EIGHTH * 0.92);
-    tone('square', hertz(midi), t, length * EIGHTH * 0.8, 0.045);
+  for (const [, midi, length] of LINES[l]) {
+    tone('square', hertz(midi), at * EIGHTH, length * EIGHTH * 0.8, 0.045);
     at += length;
   }
   const chorus = l >= LINES.length / 2;
@@ -127,13 +95,34 @@ async function renderLine(l) {
   return (await ctx.startRendering()).getChannelData(0);
 }
 
+/** Loads the singing: its samples, from the first beat of the song on. Null when that does not work: then only the music plays */
+async function loadSinging() {
+  try {
+    const response = await fetch(SINGING);
+    if (!response.ok) throw new Error(response.status);
+    const file = await response.arrayBuffer();
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const sound = await new Promise((done, failed) => new Offline(1, 1, RATE).decodeAudioData(file, done, failed));
+    const wave = sound.getChannelData(0);
+    // Browsers put a different bit of silence before an mp3, so look for the tick
+    const tick = wave.findIndex((v) => Math.abs(v) > 0.3);
+    return wave.subarray(tick + Math.round(MARK * RATE));
+  } catch (err) {
+    console.warn('No singing:', err);
+    return null;
+  }
+}
+
 /** Works out the whole song, and resolves with it as an AudioBuffer of ctx */
 export async function render(ctx) {
+  const loading = loadSinging();
   const lines = [];
   for (let l = 0; l < LINES.length; l++) lines.push(await renderLine(l));
   const made = ctx.createBuffer(1, lines.reduce((n, line) => n + line.length, 0), RATE);
   const wave = made.getChannelData(0);
   lines.forEach((line, l) => wave.set(line, l * line.length));
+  const singing = await loading;
+  if (singing) for (let i = Math.min(wave.length, singing.length) - 1; i >= 0; i--) wave[i] += singing[i] * LOUD;
   level(wave);
   return made;
 }
