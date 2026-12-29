@@ -1,10 +1,12 @@
 /**
- * A song of our own that goes round and round while you ride (fatbikeSong.js, rockSong.js). It is worked out once,
- * as sound, so nothing has to be computed while you ride; it goes on where it stopped.
+ * A song of our own that goes round and round while you ride (fatbikeSong.js, rockSong.js). It is worked out or
+ * loaded once, as sound, so nothing has to be computed while you ride; it goes on where it stopped.
  */
 
 import { context } from './audio.js';
 
+export const RATE = 44100; // samples in a second, in every song
+const MARK = 0.25; // seconds
 const FADE = 0.12; // seconds
 
 /** Always as loud, whatever the compressor of this browser made of it */
@@ -12,6 +14,21 @@ export function level(wave) {
   let peak = 0.01;
   for (let i = 0; i < wave.length; i++) peak = Math.max(peak, Math.abs(wave[i]));
   for (let i = 0; i < wave.length; i++) wave[i] *= 0.9 / peak;
+}
+
+/**
+ * Loads a recording that belongs in a song. Resolves with a list of samples for every channel, from the first beat of
+ * the song on: browsers put a different bit of silence before an mp3, so there is a tick MARK seconds before that beat
+ */
+export async function loadRecording(name) {
+  const response = await fetch(`${import.meta.env.BASE_URL}goudaracer/${name}`);
+  if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  const file = await response.arrayBuffer();
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const sound = await new Promise((done, failed) => new Offline(1, 1, RATE).decodeAudioData(file, done, failed));
+  const channels = Array.from({ length: sound.numberOfChannels }, (_, i) => sound.getChannelData(i));
+  const tick = channels[0].findIndex((v) => Math.abs(v) > 0.3);
+  return channels.map((wave) => wave.subarray(tick + Math.round(MARK * RATE)));
 }
 
 export class LoopSong {
