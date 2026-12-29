@@ -28,7 +28,7 @@ const within = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 function layOut() {
   let x = WALL;
   const bays = [...EARNED, ...CARS].map((item) => {
-    const { length, width } = SPECS[item.type];
+    const { length, width } = SPECS[item.type].model || SPECS[item.type];
     const w = Math.max(4, width + 2.6, item.name.length * 0.38 + 0.4); // room for its name too
     const cx = x + w / 2;
     const cy = WALL + 1.6 + (BAY_DEPTH - 1.6) / 2;
@@ -89,7 +89,7 @@ export class GarageHall extends Interior {
   get action() {
     if (!this.near || this.fade) return null;
     const { item } = this.near;
-    return { icon: item.emoji, label: onTwoWheels(item.type) ? 'OPSTAPPEN' : 'INSTAPPEN', run: () => this.events.take(item) };
+    return { icon: item.emoji, label: item.water ? 'AAN BOORD' : onTwoWheels(item.type) ? 'OPSTAPPEN' : 'INSTAPPEN', run: () => this.events.take(item) };
   }
 
   update(dt, ctrl) {

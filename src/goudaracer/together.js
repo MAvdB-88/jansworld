@@ -12,6 +12,7 @@ import { Vehicle, drawVehicle, wrapAngle } from './vehicle.js';
 import { collide } from './crash.js';
 import { SPRINTS, LANDMARKS } from './sprints.js';
 import { ROOF } from './flight.js';
+import { FriendYachts } from './yacht.js';
 import { TERRAIN } from './render.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -45,6 +46,7 @@ export class Together {
     this.racing = false; // in a race (from the countdown until you finish)
     this.myTime = null;
     this.seen = new Map(); // player id -> online, to tell when someone comes or goes
+    this.yachts = new FriendYachts();
     this.finished = new Set(); // players already at the finish of the current race
     this.shown = new Map(); // player id -> { pose, v: a Vehicle where they are shown }
     this.hitPause = 0;
@@ -354,7 +356,7 @@ export class Together {
 
   /** Text for the label at the top while riding together */
   label(type) {
-    return `👫 ${{ bike: 'Samen fietsen', step: 'Samen steppen', scooter: 'Samen scooteren', fatbike: 'Samen fatbiken', ducati: 'Samen motorrijden' }[type] || 'Samen rijden'}`;
+    return `👫 ${{ bike: 'Samen fietsen', step: 'Samen steppen', scooter: 'Samen scooteren', fatbike: 'Samen fatbiken', ducati: 'Samen motorrijden', yacht: 'Samen varen', jetski: 'Samen varen' }[type] || 'Samen rijden'}`;
   }
 
   leave() {
@@ -398,7 +400,9 @@ export class Together {
       }
       v.speed = pose.speed;
       v.z = pose.z;
-      v.afloat = world.terrainAt(v.x, v.y) === TERRAIN.WATER;
+      // On the water, and still on it under a bridge
+      if (v.spec.boat || v.type === 'lelievlet') v.afloat = true;
+      else if (v.spec.floats) v.sail(world);
       shown.set(p.id, { pose, v });
     }
   }
@@ -444,7 +448,8 @@ export class Together {
       const look = (pose.winged || pose.z > 0) && { z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z) };
       if (pose.winged) look.wings = Math.max(0, Math.min(1, (pose.z - ROOF) / 4));
       const wet = flight.ground.terrainAt(pose.x, pose.y) === TERRAIN.WATER;
-      drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look, afloat: pose.vehicle === 'waterbus' && wet, under: pose.vehicle === 'lelievlet' && !wet });
+      if (pose.vehicle === 'yacht') this.yachts.draw(ctx, p.id, pose, time, flight.ground);
+      else drawVehicle(ctx, pose.vehicle, pose.x, pose.y, pose.angle, { time, speed: pose.speed, ...OTHER, ...look, afloat: pose.vehicle === 'waterbus' && wet, under: (pose.vehicle === 'lelievlet' || pose.vehicle === 'jetski') && !wet });
       // Name above, kept upright when the map turns
       ctx.save();
       ctx.translate(pose.x, pose.y);

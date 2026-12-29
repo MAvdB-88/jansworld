@@ -16,7 +16,11 @@ import { drawLamborghini } from './lamborghini.js';
 import { drawGuitarCar } from './guitarcar.js';
 import { drawTransformer } from './transformer.js';
 import { drawDragon, drawDragonShadow } from './dragon.js';
+import { drawSharkTruck } from './sharktruck.js';
 import { drawLelievlet } from './lelievletLook.js';
+import { drawYachtModel, MODEL } from './yachtLook.js';
+import { LENGTH, BEAM } from './yachtHull.js';
+import { drawJetSki } from './jetskiLook.js';
 import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
@@ -33,8 +37,12 @@ export const SPECS = {
   guitarcar: { length: 4.8, width: 2, maxSpeed: 28, accel: 7, brake: 14, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.98, mass: 1400 },
   // An animal: it goes where it likes (wild: no traffic rules) and flies a little faster than the others
   dragon: { length: 7, width: 2.3, maxSpeed: 4.17, accel: 9, brake: 12, reverse: 1.5, turnRate: 2.8, offroad: 1, drag: 8, radius: 1.1, mass: 5000, wild: true, flySpeed: 32 }, // 15 km/h
+  sharktruck: { length: 8.2, width: 2.6, maxSpeed: 25, accel: 6, brake: 13, reverse: 4.5, turnRate: 2.2, offroad: 0.6, drag: 2.2, radius: 1.3, mass: 15000 }, // sharktruck.js: 90 km/h
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
+  // Only on the water (boat). Of the yacht this is the bow, that you steer: the rest follows (yacht.js). In the garage is a model
+  yacht: { length: 5, width: 2.3, maxSpeed: 12.5, accel: 4, brake: 7, reverse: 3, turnRate: 1.5, offroad: 1, drag: 1.2, radius: 1.1, mass: 1e6, floats: true, water: 1, boat: true, pivots: true, model: { length: LENGTH * MODEL, width: BEAM * MODEL } },
+  jetski: { length: 3.2, width: 1.25, maxSpeed: 19, accel: 9, brake: 9, reverse: 2, turnRate: 2.8, offroad: 1, drag: 2.5, radius: 0.6, mass: 300, floats: true, water: 1, boat: true }, // 68 km/h
   // The sailing boat of the scouting, only on the water (lelievlet.js)
   lelievlet: { length: 6, width: 2.1, maxSpeed: 9, accel: 3, brake: 6, reverse: 1.8, drag: 1.3, radius: 1, mass: 900 },
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
@@ -50,7 +58,7 @@ SPECS.transformer = { ...SPECS.racemonster };
 const isMonster = (type) => type === 'monster' || type === 'racemonster';
 
 /** Do you sit on it, instead of in it? The motorbike too, which has the traffic rules of a car, and the dragon */
-export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati', 'dragon'].includes(type);
+export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati', 'dragon', 'jetski'].includes(type);
 
 /** How fast a sideways shove from a crash dies out (m/s per second: the tyres grip) and a spin (per second) */
 const SLIDE_GRIP = 9;
@@ -83,7 +91,8 @@ export class Vehicle {
     this.empty = false; // parked: nobody on the bike (main.js)
     this.robot = false; // transformer: a robot now, and how far it has changed (transformer.js)
     this.morph = 0;
-    this.jaw = 0; // dragon: how far its mouth is open (dragon.js)
+    this.jaw = 0; // dragon and shark truck: how far the mouth is open
+    this.gulp = 0; // shark truck: a car sliding down inside, 0 to 1
     this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
 
@@ -146,11 +155,21 @@ export class Vehicle {
 
   /** Steers like a bike and has its traffic rules: the kick scooter and the motor scooter too */
   get isBike() {
-    return this.type !== 'ducati' && this.type !== 'dragon' && this.twoWheeled;
+    return !['ducati', 'dragon', 'jetski'].includes(this.type) && this.twoWheeled;
   }
 
   get twoWheeled() {
     return onTwoWheels(this.type);
+  }
+
+  /** Can it turn almost on the spot? Then it never backs up by itself */
+  get pivots() {
+    return this.twoWheeled || this.robot || !!this.spec.pivots;
+  }
+
+  /** What the camera looks at */
+  get focus() {
+    return this;
   }
 
   /** Is this someone walking (person.js) and not a vehicle? */
@@ -286,7 +305,7 @@ export class Vehicle {
       wantSpeed = -spec.reverse * (touch ? Math.max(0.6, ctrl.throttle) : 1);
     } else if (touch) {
       const diff = wrapAngle(ctrl.targetAngle - this.angle);
-      if (!this.twoWheeled && !this.robot) {
+      if (!this.pivots) {
         // Back up when the target is behind you and you are (nearly) standing still
         if (!this.reversing && Math.abs(diff) > 2.1 && this.speed < 1) this.reversing = true;
         if (this.reversing && Math.abs(diff) < 1.3) this.reversing = false;
@@ -319,7 +338,7 @@ export class Vehicle {
     if (this.speed > top) this.speed = Math.max(top, this.speed - spec.brake * dt);
 
     // Turning: a car needs to roll to turn, a bike (or a robot) can turn almost on the spot
-    const grip = this.twoWheeled || this.robot ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
+    const grip = this.pivots ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
     const highSpeed = this.isBike ? 1 : 1 - 0.45 * Math.min(1, Math.max(0, (Math.abs(this.speed) - 10) / 14));
     const turn = steer * spec.turnRate * grip * highSpeed * dt * (this.speed < -0.05 ? -1 : 1);
     this.lastTurn = turn;
@@ -355,7 +374,7 @@ export class Vehicle {
     if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && pushing && wantsAway) {
       this.pressing += dt;
       if (this.pressing > 0.35) {
-        this.backUp = this.twoWheeled ? 0.6 : 0.9;
+        this.backUp = this.pivots ? 0.6 : 0.9;
         this.pressing = 0;
       }
     } else if (moved === 'free' && Math.abs(this.speed) > 1) {
@@ -369,7 +388,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, jaw: this.jaw, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, jaw: this.jaw, gulp: this.gulp, ...this.look });
   }
 }
 
@@ -431,6 +450,12 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   else if (type === 'guitarcar') drawGuitarCar(ctx, opts);
   else if (type === 'transformer') drawTransformer(ctx, opts);
   else if (type === 'dragon') drawDragon(ctx, opts);
+  else if (type === 'sharktruck') drawSharkTruck(ctx, opts);
+  else if (type === 'yacht') drawYachtModel(ctx, opts);
+  else if (type === 'jetski') {
+    ctx.scale(1.25, 1.25); // larger than life, to go with you
+    drawJetSki(ctx, opts);
+  }
   else if (isMonster(type)) drawMonster(ctx, { ...opts, angle, race: type === 'racemonster' });
   else {
     if (opts.squash) {

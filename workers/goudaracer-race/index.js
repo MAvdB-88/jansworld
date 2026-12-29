@@ -21,7 +21,7 @@ const MAX_RACE_TIME = 3600; // seconds
 const MAX_HIT = 15; // m/s, and rad/s: the hardest knock a player can give the other
 
 const cleanName = (name) => String(name || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || 'Speler';
-const VEHICLES = ['step', 'bike', 'scooter', 'fatbike', 'car', 'dragoncar', 'racecar', 'ducati', 'lamborghini', 'monster', 'racemonster', 'guitarcar', 'transformer', 'dragon', 'walker', 'waterbus', 'lelievlet'];
+const VEHICLES = ['step', 'bike', 'scooter', 'fatbike', 'car', 'dragoncar', 'racecar', 'ducati', 'lamborghini', 'monster', 'racemonster', 'guitarcar', 'transformer', 'dragon', 'sharktruck', 'yacht', 'jetski', 'walker', 'waterbus', 'lelievlet'];
 
 export class RaceRoom extends DurableObject {
   constructor(ctx, env) {
