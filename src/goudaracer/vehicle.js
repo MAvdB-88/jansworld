@@ -21,6 +21,7 @@ import { drawLelievlet } from './lelievletLook.js';
 import { drawYachtModel, MODEL } from './yachtLook.js';
 import { LENGTH, BEAM } from './yachtHull.js';
 import { drawJetSki } from './jetskiLook.js';
+import { drawHelicopter } from './helicopterLook.js';
 import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
@@ -43,6 +44,8 @@ export const SPECS = {
   // Only on the water (boat). Of the yacht this is the bow, that you steer: the rest follows (yacht.js). In the garage is a model
   yacht: { length: 5, width: 2.3, maxSpeed: 12.5, accel: 4, brake: 7, reverse: 3, turnRate: 1.5, offroad: 1, drag: 1.2, radius: 1.1, mass: 1e6, floats: true, water: 1, boat: true, pivots: true, model: { length: LENGTH * MODEL, width: BEAM * MODEL } },
   jetski: { length: 3.2, width: 1.25, maxSpeed: 19, accel: 9, brake: 9, reverse: 2, turnRate: 2.8, offroad: 1, drag: 2.5, radius: 0.6, mass: 300, floats: true, water: 1, boat: true }, // 68 km/h
+  // From the deck of the yacht; always in the air (hovers): helicopter.js
+  helicopter: { length: 7, width: 2.4, maxSpeed: 28, accel: 13, brake: 16, reverse: 6, turnRate: 2.6, offroad: 1, drag: 8, radius: 1.2, mass: 2000, hovers: true }, // 101 km/h
   // The sailing boat of the scouting, only on the water (lelievlet.js)
   lelievlet: { length: 6, width: 2.1, maxSpeed: 9, accel: 3, brake: 6, reverse: 1.8, drag: 1.3, radius: 1, mass: 900 },
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
@@ -452,6 +455,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   else if (type === 'dragon') drawDragon(ctx, opts);
   else if (type === 'sharktruck') drawSharkTruck(ctx, opts);
   else if (type === 'yacht') drawYachtModel(ctx, opts);
+  else if (type === 'helicopter') drawHelicopter(ctx, { time: opts.time, flying: true });
   else if (type === 'jetski') {
     ctx.scale(1.25, 1.25); // larger than life, to go with you
     drawJetSki(ctx, opts);

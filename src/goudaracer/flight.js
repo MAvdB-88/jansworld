@@ -3,6 +3,7 @@
  * you are in the air. Where the truck is decides how it moves:
  *
  * - street: normal driving (every other vehicle is always here)
+ * - hover:  the helicopter of the yacht, always (helicopter.js); it costs no flight distance
  * - air:    over everything, never standing still
  * - landing: going down to whatever is below: street, roof or water
  * - roof:   driving on top of buildings; over the edge you fall
@@ -72,7 +73,7 @@ export class Flight {
   reset(vehicle, winged) {
     this.v = vehicle;
     this.winged = winged;
-    this.state = 'street';
+    this.state = vehicle.spec.hovers ? 'hover' : 'street';
     this.vz = 0;
     this.spread = 0;
     this.bank = 0;
@@ -85,7 +86,7 @@ export class Flight {
   }
 
   get flying() {
-    return this.state === 'air' || this.state === 'landing' || this.state === 'fall' || this.lifted;
+    return this.state === 'air' || this.state === 'hover' || this.state === 'landing' || this.state === 'fall' || this.lifted;
   }
 
   /** Hanging under the drone? */
@@ -143,7 +144,7 @@ export class Flight {
     const v = this.v;
     if (!this.lifted) this.recharge = Math.max(0, this.recharge - dt);
     if (this.calling) ctrl = { brake: true };
-    if (this.state === 'street') v.update(dt, ctrl, this.ground);
+    if (this.state === 'street' || this.state === 'hover') v.update(dt, ctrl, this.ground);
     else if (this.lifted) this.updateLift(dt, ctrl);
     else if (this.state === 'loose') this.updateLoose(dt, ctrl);
     else if (this.state === 'roof') this.updateRoof(dt, ctrl);
