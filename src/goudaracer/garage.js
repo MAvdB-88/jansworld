@@ -86,6 +86,10 @@ export const CARS = [
   {
     id: 'transformer', type: 'transformer', emoji: '🤖', name: 'Transformer', price: 400, flies: true,
     text: 'Verandert in een robot die lasers schiet! Snel en sterk als de race-monstertruck, en hij kan vliegen. Met 750 m vliegen erbij.'
+  },
+  {
+    id: 'dragon', type: 'dragon', emoji: '🐉', name: 'Draak', price: 1000, flies: true, free: 'Vrij rijden op de draak', together: 'Samen op avontuur met de draak',
+    text: 'Een echte draak! Hij loopt 15 km/u, maar vliegt sneller dan alle auto\'s. Spuwt vuur en brult auto\'s aan de kant. Met 750 m vliegen erbij.'
   }
 ];
 

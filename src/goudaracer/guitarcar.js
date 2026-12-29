@@ -12,13 +12,16 @@ const REACH = 11; // metres at which the music blows cars away; further ahead wh
 const FORCE = 9; // m/s: how hard
 const AGAIN = 0.9; // seconds before the same car is blown away again
 const WAVE = 0.75; // seconds a wave of sound is seen
+// The dragon's roar: further and harder, and it has to catch its breath
+const ROAR = { reach: 18, force: 13, wait: 1.2 };
 
-/** The waves of sound around the guitar car */
+/** The waves of sound around the guitar car, and those of the roaring dragon (dragon.js) */
 export class RockWaves {
   constructor(traffic) {
     this.traffic = traffic;
-    this.waves = []; // { x, y, t, notes }
+    this.waves = []; // { x, y, t, turn, roar }
     this.beat = 0;
+    this.hoarse = 0; // seconds until the dragon can roar again
     this.blown = new WeakMap(); // car -> seconds on this clock at which it can be blown away again
     this.clock = 0;
   }
@@ -30,6 +33,7 @@ export class RockWaves {
   /** on: is the music playing, down among the traffic? Returns how many cars were blown away */
   update(dt, player, on) {
     this.clock += dt;
+    this.hoarse = Math.max(0, this.hoarse - dt);
     for (const w of this.waves) w.t += dt;
     this.waves = this.waves.filter((w) => w.t < WAVE);
     if (!on) return 0;
@@ -40,8 +44,17 @@ export class RockWaves {
     return this.blow(player);
   }
 
+  /** The dragon roars; the cars only go aside when it is on the ground. Returns false when it is too soon */
+  roar(player, grounded) {
+    if (this.hoarse > 0) return false;
+    this.hoarse = ROAR.wait;
+    this.waves.push({ x: player.x, y: player.y, t: 0, turn: 0, roar: true });
+    if (grounded) this.blow(player, ROAR.reach, ROAR.force);
+    return true;
+  }
+
   /** Every car close by goes aside: to the side of you it is on already */
-  blow(player) {
+  blow(player, range = REACH, force = FORCE) {
     const c = Math.cos(player.angle);
     const s = Math.sin(player.angle);
     let n = 0;
@@ -50,12 +63,12 @@ export class RockWaves {
       const ry = car.y - player.y;
       const ahead = rx * c + ry * s;
       const side = -rx * s + ry * c;
-      const reach = REACH + (ahead > 0 ? Math.abs(player.speed) * 0.6 : 0);
+      const reach = range + (ahead > 0 ? Math.abs(player.speed) * 0.6 : 0);
       const d = Math.hypot(rx, ry);
-      if (d > reach || Math.abs(side) > REACH || (this.blown.get(car) || 0) > this.clock) continue;
+      if (d > reach || Math.abs(side) > range || (this.blown.get(car) || 0) > this.clock) continue;
       this.blown.set(car, this.clock + AGAIN);
       const to = side < 0 ? -1 : 1;
-      const v = FORCE * (car.type === 'bus' ? 0.6 : 1) * (1 - 0.4 * (d / reach));
+      const v = force * (car.type === 'bus' ? 0.6 : 1) * (1 - 0.4 * (d / reach));
       this.traffic.knock(car, (-s * to + (rx / (d || 1)) * 0.35) * v, (c * to + (ry / (d || 1)) * 0.35) * v, to * (0.4 + Math.random() * 0.5));
       n++;
     }
@@ -63,17 +76,19 @@ export class RockWaves {
   }
 
   draw(ctx, angle) {
-    for (const { x, y, t, turn } of this.waves) {
+    for (const { x, y, t, turn, roar } of this.waves) {
       const k = t / WAVE;
       ctx.globalAlpha = (1 - k) * 0.75;
-      for (const [lag, color] of [[0, '#ff3b6b'], [0.18, '#ffd23f']]) {
-        const r = 2.5 + (REACH + 1) * Math.max(0, k - lag);
+      const colors = roar ? [[0, '#ff7a1a'], [0.14, '#ffffff'], [0.28, '#ffd23f']] : [[0, '#ff3b6b'], [0.18, '#ffd23f']];
+      for (const [lag, color] of colors) {
+        const r = 2.5 + ((roar ? ROAR.reach : REACH) + 1) * Math.max(0, k - lag);
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.lineWidth = 0.5 * (1 - k) + 0.12;
         ctx.strokeStyle = color;
         ctx.stroke();
       }
+      if (roar) continue;
       ctx.font = '2px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';

@@ -57,6 +57,7 @@ import { rockSong } from './rockSong.js';
 import { RockWaves } from './guitarcar.js';
 import { morph } from './transformer.js';
 import { Lasers } from './lasers.js';
+import { DragonFire } from './dragon.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 import '../ui/noZoom.js';
 
@@ -136,6 +137,7 @@ let gamma; // the shop where you build a rocket, and the street where you launch
 let inside = null; // the building you walk around in, or null
 let rockWaves; // the music of the guitar car blows cars away
 let lasers; // of the transformer robot
+let dragonFire; // of the dragon you ride
 let flight; // moves the player: driving, and flying
 let buddy; // the drone that flies along
 let addressDialog;
@@ -200,6 +202,7 @@ const hasBell = (v) => v.isBike && v.type !== 'scooter';
 /** The sound of getting on or in */
 function soundOf(v) {
   if (hasBell(v)) sound.bell();
+  else if (v.type === 'dragon') sound.roar();
   else if (v.twoWheeled) sound.horn();
   else sound.door();
 }
@@ -210,6 +213,7 @@ function wordsFor({ type, isBike }) {
   if (type === 'racemonster') return { emoji: '🏁', your: 'je race-monstertruck', free: '🏁 Vrij rijden' };
   if (type === 'guitarcar') return { emoji: '🎸', your: 'je gitaarauto', free: '🎸 Vrij rocken' };
   if (type === 'transformer') return { emoji: '🤖', your: 'je transformer', free: '🤖 Vrij rijden' };
+  if (type === 'dragon') return { emoji: '🐉', your: 'je draak', free: '🐉 Vrij op de draak' };
   if (type === 'ducati') return { emoji: '🏍️', your: 'je Ducati', free: '🏍️ Vrij motorrijden' };
   if (type === 'dragoncar') return { emoji: '🐲', your: 'je draakauto', free: '🐲 Vrij rijden' };
   if (type === LAMBORGHINI.type) return { emoji: LAMBORGHINI.emoji, your: 'je Lamborghini', free: `${LAMBORGHINI.emoji} Vrij rijden` };
@@ -810,6 +814,7 @@ let robotTold = false;
 /** From car to robot and back */
 function robotButton() {
   sound.unlockAudio();
+  if (outside() && player.type === 'dragon' && frozen <= 0) breatheFire();
   if (!outside() || player.type !== 'transformer' || frozen > 0) return;
   player.robot = !player.robot;
   leaving = false;
@@ -824,11 +829,35 @@ function shootLasers() {
   const shot = player.morph > 0.9 && lasers.shoot(player);
   if (!shot) return;
   sound.laser();
-  if (shot !== 'fire') return;
+  if (shot === 'fire') treeOnFire();
+}
+
+function treeOnFire() {
   sound.flames();
   if (fireTold) return;
   fireTold = true;
   toast('🔥 De boom staat in brand!<small>Geen zorgen: straks groeit hij gewoon weer aan.</small>', 4);
+}
+
+// ---------- The dragon ----------
+
+function breatheFire() {
+  if (dragonFire.breathe(player)) sound.fireBreath();
+}
+
+function roarButton() {
+  sound.unlockAudio();
+  if (!outside() || player.type !== 'dragon' || !rockWaves.roar(player, onStreet())) return;
+  player.jaw = 1;
+  sound.roar();
+  people.ring(player);
+}
+
+let dragonTold = false;
+function tellAboutDragon() {
+  if (dragonTold || player.type !== 'dragon' || toastTimer > 0) return;
+  dragonTold = true;
+  toast('🐉 Je rijdt op een echte draak!<small>VUUR: steek een boom in brand. BRUL: blaas auto\'s aan de kant. En vliegen kan hij ook!</small>', 6);
 }
 
 // ---------- Sailing at the scouting ----------
@@ -1766,6 +1795,7 @@ function stepButton() {
 input.bindHoldButton($('step-btn'), stepButton);
 input.bindHoldButton($('garage-btn'), garageButton);
 input.bindHoldButton($('robot-btn'), robotButton);
+input.bindHoldButton($('roar-btn'), roarButton);
 window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'e' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea')) stepButton();
 });
@@ -1785,6 +1815,7 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   if (key === 'f') flyButton();
   else if (key === 'r') robotButton();
+  else if (key === 'b') roarButton();
   else if (key === 'g') garageButton();
   else if (key === 'l') liftButton();
   else if (key === 'n') {
@@ -1797,6 +1828,10 @@ input.bindHoldButton($('bell-btn'), () => {
   if (player?.onFoot) {
     sound.hello();
     if (mode === 'play') people.greet(player);
+    return;
+  }
+  if (player?.type === 'dragon') {
+    roarButton();
     return;
   }
   if (player && hasBell(player)) sound.bell();
@@ -1814,8 +1849,8 @@ const onStreet = () => player.z < 2 && !player.afloat;
 
 function playerObstacles() {
   const list = [];
-  if (onStreet()) list.push({ x: player.x, y: player.y, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
-  if (parked) list.push({ x: parked.x, y: parked.y, length: parked.spec.length, halfWidth: parked.spec.width / 2 });
+  if (onStreet()) list.push({ x: player.x, y: player.y, angle: player.angle, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
+  if (parked) list.push({ x: parked.x, y: parked.y, angle: parked.angle, length: parked.spec.length, halfWidth: parked.spec.width / 2 });
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
   if (rival) list.push({ x: rival.v.x, y: rival.v.y, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
   return list;
@@ -1889,6 +1924,7 @@ function update(dt) {
   updateSailing(dt);
   if (player.type === 'transformer') morph(player, dt);
   lasers.update(dt);
+  dragonFire.update(dt, player);
   buddy.update(dt, player, flight);
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
@@ -1904,8 +1940,8 @@ function update(dt) {
 
   // No traffic rules in the air, on roofs or on the water
   if (flight.state !== 'street' || player.afloat) rules.leaveRoad();
-  else if (player.onFoot) rules.walk(player);
-  const offence = flight.state === 'street' && !player.onFoot && !player.afloat ? rules.update(dt, player) : null;
+  else if (player.onFoot || player.spec.wild) rules.walk(player);
+  const offence = flight.state === 'street' && !player.onFoot && !player.afloat && !player.spec.wild ? rules.update(dt, player) : null;
   if (offence) {
     police.offence(player);
     sound.whistle();
@@ -1934,6 +1970,7 @@ function update(dt) {
   if (mission?.shop) tellAboutShop();
   tellAboutBuildings();
   tellAboutScouting();
+  tellAboutDragon();
   tellAboutWind(dt);
   updateGarage();
   if (!mission && !sprint && toastTimer <= 0) gamma.tell(player);
@@ -2260,6 +2297,7 @@ function draw(dt) {
   flight.drawUnder(ctx);
   rockWaves.draw(ctx, rotation.angle);
   lasers.drawBeams(ctx);
+  dragonFire.draw(ctx);
   player.draw(ctx, time);
   flight.drawOver(ctx, rotation.angle);
   if (playing) buddy.draw(ctx, time, rotation.angle, player, flight);
@@ -2302,17 +2340,20 @@ function updateStepButton() {
     setText($('step-label'), action.label);
   }
   $('step-btn').classList.toggle('laser', !!player.robot && !inside);
-  $('robot-btn').classList.toggle('hidden', player.type !== 'transformer' || !!inside);
-  setText($('robot-icon'), player.robot ? '🚗' : '🤖');
-  setText($('robot-label'), player.robot ? 'AUTO' : 'ROBOT');
+  const dragon = player.type === 'dragon';
+  $('robot-btn').classList.toggle('hidden', (player.type !== 'transformer' && !dragon) || !!inside);
+  $('robot-btn').classList.toggle('fire', dragon);
+  setText($('robot-icon'), dragon ? '🔥' : player.robot ? '🚗' : '🤖');
+  setText($('robot-label'), dragon ? 'VUUR' : player.robot ? 'AUTO' : 'ROBOT');
+  $('roar-btn').classList.toggle('hidden', !dragon || !!inside || flight.state !== 'street');
   $('garage-btn').classList.toggle('hidden', !garage);
   $('hud').classList.toggle('on-foot', player.onFoot);
-  const bell = player.onFoot ? '👋' : '🔔';
+  const bell = player.onFoot ? '👋' : dragon ? '🦁' : '🔔';
   setText($('bell-icon'), bell);
   setText($('folder-btn').querySelector('[data-for="bell-btn"]'), bell);
   folder.show('reverse-btn', !player.onFoot);
   folder.show('brake-btn', !player.onFoot);
-  setText($('bell-label'), player.onFoot ? 'ZWAAI' : hasBell(player) || sailing ? 'BEL' : 'TOETER');
+  setText($('bell-label'), player.onFoot ? 'ZWAAI' : dragon ? 'BRUL' : hasBell(player) || sailing ? 'BEL' : 'TOETER');
 }
 
 /** The buttons of the drone: lifting, with the metres or the seconds left, and (in the folder) asking for an address */
@@ -2365,7 +2406,7 @@ function updateHud() {
   } else {
     limitEl.classList.add('hidden');
   }
-  const camera = player.isBike || player.onFoot || player.afloat || flight.state !== 'street' ? null : cameras.ahead(player);
+  const camera = player.isBike || player.onFoot || player.afloat || player.spec.wild || flight.state !== 'street' ? null : cameras.ahead(player);
   $('flitser').classList.toggle('hidden', !camera);
   if (camera) {
     $('flitser').classList.toggle('asleep', camera === 'asleep');
@@ -2426,6 +2467,7 @@ async function init() {
   theft = new Theft(progress, traffic);
   rockWaves = new RockWaves(traffic);
   lasers = new Lasers(renderer);
+  dragonFire = new DragonFire(lasers, treeOnFire);
   cameras = new SpeedCameras(map);
   rules = new Rules(map, lights, cameras);
   routes = new RouteService(map);
@@ -2506,7 +2548,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
+    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
   }
 };
 

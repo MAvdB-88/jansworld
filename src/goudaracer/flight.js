@@ -1,5 +1,5 @@
 /**
- * Flying with a monster truck with wings, the guitar car or the transformer: take off anywhere, land anywhere. Bought flight distance runs down while
+ * Flying with a monster truck with wings, the guitar car, the transformer or the dragon: take off anywhere, land anywhere. Bought flight distance runs down while
  * you are in the air. Where the truck is decides how it moves:
  *
  * - street: normal driving (every other vehicle is always here)
@@ -20,7 +20,7 @@ import { wrapAngle } from './vehicle.js';
 export const ROOF = 8; // metres: every roof is this high, so you can drive on over a row of houses
 const CRUISE = 22; // metres above the street
 const CATCH = 2.5; // metres below a roof's edge at which the truck still gets on it
-const MAX_SPEED = 28; // m/s in the air
+const MAX_SPEED = 28; // m/s in the air, unless the vehicle has a flySpeed of its own
 const GLIDE = 15; // without gas
 const MIN_SPEED = 9;
 const TURN_RATE = 1.9;
@@ -181,7 +181,8 @@ export class Flight {
     const v = this.v;
     const touch = ctrl.targetAngle !== undefined && ctrl.throttle > 0.05;
     const steer = touch ? clamp(wrapAngle(ctrl.targetAngle - v.angle) * 2.2, -1, 1) : ctrl.steer || 0;
-    let want = touch ? MIN_SPEED + (MAX_SPEED - MIN_SPEED) * ctrl.throttle : ctrl.gas ? MAX_SPEED : GLIDE;
+    const top = v.spec.flySpeed || MAX_SPEED;
+    let want = touch ? MIN_SPEED + (top - MIN_SPEED) * ctrl.throttle : ctrl.gas ? top : GLIDE;
     if (ctrl.brake || ctrl.reverse || ctrl.back) want = MIN_SPEED;
     if (this.state === 'landing') want = Math.min(want, MIN_SPEED + 2);
     v.speed += clamp(want - v.speed, -14 * dt, 12 * dt);
