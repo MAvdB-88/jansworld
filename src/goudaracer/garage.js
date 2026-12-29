@@ -41,15 +41,31 @@ export const FATBIKE = {
 /** What you earn, from slow to fast */
 export const EARNED = [STEP, BIKE, SCOOTER, FATBIKE];
 
+/** Never leave it alone: see theft.js */
+export const LAMBORGHINI = {
+  id: 'lamborghini', type: 'lamborghini', emoji: '🐂', name: 'Lamborghini', brand: true, price: 20, free: 'Vrij rijden in de Lamborghini', together: 'Samen rijden in de Lamborghini',
+  text: 'Zo snel als de raceauto: 120 km/u! Maar pas op: laat je hem alleen, dan wordt hij altijd gestolen.'
+};
+
+// brand: with a capital, also in a sentence
 export const CARS = [
   {
     id: 'cheese', type: 'car', emoji: '🧀', name: 'Kaasauto', price: 0, earn: 'Missie 5',
     text: 'Je eigen kaasauto. Je krijgt hem bij je rijbewijs, na scouting.'
   },
   {
+    id: 'dragoncar', type: 'dragoncar', emoji: '🐲', name: 'Draakauto', price: 5,
+    text: 'Rijdt net als de kaasauto, maar dan met vleugels, een staart en vuur uit zijn neus!'
+  },
+  {
     id: 'racecar', type: 'racecar', emoji: '🏎️', name: 'Raceauto', price: 12,
     text: 'Supersnel: tot 120 km/u, en hij stuurt scherp. Pas op voor flitspalen en de politie!'
   },
+  {
+    id: 'ducati', type: 'ducati', emoji: '🏍️', name: 'Ducati', brand: true, price: 15, free: 'Vrij rijden op de Ducati', together: 'Samen motorrijden',
+    text: 'Een rode motor: tot 90 km/u! Trekt razendsnel op, hangt in de bochten en past overal tussendoor.'
+  },
+  LAMBORGHINI,
   {
     id: 'monster', type: 'monster', emoji: '🛻', name: 'Monstertruck', price: 25,
     text: 'Enorme wielen! Duwt auto\'s opzij, rijdt er dwars overheen en kan goed door het gras.'
@@ -86,6 +102,12 @@ export function ownsCar(progress, id) {
   if (id === 'cheese') return !!progress.license; // comes with the driving licence
   return (progress.cars || []).includes(id);
 }
+
+/** Is the Lamborghini with the thief now? */
+export const isStolen = (progress) => !!progress.stolen && ownsCar(progress, LAMBORGHINI.id);
+
+/** Can you ride it now: is it yours, and not stolen? */
+export const hasCar = (progress, id) => ownsCar(progress, id) && !(id === LAMBORGHINI.id && isStolen(progress));
 
 /** Dragons that can still be spent: Infinity for who found the egg (treasure.js) */
 export function wallet(progress) {
@@ -153,7 +175,7 @@ export function buyFlight(progress) {
 
 /** The car you drive now */
 export function chosenCar(progress) {
-  return CARS.find((c) => c.id === progress.car && ownsCar(progress, c.id)) || CARS[0];
+  return CARS.find((c) => c.id === progress.car && hasCar(progress, c.id)) || CARS[0];
 }
 
 /** What you ride freely on: the car you drive now, or what you chose on two wheels; on foot as long as you have nothing */

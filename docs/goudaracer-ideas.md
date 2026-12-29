@@ -21,6 +21,8 @@ GoudaRacer. Ticked items are in the game.
   A caught dragon is back after 10 minutes.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels. (Rooftop routes are in, for the monster truck with wings.)
 - [x] **Get out and walk**: leave your bike or car anywhere, walk around and wave at people.
+- [x] **A car that gets stolen**: leave the Lamborghini alone and a thief drives off with it. Find the thief on the minimap, block
+  the road, get out and take it back. (Ideas: other thieves, a reward for helping the police.)
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The

@@ -337,7 +337,7 @@ export class Together {
 
   /** Text for the label at the top while riding together */
   label(type) {
-    return `👫 ${{ bike: 'Samen fietsen', step: 'Samen steppen', scooter: 'Samen scooteren', fatbike: 'Samen fatbiken' }[type] || 'Samen rijden'}`;
+    return `👫 ${{ bike: 'Samen fietsen', step: 'Samen steppen', scooter: 'Samen scooteren', fatbike: 'Samen fatbiken', ducati: 'Samen motorrijden' }[type] || 'Samen rijden'}`;
   }
 
   leave() {

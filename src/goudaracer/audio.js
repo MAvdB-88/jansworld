@@ -83,6 +83,11 @@ export function correct() {
   tone(1175, 0.12, 0.35, { type: 'triangle', volume: 0.14 });
 }
 
+/** The alarm of a car that is being stolen */
+export function alarm() {
+  for (let i = 0; i < 6; i++) tone(i % 2 ? 740 : 988, i * 0.16, 0.15, { type: 'square', volume: 0.05 });
+}
+
 /** A car door */
 export function door() {
   tone(210, 0, 0.09, { type: 'square', volume: 0.06, endFreq: 120 });

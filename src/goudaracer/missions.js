@@ -68,6 +68,7 @@ export function emptyProgress() {
   return {
     player: null, stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese',
     ride: 'bike', // what you ride freely on: 'step', 'bike', 'scooter', 'fatbike', or 'car' for the car above (garage.js: chosenRide)
+    stolen: false, // the Lamborghini, on this device (theft.js)
     catches: {}, // when and how often each dragon was caught (dragons.js)
     rocketBest: 0, // metres: how high your best rocket came (gamma.js)
     endlessDragons: false,
@@ -97,6 +98,7 @@ export function readProgress(player = null) {
         car: typeof p.car === 'string' ? p.car : 'cheese',
         // Saves from before the garages on the map: who may drive a car starts in it
         ride: ['step', 'bike', 'scooter', 'fatbike', 'car'].includes(p.ride) ? p.ride : p.license ? 'car' : 'bike',
+        stolen: !!p.stolen,
         flightPacks: Number.isFinite(p.flightPacks) ? p.flightPacks : 0,
         flightUsed: Number.isFinite(p.flightUsed) ? p.flightUsed : 0,
         quizDragons: Number.isFinite(p.quizDragons) ? p.quizDragons : 0,

@@ -18,7 +18,8 @@ const LOOKAHEAD = 45;
 const SIZES = {
   ai: { length: 4.3, width: 1.85, mass: 1200 },
   van: { length: 5.2, width: 2.0, mass: 2000 },
-  bus: { length: 11, width: 2.5, mass: 12000 }
+  bus: { length: 11, width: 2.5, mass: 12000 },
+  lamborghini: { length: 4.6, width: 1.9, mass: 1000 } // stolen, with the thief in it (theft.js)
 };
 for (const size of Object.values(SIZES)) size.centres = circleRow(size.length, size.width / 2);
 /** Braking of a skidding car (m/s per second), how fast a spin dies out, and driving back into the lane */
@@ -76,7 +77,8 @@ export class Traffic {
     return options[options.length - 1][1];
   }
 
-  trySpawn(px, py, minDist, maxDist) {
+  /** Puts a car somewhere on the road, at this distance from (px, py); type: which kind, or any. Returns it, or false */
+  trySpawn(px, py, minDist, maxDist, kind = null) {
     for (let attempt = 0; attempt < 12; attempt++) {
       const a = Math.random() * Math.PI * 2;
       const d = minDist + Math.random() * (maxDist - minDist);
@@ -89,20 +91,34 @@ export class Traffic {
       const tooClose = this.cars.some((c) => Math.hypot(c.x - hit.x, c.y - hit.y) < 12);
       if (tooClose || Math.hypot(hit.x - px, hit.y - py) < minDist * 0.8) continue;
       const roll = Math.random();
-      const type = roll < 0.1 ? 'van' : roll < 0.13 && ['primary', 'secondary'].includes(hit.edge.road.kind) ? 'bus' : 'ai';
-      const car = {
-        type, color: COLORS[Math.floor(Math.random() * COLORS.length)],
-        length: SIZES[type].length, width: SIZES[type].width,
-        route: [{ edge: hit.edge, fwd }], s, speed: 0, temper: 0.8 + Math.random() * 0.25,
-        x: hit.x, y: hit.y, angle: 0, waiting: 0, ignoreCars: 0, pause: 0,
-        // Place in the lane (b...) and how far a crash knocked it out of there (k...), with speed and spin
-        bx: hit.x, by: hit.y, ba: 0, kx: 0, ky: 0, ka: 0, kvx: 0, kvy: 0, kva: 0, knocked: false
-      };
-      this.placeCar(car, true);
-      this.cars.push(car);
-      return true;
+      const type = kind || (roll < 0.1 ? 'van' : roll < 0.13 && ['primary', 'secondary'].includes(hit.edge.road.kind) ? 'bus' : 'ai');
+      return this.addCar(type, hit, fwd, s);
     }
     return false;
+  }
+
+  addCar(type, hit, fwd, s) {
+    const car = {
+      type, color: type === 'lamborghini' ? undefined : COLORS[Math.floor(Math.random() * COLORS.length)],
+      length: SIZES[type].length, width: SIZES[type].width,
+      route: [{ edge: hit.edge, fwd }], s, speed: 0, temper: 0.8 + Math.random() * 0.25,
+      x: hit.x, y: hit.y, angle: 0, waiting: 0, ignoreCars: 0, pause: 0,
+      // Place in the lane (b...) and how far a crash knocked it out of there (k...), with speed and spin
+      bx: hit.x, by: hit.y, ba: 0, kx: 0, ky: 0, ka: 0, kvx: 0, kvy: 0, kva: 0, knocked: false
+    };
+    this.placeCar(car, true);
+    this.cars.push(car);
+    return car;
+  }
+
+  /** A car that stood at (x, y) drives off from there, over the nearest road. Returns it, or null without a road */
+  driveOff(type, x, y, angle) {
+    const hit = this.map.nearestEdge(x, y, 60, (e) => e.road.trafficWeight > 0 && e.len > 8 && this.map.canTravel(e, true, 'car'));
+    if (!hit) return null;
+    const ahead = hit.dx * Math.cos(angle) + hit.dy * Math.sin(angle) >= 0;
+    const fwd = !!(hit.edge.road.flags & F.ONEWAY) || ahead;
+    this.cars = this.cars.filter((c) => Math.hypot(c.x - hit.x, c.y - hit.y) > 9);
+    return this.addCar(type, hit, fwd, fwd ? hit.along : hit.edge.len - hit.along);
   }
 
   placeCar(car, snap) {

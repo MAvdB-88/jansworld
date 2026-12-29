@@ -10,6 +10,9 @@ import { drawWaterBus } from './waterbus.js';
 import { drawStep } from './step.js';
 import { drawScooter } from './scooter.js';
 import { drawFatbike } from './fatbike.js';
+import { drawDragonCar } from './dragoncar.js';
+import { drawDucati } from './ducati.js';
+import { drawLamborghini } from './lamborghini.js';
 import { drawLelievlet } from './lelievletLook.js';
 import { drawWalker, YOU } from './figures.js';
 
@@ -22,6 +25,7 @@ export const SPECS = {
   car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
   // From the garage: fast and nimble, and big, heavy and good off the road
   racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
+  ducati: { length: 2.1, width: 0.8, maxSpeed: 25, accel: 10, brake: 14, reverse: 1.5, turnRate: 3.2, offroad: 0.45, drag: 2, radius: 0.55, mass: 250 }, // 90 km/h
   monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000 },
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
@@ -30,6 +34,12 @@ export const SPECS = {
   'police-bike': { length: 1.9, width: 0.75, maxSpeed: 9.4, accel: 4.2, brake: 10, reverse: 1.5, turnRate: 3.6, offroad: 0.8, drag: 1.4, radius: 0.55, mass: 110 },
   'police-car': { length: 4.6, width: 1.9, maxSpeed: 25, accel: 6.5, brake: 13, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.95, mass: 1300 }
 };
+// The same as another car in all but looks
+SPECS.dragoncar = { ...SPECS.car };
+SPECS.lamborghini = { ...SPECS.racecar };
+
+/** Do you sit on it, instead of in it? The motorbike too, which has the traffic rules of a car */
+export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati'].includes(type);
 
 /** How fast a sideways shove from a crash dies out (m/s per second: the tyres grip) and a spin (per second) */
 const SLIDE_GRIP = 9;
@@ -54,6 +64,7 @@ export class Vehicle {
     this.slideX = 0; // sideways speed from being knocked in a crash (m/s)
     this.slideY = 0;
     this.spin = 0; // turning speed from a crash (rad/s)
+    this.lean = 0; // motorbike: leaning into a bend, -1 (left) to 1 (right)
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
     this.z = 0; // height above the street in metres (flight.js)
     this.afloat = false; // water bus: on the water
@@ -121,7 +132,11 @@ export class Vehicle {
 
   /** Steers like a bike and has its traffic rules: the kick scooter and the motor scooter too */
   get isBike() {
-    return this.type.endsWith('bike') || this.type === 'step' || this.type === 'scooter';
+    return this.type !== 'ducati' && this.twoWheeled;
+  }
+
+  get twoWheeled() {
+    return onTwoWheels(this.type);
   }
 
   /** Is this someone walking (person.js) and not a vehicle? */
@@ -257,7 +272,7 @@ export class Vehicle {
       wantSpeed = -spec.reverse * (touch ? Math.max(0.6, ctrl.throttle) : 1);
     } else if (touch) {
       const diff = wrapAngle(ctrl.targetAngle - this.angle);
-      if (!this.isBike) {
+      if (!this.twoWheeled) {
         // Back up when the target is behind you and you are (nearly) standing still
         if (!this.reversing && Math.abs(diff) > 2.1 && this.speed < 1) this.reversing = true;
         if (this.reversing && Math.abs(diff) < 1.3) this.reversing = false;
@@ -290,10 +305,11 @@ export class Vehicle {
     if (this.speed > top) this.speed = Math.max(top, this.speed - spec.brake * dt);
 
     // Turning: a car needs to roll to turn, a bike can turn almost on the spot
-    const grip = this.isBike ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
+    const grip = this.twoWheeled ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
     const highSpeed = this.isBike ? 1 : 1 - 0.45 * Math.min(1, Math.max(0, (Math.abs(this.speed) - 10) / 14));
     const turn = steer * spec.turnRate * grip * highSpeed * dt * (this.speed < -0.05 ? -1 : 1);
     this.lastTurn = turn;
+    this.lean += (steer * Math.min(1, Math.abs(this.speed) / 9) - this.lean) * Math.min(1, dt * 7);
     if (this.blocked(world, this.x, this.y, this.angle)) {
       // Somehow inside a wall (it should not happen, but never leave anyone stuck): get out the shortest way
       const out = this.findFree(world, this.x, this.y, this.angle, 3);
@@ -325,7 +341,7 @@ export class Vehicle {
     if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && pushing && wantsAway) {
       this.pressing += dt;
       if (this.pressing > 0.35) {
-        this.backUp = this.isBike ? 0.6 : 0.9;
+        this.backUp = this.twoWheeled ? 0.6 : 0.9;
         this.pressing = 0;
       }
     } else if (moved === 'free' && Math.abs(this.speed) > 1) {
@@ -335,11 +351,11 @@ export class Vehicle {
 
   /** Draws this vehicle with another look, e.g. the rival in its own colour */
   drawAs(ctx, type, opts) {
-    drawVehicle(ctx, type, this.x, this.y, this.angle, { ...opts, speed: this.speed, bounce: this.bounce, afloat: this.afloat, under: this.under });
+    drawVehicle(ctx, type, this.x, this.y, this.angle, { ...opts, speed: this.speed, lean: this.lean, bounce: this.bounce, afloat: this.afloat, under: this.under });
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, ...this.look });
   }
 }
 
@@ -387,7 +403,11 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   } else if (type === 'fatbike') {
     ctx.scale(1.35, 1.35);
     drawFatbike(ctx, opts);
+  } else if (type === 'ducati') {
+    ctx.scale(1.35, 1.35);
+    drawDucati(ctx, opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
+  else if (type === 'dragoncar') drawDragonCar(ctx, opts);
   else if (type === 'waterbus') drawWaterBus(ctx, opts);
   else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });
   else if (type === 'monster') drawMonster(ctx, { ...opts, angle });
@@ -396,7 +416,8 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
       // Driven over by the monster truck: flat as a pancake for a moment, then it pops back up
       ctx.scale(1 + 0.12 * opts.squash, 1 + 0.35 * opts.squash);
     }
-    drawCar(ctx, type, opts);
+    if (type === 'lamborghini') drawLamborghini(ctx, opts);
+    else drawCar(ctx, type, opts);
     if (opts.squash) drawDizzy(ctx, opts.time || 0, opts.squash);
   }
   ctx.restore();
@@ -631,6 +652,31 @@ function drawMonster(ctx, opts) {
   ctx.restore();
 }
 
+/** Open sunroof: you on the left, your sister (with pigtails) on the right */
+export function drawFamily(ctx) {
+  ctx.fillStyle = 'rgba(25,40,60,0.85)';
+  roundRect(ctx, -0.75, -0.72, 1.3, 1.44, 0.2);
+  ctx.fill();
+  const head = (v, hair, skin) => {
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.arc(-0.1, v, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(0.02, v, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  head(-0.36, '#6b4226', '#f2c79b');
+  ctx.fillStyle = '#e8b04a';
+  for (const dv of [-0.3, 0.3]) {
+    ctx.beginPath();
+    ctx.arc(-0.2, 0.36 + dv, 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  head(0.36, '#e8b04a', '#f6d2ad');
+}
+
 function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0, passenger = false }) {
   const police = type === 'police-car';
   const player = type === 'car';
@@ -689,30 +735,7 @@ function drawCar(ctx, type, { time = 0, color = '#c33', speed = 0, passenger = f
       ctx.fillRect(-L / 2 + 0.2, -W / 2 + 0.2, L * 0.5, W - 0.4);
     }
   }
-  if (player && passenger) {
-    // Open sunroof: you on the left, your sister (with pigtails) on the right
-    ctx.fillStyle = 'rgba(25,40,60,0.85)';
-    roundRect(ctx, -0.75, -0.72, 1.3, 1.44, 0.2);
-    ctx.fill();
-    const head = (v, hair, skin) => {
-      ctx.fillStyle = hair;
-      ctx.beginPath();
-      ctx.arc(-0.1, v, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = skin;
-      ctx.beginPath();
-      ctx.arc(0.02, v, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    head(-0.36, '#6b4226', '#f2c79b');
-    ctx.fillStyle = '#e8b04a';
-    for (const dv of [-0.3, 0.3]) {
-      ctx.beginPath();
-      ctx.arc(-0.2, 0.36 + dv, 0.13, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    head(0.36, '#e8b04a', '#f6d2ad');
-  }
+  if (player && passenger) drawFamily(ctx);
   // Headlights and brake lights
   ctx.fillStyle = '#fff6c0';
   ctx.fillRect(L / 2 - 0.15, -W / 2 + 0.2, 0.15, 0.35);
