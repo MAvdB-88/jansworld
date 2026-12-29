@@ -1,9 +1,10 @@
 """
-Makes the music of the guitar car: public/goudaracer/gitaarauto.mp3, a thrash metal song made for this game. Run it
-again when the song below changes; BPM and BARS must match src/goudaracer/rockSong.js.
+Makes the music of the guitar car, two metal songs made for this game: gitaarauto.mp3 for on the road and the faster,
+rougher gitaarauto-vliegen.mp3 for in the air, both in public/goudaracer/. Run it again when a song below changes; bpm
+and the number of bars must match src/goudaracer/rockSong.js.
 
   pip install numpy scipy numba soundfile imageio-ffmpeg      (in a virtual environment)
-  python scripts/goudaracer/play-guitar-car-song.py <folder for the recordings> <out.mp3> [<out.wav>]
+  python scripts/goudaracer/play-guitar-car-song.py <folder for the recordings> <gitaarauto or gitaarauto-vliegen> <out.mp3> [<out.wav>]
 
 Nothing here is a tone from a computer: every note is a recording of a real string or drum. They are downloaded into
 the folder the first time (about 210 MB, do not commit them):
@@ -34,17 +35,14 @@ from scipy.ndimage import maximum_filter1d, uniform_filter1d
 from scipy.signal import butter, resample_poly, sosfilt
 
 RATE = 44100
-BPM = 160
-BARS = 40
-STEP = 15 / BPM  # seconds: a sixteenth, 16 in a bar
-LENGTH = round(BARS * 16 * STEP * RATE)
 MARK = 0.25  # seconds: a tick this long before the song, because an mp3 starts a little later in every browser
 BEFORE = 2 * RATE  # samples: whatever remembers the past hears the end of the song first
 
-# ---------- The song ----------
+# ---------- The songs ----------
 
 # Rhythm guitar, a bar on every line. x: the low E, muffled with the palm; (a): another muffled note; a: one note;
-# A: a power chord; -: quiet. The number is how many sixteenths, 1 when there is none
+# A: a power chord; -: quiet. The number is how many sixteenths, 1 when there is none; with a * it is picked again on
+# every sixteenth
 MAIN = [
     'x2 x x x2 x x Bb2 A2 x2 G2',
     'x2 x x x2 x x D2 C#2 x2 C2',
@@ -77,7 +75,7 @@ SLOW = [
 ]
 RHYTHM = MAIN + VERSE + CHORUS + UNDER_SOLO + SLOW
 
-# Lead guitar: notes (MIDI) and their sixteenths. ^2: pushed up two semitones; ~: with a wobble
+# Lead guitar: notes (MIDI) and their sixteenths. ^2: pushed up two semitones; v12: dives down twelve; ~: with a wobble
 MELODY = [
     '76:6 74:2 71~:8', '72:6 74:2 76~:8', '79:6 78:2 74~:8', '78:4 81:4 78~:8',
     '76:6 78:2 79~:8', '84:6 83:2 79~:8', '81:6 79:2 76~:8', '75~:8 78:4 83~:4',
@@ -117,33 +115,105 @@ DRUMS = (
     + [HEAVY | BIG, HEAVY, HEAVY, HEAVY, HEAVY | BIG2, HEAVY, RISE, LAST]
 )
 
+# In the air: fast and chromatic, and nothing in a friendly key
+STORM = [
+    'e*6 f*2 e*4 bb*2 a*2', 'e*6 f*2 g#*2 g*2 f*2 e*2', 'e*6 f*2 e*4 bb*2 a*2', 'c*4 b*4 bb*4 f#*4',
+    'e*6 f*2 e*4 bb*2 a*2', 'e*6 f*2 g#*2 g*2 f*2 e*2', 'e*6 f*2 e*4 bb*2 a*2', 'F4 F#4 C4 B2 x x',
+]
+STABS = [
+    'x x x x F2 x x x x F#2 x x F2', 'x x x x F2 x x Bb4 A4', 'x x x x F2 x x x x F#2 x x F2', 'x x x x C#2 x x C4 B4',
+    'x x x x F2 x x x x F#2 x x F2', 'x x x x F2 x x Bb4 A4', 'x x x x F2 x x x x F#2 x x F2', 'G#4 G4 F#4 F4',
+]
+EVIL = ['E8 bb4 b4', 'F8 e4 f4', 'E8 bb4 b4', 'C8 b4 bb4', 'E8 bb4 b4', 'F#8 c4 b4', 'E8 bb4 b4', 'D#4 D4 C#4 C4']
+CHASE = ['E*8 F*8', 'E*8 D#*8', 'G*8 F#*8', 'F*8 E*8']
+CHASE2 = ['E*8 Bb*8', 'A*8 G#*8', 'G*8 C#*8', 'C*8 B*8']
+END = ['E*6 F*2 E*4 Bb*2 A*2', 'E*6 F*2 G#*2 G*2 F*2 E*2'] * 3 + ['C*8 B*8', 'Bb4 A4 F#2 F2 x x x x']
+SOLO_LEFT = [
+    '88^3:8 88v24:8',
+    '76 77 79 80 82 80 79 77 76 75 73 72 70 72 73 75',
+    '76 82 79 85 82 88 85 82 79 85 82 79 76 79 73 76',
+    '78 79 78 77 78 79 80 81 82 83 84 85 86 87 88 89',
+    '90~:6 89 88 87 86 85 84 83 82 81 80',
+    '83 84 83 80 83 84 83 80 77 80 77 76 77 76 73 72',
+    '71 77 71 77 72 78 72 78 73 79 73 79 74 80 74 80',
+    '87^3:4 90v24:12',
+]
+SOLO_RIGHT = [
+    '64 65 67 70 71 70 67 65 64 70 71 76 77 76 71 70',
+    '76 77 79 82 83 82 79 77 76 82 83 88 89 88 83 82',
+    '88 89 88 85 88 89 88 85 82 83 82 79 82 83 82 79',
+    '81^4:8 85^4:8',
+    '89 85 82 79 88 84 81 78 87 83 80 77 86 82 79 76',
+    '75 76 78 79 81 82 84 85 87 88 87 85 84 82 81 79',
+    '90^2:2 90^2:2 90^2:2 90^2:2 89 88 87 86 85 84 83 82',
+    '83^5:6 88v24:10',
+]
+SKANK = {'kick': 'x..xx..xx..xx..x', 'snare': '..x...x...x...x.', 'hat': 'x.x.x.x.x.x.x.x.'}
+SKANK_RIDE = {'kick': 'x..xx..xx..xx..x', 'snare': '..x...x...x...x.', 'ride': 'x.x.x.x.x.x.x.x.'}
+BLAST = {'kick': 'x.x.x.x.x.x.x.x.', 'snare': '.x.x.x.x.x.x.x.x', 'china': 'x...x...x...x...'}
+ROLLING = {'kick': 'xxxxxxxxxxxxxxxx', 'snare': '....x.......x...', 'hat': 'x.x.x.x.x.x.x.x.'}
+TRIBE = {'kick': 'x.....xxxxxx..xx', 'snare': '........x.......', 'tom4': '..x.x.......x.x.', 'open': 'x.......x.......'}
+STORM_DRUMS = (
+    [SKANK | BIG, SKANK, SKANK, SKANK, SKANK | BIG2, SKANK, SKANK, LAST]
+    + [ROLLING | BIG, ROLLING, ROLLING, ROLLING, ROLLING | BIG2, ROLLING, ROLLING, FILL]
+    + [TRIBE | BIG, TRIBE | BIG2, TRIBE | BIG, TRIBE | BIG2, TRIBE | BIG, TRIBE | BIG2, TRIBE | BIG, RISE]
+    + [SKANK_RIDE | BIG, SKANK_RIDE, SKANK_RIDE | BIG2, SKANK_RIDE, SKANK_RIDE | BIG, SKANK_RIDE, SKANK_RIDE | BIG2, LAST]
+    + [DOUBLE | BIG, DOUBLE, DOUBLE | BIG2, DOUBLE, DOUBLE | BIG, DOUBLE, DOUBLE | BIG2, FILL]
+    + [BLAST | BIG, BLAST, BLAST | BIG2, BLAST, BLAST | BIG, BLAST, BLAST | BIG2, LAST]
+)
+
+# tune: semitones the guitars are tuned down; lead: for each of two players what they play and from which bar;
+# harmony: the second player follows the first one a third below in the melody; bite: extra colour on the rhythm
+# guitars; kit: how loud the drums are; drive: how far the amplifier is open for the four rhythm guitars and the lead
+SONGS = {
+    'gitaarauto': dict(
+        bpm=160, tune=0, rhythm=RHYTHM, drums=DRUMS, harmony=True, lead=[[(16, MELODY), (24, SOLO)], [(16, MELODY)]],
+        drive=[0.24, 0.24, 0.18, 0.18, 0.4], bite=None, kit=0.62, hall=0.22),
+    'gitaarauto-vliegen': dict(
+        bpm=210, tune=-1, rhythm=STORM + STABS + EVIL + CHASE * 2 + CHASE2 * 2 + END, drums=STORM_DRUMS, harmony=False,
+        lead=[[(24, SOLO_LEFT)], [(32, SOLO_RIGHT)]], drive=[0.27, 0.27, 0.22, 0.22, 0.5],
+        bite=[(80, 2), (250, 2), (600, 2), (1500, 3), (3000, 1), (5000, 3), (9000, 3)], kit=0.49, hall=0.12),
+}
+SONG = STEP = LENGTH = None
+
+
+def choose(name):
+    """Which song everything below is about. STEP: seconds of a sixteenth, 16 in a bar; LENGTH: samples"""
+    global SONG, STEP, LENGTH
+    SONG = SONGS[name]
+    STEP = 15 / SONG['bpm']
+    LENGTH = round(len(SONG['rhythm']) * 16 * STEP * RATE)
+    assert len(SONG['rhythm']) == len(SONG['drums'])
+
+
 NOTES = {n: 40 + i for i, n in enumerate(['e', 'f', 'f#', 'g', 'g#', 'a', 'bb', 'b', 'c', 'c#', 'd', 'd#'])}
 
 
 def read_rhythm():
     """[(step, steps, MIDI, 'mute' | 'note' | 'chord')]"""
     found = []
-    for bar, line in enumerate(RHYTHM):
+    for bar, line in enumerate(SONG['rhythm']):
         at = bar * 16
         for word in line.split():
-            name, steps = re.fullmatch(r'(-|x|\(?[A-Ga-g][b#]?\)?)(\d*)', word).groups()
+            name, again, steps = re.fullmatch(r'(-|x|\(?[A-Ga-g][b#]?\)?)(\*?)(\d*)', word).groups()
             steps = int(steps or 1)
             if name != '-':
                 kind = 'mute' if name[0] in 'x(' else 'chord' if name[0].isupper() else 'note'
-                found.append((at, steps, NOTES['e' if name == 'x' else name.strip('()').lower()], kind))
+                midi = NOTES['e' if name == 'x' else name.strip('()').lower()] + SONG['tune']
+                found += [(at + i, 1, midi, kind) for i in range(steps)] if again else [(at, steps, midi, kind)]
             at += steps
         assert at == bar * 16 + 16, f'bar {bar + 1} is {at - bar * 16} long: {line}'
     return found
 
 
 def read_lead(lines, first):
-    """[(step, steps, MIDI, semitones pushed up, wobble)]"""
+    """[(step, steps, MIDI, semitones pushed up, semitones it dives, wobble)]"""
     found = []
     for bar, line in enumerate(lines, first):
         at = bar * 16
         for word in line.split():
-            midi, push, wobble, steps = re.fullmatch(r'(\d+)(?:\^(\d))?(~)?(?::(\d+))?', word).groups()
-            found.append((at, int(steps or 1), int(midi), int(push or 0), bool(wobble)))
+            midi, push, dive, wobble, steps = re.fullmatch(r'(\d+)(?:\^(\d+))?(?:v(\d+))?(~)?(?::(\d+))?', word).groups()
+            found.append((at, int(steps or 1), int(midi) + SONG['tune'], int(push or 0), int(dive or 0), bool(wobble)))
             at += int(steps or 1)
         assert at == bar * 16 + 16, f'bar {bar + 1} is {at - bar * 16} long: {line}'
     return found
@@ -380,20 +450,23 @@ def rhythm_guitar(guitar, seed):
     return track
 
 
-def lead_guitar(guitar, seed, second=False):
-    """The melody, or its second voice, and the solo"""
+def lead_guitar(guitar, seed, player):
+    """Everything one of the two lead guitars plays"""
     rng = np.random.default_rng(seed)
     track = np.zeros(LENGTH)
-    notes = [(s, n, third_below(m) if second else m, p, w) for s, n, m, p, w in read_lead(MELODY, 16)]
-    notes += read_lead(SOLO, 24) if not second else []
-    for step, steps, midi, push, wobble in notes:
+    notes = [note for bar, lines in SONG['lead'][player] for note in read_lead(lines, bar)]
+    if player and SONG['harmony']:
+        notes = [(at, steps, third_below(midi), *how) for at, steps, midi, *how in notes]
+    for step, steps, midi, push, dive, wobble in notes:
         seconds = steps * STEP
         t = np.linspace(0, seconds, 400)
         bend = push * np.clip((t - 0.05) / 0.14, 0, 1) ** 1.5
+        if dive:  # the arm of the guitar pushed all the way down, shaking
+            bend = bend - dive * np.clip((t / seconds - 0.25) / 0.7, 0, 1) ** 1.6 + 0.5 * np.sin(2 * np.pi * 7 * t)
         if wobble or push:
             grows = np.clip((t - 0.16) / 0.3, 0, 1)
             bend = bend + 0.38 * grows * (1 - np.cos(2 * np.pi * 5.7 * np.maximum(t - 0.16, 0))) / 2
-        if steps >= 4 and not push:
+        if steps >= 4 and not push and not dive:
             bend = bend - 0.9 * np.exp(-t / 0.025)  # slides into the long notes
         add(track, pluck(guitar, midi, seconds, rng, bend, 2) * rng.uniform(1.2, 1.4), step * STEP + rng.normal(0, 0.004))
     return track
@@ -426,7 +499,7 @@ def drums(folder, seed):
         hits.setdefault(drum, {}).setdefault(int(number), {})[mic] = read(path)
     mics = {}
     last = {}
-    for bar, parts in enumerate(DRUMS):
+    for bar, parts in enumerate(SONG['drums']):
         for name, line in parts.items():
             assert len(line) == 16, line
             drum, volume = DRUM[name]
@@ -481,41 +554,44 @@ def hall(seconds, seed, dark=5000):
 
 
 def main():
-    folder, target = Path(sys.argv[1]), Path(sys.argv[2])
+    folder, target = Path(sys.argv[1]), Path(sys.argv[3])
+    choose(sys.argv[2])
     folder.mkdir(parents=True, exist_ok=True)
-    assert len(RHYTHM) == len(DRUMS) == BARS
     fetch(folder)
     guitar, bass = strings(folder)
     amp = Amplifier(folder / 'amp.json')
 
     def rhythm(take):
-        wave = eq(amp.play(rhythm_guitar(guitar, take) * 0.5, [0.24, 0.24, 0.18, 0.18][take]), *CABINET, ripple=1.3,
+        wave = eq(amp.play(rhythm_guitar(guitar, take) * 0.5, SONG['drive'][take]), *CABINET, ripple=1.3,
                   rng=np.random.default_rng(40 + take))
+        if SONG['bite']:
+            wave = eq(wave, *SONG['bite'])
         return wave / wave.std()
 
-    def lead(second):
-        wave = eq(amp.play(lead_guitar(guitar, 10 + second, second), 0.4), *CABINET_LEAD, ripple=1.0,
-                  rng=np.random.default_rng(50 + second))
+    def lead(player):
+        wave = eq(amp.play(lead_guitar(guitar, 10 + player, player), SONG['drive'][4]), *CABINET_LEAD, ripple=1.0,
+                  rng=np.random.default_rng(50 + player))
         return wave / wave[np.abs(wave) > np.abs(wave).max() * 0.05].std()
 
     with ThreadPoolExecutor(5) as pool:  # leaves most of the computer to others
         takes = [pool.submit(rhythm, i) for i in range(4)]
-        leads = [pool.submit(lead, i) for i in (False, True)]
+        leads = [pool.submit(lead, i) for i in (0, 1)]
         low, kit = pool.submit(bass_guitar, bass, 20), pool.submit(drums, folder, 30)
         takes, leads, low, kit = [t.result() for t in takes], [t.result() for t in leads], low.result(), kit.result()
 
     parts = {'guitars': np.stack([takes[0] + 0.55 * takes[2] + 0.12 * takes[3], takes[1] + 0.55 * takes[3] + 0.12 * takes[2]], 1) * 0.088}
     parts['bass'] = np.repeat(low[:, None], 2, 1) * 0.07
     solo = np.arange(LENGTH) >= 24 * 16 * STEP * RATE
-    first, second = leads[0] * np.where(solo, 0.108, 0.075), leads[1] * 0.075
+    first, second = leads[0] * np.where(solo, 0.108, 0.075), leads[1] * (0.075 if SONG['harmony'] else 0.108)
+    solo &= SONG['harmony']  # in the middle; without harmony each player has a side
     parts['lead'] = np.stack([first * np.where(solo, 1, 1.25) + second * 0.5, first * np.where(solo, 1, 0.5) + second * 1.25], 1)
     echo = np.zeros(LENGTH)
     for i, volume in enumerate([0.26, 0.11, 0.05], 1):
         echo += np.roll(first + second, round(i * 3 * STEP * RATE)) * volume
     parts['lead'] += np.stack([echo, np.roll(echo, 700)], 1)
-    parts['drums'] = kit * 0.62
+    parts['drums'] = kit * SONG['kit']
     wet = parts['drums'] * 0.5 + parts['lead'] * 0.6 + parts['guitars'] * 0.12
-    parts['hall'] = np.stack([convolve(wet[:, i], hall(1.1, 60 + i)) for i in (0, 1)], 1) * 0.22
+    parts['hall'] = np.stack([convolve(wet[:, i], hall(1.1, 60 + i)) for i in (0, 1)], 1) * SONG['hall']
     for name, part in parts.items():
         print(f'{name:8} {20 * np.log10(part.std()):6.1f} dB')
     song = sum(parts.values())
@@ -532,13 +608,13 @@ def main():
     mark = np.zeros((round(MARK * RATE) * 2, 2))
     mark[round(MARK * RATE):][:44] = 0.95 * np.sin(np.arange(44) * np.pi / 11)[:, None]
     after = song[:RATE // 4]  # so that the mp3 does not fade at the very end
-    wav = Path(sys.argv[3]) if len(sys.argv) > 3 else target.with_suffix('.wav')
+    wav = Path(sys.argv[4]) if len(sys.argv) > 4 else target.with_suffix('.wav')
     soundfile.write(wav, np.concatenate([mark, song, after]), RATE)
     import imageio_ffmpeg
     credit = 'Drum samples provided by DrumGizmo.org (MuldjordKit, CC BY 4.0)'
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-i', wav, '-b:a', '160k',
                     '-metadata', f'comment={credit}', target], check=True)
-    if len(sys.argv) <= 3:
+    if len(sys.argv) <= 4:
         wav.unlink()
     return parts
 

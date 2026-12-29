@@ -55,7 +55,7 @@ import { Together } from './together.js';
 import { POLICE_STATION, Strikes, stationDialog } from './station.js';
 import * as sound from './audio.js';
 import { prepareSong, setSong, songText } from './fatbikeSong.js';
-import { rockSong } from './rockSong.js';
+import { flyingSong, rockSong } from './rockSong.js';
 import { RockWaves } from './guitarcar.js';
 import { morph } from './transformer.js';
 import { Lasers } from './lasers.js';
@@ -829,8 +829,12 @@ function takeBack() {
 function updateRock(dt) {
   const riding = mode === 'play' && !inside && player?.type === 'guitarcar';
   const disco = mode === 'play' && !!inside && inside === yachtInside && inside.dancing;
+  const high = riding && flight.flying && !flight.lifted;
   if (riding || disco) rockSong.prepare();
-  rockSong.set(riding || disco);
+  if (riding) flyingSong.prepare();
+  // In the air it gets rougher, as soon as that song has been loaded
+  flyingSong.set(high);
+  rockSong.set((riding || disco) && !flyingSong.playing);
   if (mode === 'play' && !inside) rockWaves.update(dt, player, riding && onStreet() && !(frozen > 0));
 }
 
