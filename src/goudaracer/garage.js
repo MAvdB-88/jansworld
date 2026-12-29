@@ -48,7 +48,7 @@ export const LAMBORGHINI = {
   text: 'Zo snel als de raceauto: 120 km/u! Maar pas op: laat je hem alleen, dan wordt hij altijd gestolen.'
 };
 
-// brand: with a capital, also in a sentence
+// brand: with a capital, also in a sentence; het: not "de"; water: not for on the road, so not for missions and races
 export const CARS = [
   {
     id: 'cheese', type: 'car', emoji: '🧀', name: 'Kaasauto', price: 0, earn: 'Missie 5',
@@ -90,6 +90,14 @@ export const CARS = [
   {
     id: 'dragon', type: 'dragon', emoji: '🐉', name: 'Draak', price: 1000, flies: true, free: 'Vrij rijden op de draak', together: 'Samen op avontuur met de draak',
     text: 'Een echte draak! Hij loopt 15 km/u, maar vliegt sneller dan alle auto\'s. Spuwt vuur en brult auto\'s aan de kant. Met 750 m vliegen erbij.'
+  },
+  {
+    id: 'sharktruck', type: 'sharktruck', emoji: '🦈', name: 'Haaiensnaaier', price: 1500, free: 'Vrij rijden in de haaiensnaaier',
+    text: 'Een enorme vrachtwagen met een haaienkop. Hap! Hij eet alle auto\'s op die voor zijn bek komen. Tot 90 km/u.'
+  },
+  {
+    id: 'yacht', type: 'yacht', emoji: '🛥️', name: 'Superjacht', het: true, water: true, price: 2500, free: 'Vrij varen met het superjacht', together: 'Samen varen met het superjacht',
+    text: 'Zo lang als een echt superjacht, en zacht als een waterballon: hij past onder elke brug door! Aan boord: een zwembad, een disco, een jetski en nog veel meer.'
   }
 ];
 
@@ -220,6 +228,13 @@ export function chosenCar(progress) {
   return CARS.find((c) => c.id === progress.car && hasCar(progress, c.id)) || CARS[0];
 }
 
+/** The car for missions and races: the one you drive now, or the last one before you went sailing */
+export function landCar(progress) {
+  const car = chosenCar(progress);
+  if (!car.water) return car;
+  return CARS.find((c) => c.id === progress.landCar && !c.water && hasCar(progress, c.id)) || CARS[0];
+}
+
 /** What you ride freely on: the car you drive now, or what you chose on two wheels; on foot as long as you have nothing */
 export function chosenRide(progress) {
   if (progress.license && progress.ride === 'car') return chosenCar(progress);
@@ -230,6 +245,7 @@ export function chosenRide(progress) {
 /** From now on you ride freely on this: the id of a car or of something you earned */
 export function chooseRide(progress, id) {
   const car = CARS.some((c) => c.id === id);
+  progress.landCar = landCar(progress).id;
   progress.ride = car ? 'car' : id;
   if (car) progress.car = id;
 }

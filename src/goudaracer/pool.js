@@ -382,7 +382,7 @@ export class SwimmingPool extends Interior {
 }
 
 /** Someone in the water, facing angle: arms going round, a head, and the rest under water */
-function drawSwimmer(ctx, x, y, angle, stroke, { cap, skin, size = 1, float = null }) {
+export function drawSwimmer(ctx, x, y, angle, stroke, { cap, skin, size = 1, float = null }) {
   const blob = (px, py, rx, ry) => {
     ctx.beginPath();
     ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
