@@ -19,6 +19,7 @@ import { showHighscores } from './ui/HighscoreOverlay.js';
 import { addPauseButton } from './ui/PauseMenu.js';
 import { goToOtherGames, OTHER_GAMES_LABEL } from './ui/otherGames.js';
 import { fullscreenEnabled, onFullscreenTap } from './ui/fullscreen.js';
+import './ui/noZoom.js';
 import { ProgressManager } from './ProgressManager.js';
 import { loginUrl, reloadWhenPlayerChanged } from './account.js';
 import { JumpInput } from './JumpInput.js';
