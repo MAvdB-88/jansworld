@@ -405,7 +405,7 @@ function showMenu() {
     <button class="btn" id="free"><span class="emoji">${ride.emoji}</span><span class="label">${ride.free || `Vrij rijden in de ${nameOf(ride)}`}</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Rij naar een garage<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">Daar koop of wissel je je voertuig</small></span><span class="stars">🐉 ${walletText(progress)}</span></button>
     <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
-    <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
+    <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL) · Drums gitaarauto: DrumGizmo.org (CC BY 4.0)</div>
   `, handlers);
 }
 

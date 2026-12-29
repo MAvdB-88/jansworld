@@ -5,14 +5,11 @@
  * screen, to sing along with.
  */
 
-import { LoopSong, level } from './loopSong.js';
+import { LoopSong, RATE, level, loadRecording } from './loopSong.js';
 
 const BPM = 140;
 const EIGHTH = 30 / BPM; // seconds
 const LINE = 16; // eighths: two bars
-const RATE = 44100;
-const SINGING = `${import.meta.env.BASE_URL}goudaracer/fatbike-zang.mp3`;
-const MARK = 0.25; // seconds from the tick in that file to the start of the song
 const LOUD = 0.8; // the singing, compared to the music
 
 // Every syllable: the word (a space or hyphen after it as on the screen), the note (MIDI) and how many eighths it lasts
@@ -95,18 +92,10 @@ async function renderLine(l) {
   return (await ctx.startRendering()).getChannelData(0);
 }
 
-/** Loads the singing: its samples, from the first beat of the song on. Null when that does not work: then only the music plays */
+/** The singing. Null when that does not work: then only the music plays */
 async function loadSinging() {
   try {
-    const response = await fetch(SINGING);
-    if (!response.ok) throw new Error(response.status);
-    const file = await response.arrayBuffer();
-    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const sound = await new Promise((done, failed) => new Offline(1, 1, RATE).decodeAudioData(file, done, failed));
-    const wave = sound.getChannelData(0);
-    // Browsers put a different bit of silence before an mp3, so look for the tick
-    const tick = wave.findIndex((v) => Math.abs(v) > 0.3);
-    return wave.subarray(tick + Math.round(MARK * RATE));
+    return (await loadRecording('fatbike-zang.mp3'))[0];
   } catch (err) {
     console.warn('No singing:', err);
     return null;

@@ -5,7 +5,7 @@
 
 import { roundRect } from './vehicle.js';
 import { drawWings } from './wings.js';
-import { BEAT } from './rockSong.js';
+import { BEAT, rockSong } from './rockSong.js';
 
 const INK = '#2a2230';
 const REACH = 11; // metres at which the music blows cars away; further ahead when you drive fast
@@ -35,7 +35,9 @@ export class RockWaves {
     if (!on) return 0;
     this.beat -= dt;
     if (this.beat > 0) return 0;
-    this.beat = BEAT;
+    // With the drums: the next wave comes on the next beat you hear
+    this.beat = BEAT - ((rockSong.at || 0) % BEAT);
+    if (this.beat < BEAT / 2) this.beat += BEAT;
     this.waves.push({ x: player.x, y: player.y, t: 0, turn: Math.random() * 6 });
     return this.blow(player);
   }
