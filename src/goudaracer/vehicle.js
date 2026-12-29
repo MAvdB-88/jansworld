@@ -15,6 +15,7 @@ import { drawDucati } from './ducati.js';
 import { drawLamborghini } from './lamborghini.js';
 import { drawGuitarCar } from './guitarcar.js';
 import { drawTransformer } from './transformer.js';
+import { drawDragon, drawDragonShadow } from './dragon.js';
 import { drawLelievlet } from './lelievletLook.js';
 import { drawWalker, YOU } from './figures.js';
 
@@ -30,6 +31,8 @@ export const SPECS = {
   ducati: { length: 2.1, width: 0.8, maxSpeed: 25, accel: 10, brake: 14, reverse: 1.5, turnRate: 3.2, offroad: 0.45, drag: 2, radius: 0.55, mass: 250 }, // 90 km/h
   monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000, crushes: true }, // drives right over cars
   guitarcar: { length: 4.8, width: 2, maxSpeed: 28, accel: 7, brake: 14, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.98, mass: 1400 },
+  // An animal: it goes where it likes (wild: no traffic rules) and flies a little faster than the others
+  dragon: { length: 7, width: 2.3, maxSpeed: 4.17, accel: 9, brake: 12, reverse: 1.5, turnRate: 2.8, offroad: 1, drag: 8, radius: 1.1, mass: 5000, wild: true, flySpeed: 32 }, // 15 km/h
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
   // The sailing boat of the scouting, only on the water (lelievlet.js)
@@ -46,8 +49,8 @@ SPECS.transformer = { ...SPECS.racemonster };
 
 const isMonster = (type) => type === 'monster' || type === 'racemonster';
 
-/** Do you sit on it, instead of in it? The motorbike too, which has the traffic rules of a car */
-export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati'].includes(type);
+/** Do you sit on it, instead of in it? The motorbike too, which has the traffic rules of a car, and the dragon */
+export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati', 'dragon'].includes(type);
 
 /** How fast a sideways shove from a crash dies out (m/s per second: the tyres grip) and a spin (per second) */
 const SLIDE_GRIP = 9;
@@ -80,6 +83,7 @@ export class Vehicle {
     this.empty = false; // parked: nobody on the bike (main.js)
     this.robot = false; // transformer: a robot now, and how far it has changed (transformer.js)
     this.morph = 0;
+    this.jaw = 0; // dragon: how far its mouth is open (dragon.js)
     this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
 
@@ -142,7 +146,7 @@ export class Vehicle {
 
   /** Steers like a bike and has its traffic rules: the kick scooter and the motor scooter too */
   get isBike() {
-    return this.type !== 'ducati' && this.twoWheeled;
+    return this.type !== 'ducati' && this.type !== 'dragon' && this.twoWheeled;
   }
 
   get twoWheeled() {
@@ -365,7 +369,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, jaw: this.jaw, ...this.look });
   }
 }
 
@@ -390,9 +394,12 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     ctx.rotate(angle);
     const { length, width } = SPECS[type] || SPECS.car;
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    roundRect(ctx, -length / 2, -width / 2, length, width, width * 0.3);
-    ctx.fill();
-    if (opts.wings > 0.05) drawWings(ctx, opts, true);
+    if (type === 'dragon') drawDragonShadow(ctx, opts);
+    else {
+      roundRect(ctx, -length / 2, -width / 2, length, width, width * 0.3);
+      ctx.fill();
+      if (opts.wings > 0.05) drawWings(ctx, opts, true);
+    }
     ctx.restore();
     ctx.scale(1 + opts.z * 0.018, 1 + opts.z * 0.018);
   }
@@ -423,6 +430,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });
   else if (type === 'guitarcar') drawGuitarCar(ctx, opts);
   else if (type === 'transformer') drawTransformer(ctx, opts);
+  else if (type === 'dragon') drawDragon(ctx, opts);
   else if (isMonster(type)) drawMonster(ctx, { ...opts, angle, race: type === 'racemonster' });
   else {
     if (opts.squash) {

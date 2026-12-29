@@ -245,6 +245,9 @@
     /* Those of the drone buddy, taking off and landing for the monster truck with wings, and getting out and in */
     #extra-buttons {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: calc(100vw - 20px);
       align-items: center;
       gap: calc(10px * var(--u));
     }
@@ -256,11 +259,13 @@
     #lift-left.low { background: rgba(200, 30, 20, 0.8); }
     #step-btn { background: rgba(242, 140, 40, 0.85); pointer-events: auto; }
     #robot-btn { background: rgba(31, 95, 214, 0.9); pointer-events: auto; }
+    #robot-btn.fire { background: rgba(230, 74, 18, 0.92); }
+    #roar-btn { background: rgba(156, 34, 25, 0.92); pointer-events: auto; }
     #step-btn.laser { background: rgba(216, 35, 42, 0.92); }
     #garage-btn { background: rgba(214, 120, 0, 0.9); pointer-events: auto; }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #hud.inside #speedo, #hud.inside #street, #hud.inside #folder-panel, #hud.inside #drone-box, #hud.inside #fly-box,
-    #hud.inside #garage-btn, #hud.inside #robot-btn, #hud.inside #buttons, #hud.inside #timer, #hud.inside #song, #hud.inside #view-btn,
+    #hud.inside #garage-btn, #hud.inside #robot-btn, #hud.inside #roar-btn, #hud.inside #buttons, #hud.inside #timer, #hud.inside #song, #hud.inside #view-btn,
     #hud.inside #wanted { display: none; }
     #hud.inside #toast { top: auto; bottom: 7%; }
     /* The words of the fatbike song, above the name of the street */
@@ -446,6 +451,7 @@
           <button id="fly-btn" class="round-btn"><div id="fly-icon">🛫</div><span id="fly-label">VLIEGEN</span></button>
         </div>
         <button id="robot-btn" class="round-btn hidden"><div id="robot-icon">🤖</div><span id="robot-label">ROBOT</span></button>
+        <button id="roar-btn" class="round-btn hidden">🦁<span>BRUL</span></button>
         <button id="garage-btn" class="round-btn hidden">🔧<span>GARAGE</span></button>
         <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>

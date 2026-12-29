@@ -1,5 +1,6 @@
 /**
- * The lasers of the transformer robot. They set trees on fire, and nothing else: a tree burns for a while, stays
+ * The lasers of the transformer robot, and the trees that burn (the dragon sets them on fire too: dragon.js). Only
+ * trees burn, nothing else: a tree burns for a while, stays
  * black, and then grows back. The trees themselves are part of the map pictures (render.js: treesNear), so a burning
  * one is drawn over them.
  */
@@ -42,20 +43,24 @@ export class Lasers {
       });
     }
     if (!tree) return 'shot';
-    this.fires.set(tree.id, { tree, t: 0 });
+    this.burn(tree);
     return 'fire';
   }
 
-  /** The tree that is closest to straight ahead and not burnt yet */
-  findTree(robot) {
+  burn(tree) {
+    this.fires.set(tree.id, { tree, t: 0 });
+  }
+
+  /** The tree that is closest to straight ahead and not burnt yet, within range metres and aim radians to either side */
+  findTree(robot, range = RANGE, aim = AIM) {
     let best = null;
     let bestScore = Infinity;
-    for (const tree of this.world.treesNear(robot.x, robot.y, RANGE)) {
+    for (const tree of this.world.treesNear(robot.x, robot.y, range)) {
       if (this.fires.has(tree.id)) continue;
       const d = Math.hypot(tree.x - robot.x, tree.y - robot.y);
       const angle = Math.atan2(tree.y - robot.y, tree.x - robot.x);
       const off = Math.abs(wrapAngle(angle - robot.angle));
-      if (d > RANGE || (off > AIM && d > 4)) continue;
+      if (d > range || (off > aim && d > 4)) continue;
       const score = d * (1 + off * 2);
       if (score >= bestScore || this.free(robot, angle, d) < d) continue;
       best = tree;
