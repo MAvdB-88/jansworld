@@ -3,11 +3,13 @@
  * the shared link) and both ride in the same Gouda, seeing each other's bike or car and a dot on the
  * minimap. The host can start a race from one landmark to another (the sprints): both get the same
  * countdown, each device times its own race from its own GO, and the room compares the finish times.
- * Traffic, police and pedestrians stay on each device.
+ * Traffic, police and pedestrians stay on each device. The players can bump into each other: the device that
+ * sees it first works out the crash for both and tells the other one (each sees the other a moment late).
  */
 
 import { RaceClient, createRoom } from './raceClient.js';
-import { drawVehicle } from './vehicle.js';
+import { Vehicle, drawVehicle, wrapAngle } from './vehicle.js';
+import { collide } from './crash.js';
 import { SPRINTS, LANDMARKS } from './sprints.js';
 import { ROOF } from './flight.js';
 import { FriendYachts } from './yacht.js';
@@ -16,6 +18,13 @@ import { TERRAIN } from './render.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const OTHER = { shirt: '#2f7bff', helmet: '#ffffff', frame: '#1f4fbf', color: '#2f7bff' };
 const OTHER_DOT = '#2f7bff';
+/** Closer than NEAR (m) the other player is shown where they are now, for bumping; beyond FAR a moment ago, which is smoother */
+const NEAR = 15;
+const FAR = 40;
+const PAST = 120; // ms
+/** After a bump no new knock for this long (s): it takes a moment before the other player's reaction is seen */
+const HIT_PAUSE = 0.35;
+const MAX_KNOCK = 12; // m/s, so a bike is not launched by a monster truck
 
 function formatTime(t) {
   const s = Math.max(0, t);
@@ -25,7 +34,8 @@ function formatTime(t) {
 export class Together {
   /**
    * deps: showDialog(html, handlers), back() to the menu, ride() starts riding freely, toast(html, seconds), name() your
-   * name, car() the car you drive in races ({ emoji, name }), vehicle() what you ride freely on, race(sprint) starts a race (countdown included)
+   * name, car() the car you drive in races ({ emoji, name }), vehicle() what you ride freely on, race(sprint) starts a race (countdown included),
+   * hit(dvx, dvy, spin) the other player ran into you
    */
   constructor(deps) {
     this.deps = deps;
@@ -38,6 +48,8 @@ export class Together {
     this.seen = new Map(); // player id -> online, to tell when someone comes or goes
     this.yachts = new FriendYachts();
     this.finished = new Set(); // players already at the finish of the current race
+    this.shown = new Map(); // player id -> { pose, v: a Vehicle where they are shown }
+    this.hitPause = 0;
   }
 
   get active() {
@@ -121,6 +133,11 @@ export class Together {
     this.client = new RaceClient(code, this.deps.name() || 'Speler', 'bike', {
       room: () => this.roomChanged(),
       status: () => this.inLobby && this.lobby(),
+      hit: ({ x, y, r }) => {
+        if (this.hitPause > 0) return; // the same bump, already felt here
+        this.hitPause = HIT_PAUSE;
+        this.deps.hit(x, y, r);
+      },
       error: (reason) => {
         this.client = null;
         this.inLobby = false;
@@ -348,11 +365,74 @@ export class Together {
     this.inLobby = false;
     this.inResult = false;
     this.racing = false;
+    this.shown.clear();
   }
 
-  /** Every frame while riding: sends where you are, and in a race the metres still to go */
-  update(dt, player, left = 0) {
-    if (this.client && !this.inLobby) this.client.update(dt, player, left);
+  /** Every frame while riding: sends where you are, and in a race the metres still to go. halted: you are in a menu */
+  update(dt, player, world, left = 0, halted = false) {
+    this.hitPause = Math.max(0, this.hitPause - dt);
+    if (this.client && !this.inLobby) this.client.update(dt, player, left, halted);
+    this.follow(dt, player, world);
+  }
+
+  /** Moves the other players' vehicles along with where they are, smoothly */
+  follow(dt, player, world) {
+    const { client, shown } = this;
+    for (const id of shown.keys()) if (!client?.others.some((p) => p.id === id)) shown.delete(id);
+    for (const p of client?.others || []) {
+      const old = shown.get(p.id);
+      const d = old ? Math.hypot(old.v.x - player.x, old.v.y - player.y) : FAR;
+      const pose = client.pose(p.id, PAST * Math.max(0, Math.min(1, (d - NEAR) / (FAR - NEAR))));
+      if (!pose) {
+        shown.delete(p.id);
+        continue;
+      }
+      let v = old?.v;
+      if (v?.type !== pose.vehicle || Math.hypot(v.x - pose.x, v.y - pose.y) > 8) {
+        v = new Vehicle(pose.vehicle, pose.x, pose.y, pose.angle);
+      } else {
+        const k = 1 - Math.exp(-12 * dt);
+        v.x += Math.cos(pose.angle) * pose.speed * dt;
+        v.y += Math.sin(pose.angle) * pose.speed * dt;
+        v.x += (pose.x - v.x) * k;
+        v.y += (pose.y - v.y) * k;
+        v.angle = wrapAngle(v.angle + wrapAngle(pose.angle - v.angle) * k);
+      }
+      v.speed = pose.speed;
+      v.z = pose.z;
+      // On the water, and still on it under a bridge
+      if (v.spec.boat || v.type === 'lelievlet') v.afloat = true;
+      else if (v.spec.floats) v.sail(world);
+      shown.set(p.id, { pose, v });
+    }
+  }
+
+  /** The other players' vehicles down on the street, not in the air or on the water */
+  get onStreet() {
+    return [...this.shown.values()].map(({ v }) => v).filter((v) => v.z < 2 && !v.afloat);
+  }
+
+  /** You and the other player bump into each other. Returns how hard (m/s), or 0 */
+  bump(player, world) {
+    let impact = 0;
+    for (const { v } of this.shown.values()) {
+      if (player.z >= 2 || v.z >= 2 || !!player.afloat !== v.afloat) continue;
+      if (Math.abs(v.x - player.x) > 12 || Math.abs(v.y - player.y) > 12) continue;
+      const knock = (push) => (dvx, dvy, spin) => {
+        if (this.hitPause > 0) return;
+        const k = Math.min(1, MAX_KNOCK / (Math.hypot(dvx, dvy) || 1));
+        push(dvx * k, dvy * k, spin);
+      };
+      const mine = player.body(world);
+      const theirs = v.body(world);
+      mine.push = knock(mine.push);
+      theirs.push = knock((dvx, dvy, spin) => this.client.sendHit(dvx, dvy, spin));
+      const hit = collide(mine, theirs);
+      if (!hit?.impact || this.hitPause > 0) continue;
+      this.hitPause = HIT_PAUSE;
+      impact = Math.max(impact, hit.impact);
+    }
+    return impact;
   }
 
   /** The other players' bikes and cars with their names; ctx is in world metres, flight knows the roofs */
@@ -360,8 +440,10 @@ export class Together {
     const client = this.client;
     if (!client) return;
     for (const p of client.others) {
-      const pose = client.pose(p.id);
-      if (!pose) continue;
+      const shown = this.shown.get(p.id);
+      if (!shown) continue;
+      const { x, y, angle } = shown.v;
+      const pose = { ...shown.pose, x, y, angle };
       // In the air: flying, or lifted by a drone. A monster truck's wings spread as it climbs above the roofs
       const look = (pose.winged || pose.z > 0) && { z: pose.z, lift: flight.lift(pose.x, pose.y, pose.z) };
       if (pose.winged) look.wings = Math.max(0, Math.min(1, (pose.z - ROOF) / 4));
@@ -389,9 +471,9 @@ export class Together {
     const client = this.client;
     if (!client) return;
     for (const p of client.others) {
-      const pose = client.pose(p.id);
-      if (!pose) continue;
-      const [x, y] = toMini(pose.x, pose.y);
+      const v = this.shown.get(p.id)?.v;
+      if (!v) continue;
+      const [x, y] = toMini(v.x, v.y);
       const edge = radius - 8;
       const d = Math.hypot(x - cx, y - cy);
       const k = d > edge ? edge / d : 1;
