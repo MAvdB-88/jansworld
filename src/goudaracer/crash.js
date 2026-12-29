@@ -76,6 +76,23 @@ export function touching(a, b) {
   return !!contact(a, b);
 }
 
+/** How deep two rectangles { x, y, angle, length, width } are into each other (m); 0 or less: they are apart */
+export function overlap(a, b) {
+  let depth = Infinity;
+  for (const angle of [a.angle, a.angle + Math.PI / 2, b.angle, b.angle + Math.PI / 2]) {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const reach = (o) => {
+      const u = Math.cos(o.angle) * c + Math.sin(o.angle) * s;
+      const v = Math.cos(o.angle) * s - Math.sin(o.angle) * c;
+      return (Math.abs(u) * o.length + Math.abs(v) * o.width) / 2;
+    };
+    depth = Math.min(depth, reach(a) + reach(b) - Math.abs((a.x - b.x) * c + (a.y - b.y) * s));
+    if (depth <= 0) break;
+  }
+  return depth;
+}
+
 const inertia = (body) => (body.mass * (body.length * body.length + body.width * body.width)) / 12;
 const clampSpin = (w) => Math.max(-MAX_SPIN, Math.min(MAX_SPIN, w));
 
