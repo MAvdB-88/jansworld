@@ -13,6 +13,8 @@ import { drawFatbike } from './fatbike.js';
 import { drawDragonCar } from './dragoncar.js';
 import { drawDucati } from './ducati.js';
 import { drawLamborghini } from './lamborghini.js';
+import { drawGuitarCar } from './guitarcar.js';
+import { drawTransformer } from './transformer.js';
 import { drawLelievlet } from './lelievletLook.js';
 import { drawWalker, YOU } from './figures.js';
 
@@ -26,7 +28,8 @@ export const SPECS = {
   // From the garage: fast and nimble, and big, heavy and good off the road
   racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
   ducati: { length: 2.1, width: 0.8, maxSpeed: 25, accel: 10, brake: 14, reverse: 1.5, turnRate: 3.2, offroad: 0.45, drag: 2, radius: 0.55, mass: 250 }, // 90 km/h
-  monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000 },
+  monster: { length: 5.2, width: 2.6, maxSpeed: 22, accel: 5.5, brake: 12, reverse: 4.5, turnRate: 2.3, offroad: 0.85, drag: 2.2, radius: 1.3, mass: 6000, crushes: true }, // drives right over cars
+  guitarcar: { length: 4.8, width: 2, maxSpeed: 28, accel: 7, brake: 14, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.98, mass: 1400 },
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
   // The sailing boat of the scouting, only on the water (lelievlet.js)
@@ -37,6 +40,11 @@ export const SPECS = {
 // The same as another car in all but looks
 SPECS.dragoncar = { ...SPECS.car };
 SPECS.lamborghini = { ...SPECS.racecar };
+// A monster truck as fast as the race car, and the transformer drives just like it
+SPECS.racemonster = { ...SPECS.monster, maxSpeed: SPECS.racecar.maxSpeed, accel: SPECS.racecar.accel, brake: SPECS.racecar.brake };
+SPECS.transformer = { ...SPECS.racemonster };
+
+const isMonster = (type) => type === 'monster' || type === 'racemonster';
 
 /** Do you sit on it, instead of in it? The motorbike too, which has the traffic rules of a car */
 export const onTwoWheels = (type) => type.endsWith('bike') || ['step', 'scooter', 'ducati'].includes(type);
@@ -70,6 +78,8 @@ export class Vehicle {
     this.afloat = false; // water bus: on the water
     this.under = false; // ... and under a bridge there
     this.empty = false; // parked: nobody on the bike (main.js)
+    this.robot = false; // transformer: a robot now, and how far it has changed (transformer.js)
+    this.morph = 0;
     this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
 
@@ -272,7 +282,7 @@ export class Vehicle {
       wantSpeed = -spec.reverse * (touch ? Math.max(0.6, ctrl.throttle) : 1);
     } else if (touch) {
       const diff = wrapAngle(ctrl.targetAngle - this.angle);
-      if (!this.twoWheeled) {
+      if (!this.twoWheeled && !this.robot) {
         // Back up when the target is behind you and you are (nearly) standing still
         if (!this.reversing && Math.abs(diff) > 2.1 && this.speed < 1) this.reversing = true;
         if (this.reversing && Math.abs(diff) < 1.3) this.reversing = false;
@@ -304,8 +314,8 @@ export class Vehicle {
     }
     if (this.speed > top) this.speed = Math.max(top, this.speed - spec.brake * dt);
 
-    // Turning: a car needs to roll to turn, a bike can turn almost on the spot
-    const grip = this.twoWheeled ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
+    // Turning: a car needs to roll to turn, a bike (or a robot) can turn almost on the spot
+    const grip = this.twoWheeled || this.robot ? Math.max(0.55, Math.min(1, Math.abs(this.speed) / 3)) : Math.min(1, Math.abs(this.speed) / 4);
     const highSpeed = this.isBike ? 1 : 1 - 0.45 * Math.min(1, Math.max(0, (Math.abs(this.speed) - 10) / 14));
     const turn = steer * spec.turnRate * grip * highSpeed * dt * (this.speed < -0.05 ? -1 : 1);
     this.lastTurn = turn;
@@ -355,7 +365,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, ...this.look });
   }
 }
 
@@ -373,8 +383,8 @@ export function roundRect(ctx, x, y, w, h, r) {
 export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   ctx.save();
   ctx.translate(x, y);
-  if (opts.z > 0 && type !== 'monster') {
-    // Lifted by the drone: a shadow on the ground to the south-east, and the vehicle closer to you
+  if (opts.z > 0 && !isMonster(type)) {
+    // Lifted by the drone, or flying: a shadow on the ground to the south-east, and the vehicle closer to you
     ctx.save();
     ctx.translate((opts.lift || 0) * 0.3, (opts.lift || 0) * 0.3);
     ctx.rotate(angle);
@@ -382,6 +392,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     roundRect(ctx, -length / 2, -width / 2, length, width, width * 0.3);
     ctx.fill();
+    if (opts.wings > 0.05) drawWings(ctx, opts, true);
     ctx.restore();
     ctx.scale(1 + opts.z * 0.018, 1 + opts.z * 0.018);
   }
@@ -410,7 +421,9 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   else if (type === 'dragoncar') drawDragonCar(ctx, opts);
   else if (type === 'waterbus') drawWaterBus(ctx, opts);
   else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });
-  else if (type === 'monster') drawMonster(ctx, { ...opts, angle });
+  else if (type === 'guitarcar') drawGuitarCar(ctx, opts);
+  else if (type === 'transformer') drawTransformer(ctx, opts);
+  else if (isMonster(type)) drawMonster(ctx, { ...opts, angle, race: type === 'racemonster' });
   else {
     if (opts.squash) {
       // Driven over by the monster truck: flat as a pancake for a moment, then it pops back up
@@ -571,7 +584,7 @@ function drawRaceCar(ctx, { speed = 0, color = '#e2231a' }) {
  * it; bank and pitch (0 to 1) tilt it in a bend and in a fall.
  */
 function drawMonster(ctx, opts) {
-  const { time = 0, speed = 0, bounce = 0, color = '#7b3fe4', wings, z = 0, lift = 0, pitch = 0, angle = 0 } = opts;
+  const { time = 0, speed = 0, bounce = 0, race = false, color = race ? '#e2231a' : '#7b3fe4', wings, z = 0, lift = 0, pitch = 0, angle = 0 } = opts;
   const ink = '#2a2230';
   const hop = bounce > 0 ? Math.sin((bounce / 0.5) * Math.PI) : 0;
   ctx.save();
@@ -611,6 +624,19 @@ function drawMonster(ctx, opts) {
   ctx.strokeStyle = ink;
   ctx.lineWidth = 0.16;
   ctx.stroke();
+  if (race) {
+    // Racing stripes, a pointed nose with a wing, and a big spoiler
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-2.2, -0.34, 4.4, 0.2);
+    ctx.fillRect(-2.2, 0.14, 4.4, 0.2);
+    ctx.fillStyle = '#1d1d24';
+    roundRect(ctx, 2.15, -1.05, 0.42, 2.1, 0.14);
+    ctx.fill();
+    roundRect(ctx, -2.75, -1.25, 0.55, 2.5, 0.14);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 10; i++) ctx.fillRect(-2.72 + (i % 2) * 0.24, -1.2 + i * 0.24, 0.24, 0.24);
+  }
   // Yellow lightning flash along each side
   ctx.fillStyle = '#ffd23f';
   for (const side of [-1, 1]) {

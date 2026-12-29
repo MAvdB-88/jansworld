@@ -7,9 +7,10 @@
  *
  * The drone buddy (buddy.js) flies along with every car and with the bike; it is kept in progress.cars as BUDDY.id.
  *
- * The monster truck can get wings. They are kept in progress.cars too, as WINGS.id. Flight distance is
- * bought in packs: progress.flightPacks counts all packs ever bought and progress.flightUsed the metres
- * ever flown, so that saves from two devices can be combined.
+ * The monster trucks can get wings, which fit both. They are kept in progress.cars too, as WINGS.id. Some cars fly by
+ * themselves (flies). Flight distance is bought in packs, and one comes with every car that flies by itself:
+ * progress.flightPacks counts all packs ever bought and progress.flightUsed the metres ever flown, so that saves from
+ * two devices can be combined.
  */
 
 import { dragonCount } from './dragons.js';
@@ -73,11 +74,23 @@ export const CARS = [
   {
     id: 'waterbus', type: 'waterbus', emoji: '🚌', name: 'Vaarbus', price: 150,
     text: 'Een gele bus die ook kan varen! Rij zo het water in en vaar onder de bruggen door.'
+  },
+  {
+    id: 'racemonster', type: 'racemonster', emoji: '🏁', name: 'Race-monstertruck', price: 200, free: 'Vrij rijden in de race-monstertruck',
+    text: 'Zo snel als de raceauto, met de enorme wielen van de monstertruck. Rijdt overal overheen: 120 km/u!'
+  },
+  {
+    id: 'guitarcar', type: 'guitarcar', emoji: '🎸', name: 'Gitaarauto', price: 300, flies: true,
+    text: 'Speelt keiharde rockmuziek die andere auto\'s aan de kant blaast! Kan vliegen, ook zonder vleugels te kopen. Met 750 m vliegen erbij.'
+  },
+  {
+    id: 'transformer', type: 'transformer', emoji: '🤖', name: 'Transformer', price: 400, flies: true,
+    text: 'Verandert in een robot die lasers schiet! Snel en sterk als de race-monstertruck, en hij kan vliegen. Met 750 m vliegen erbij.'
   }
 ];
 
 export const WINGS = {
-  id: 'monster-wings', car: 'monster', emoji: '🛩️', name: 'Vleugels', price: 350,
+  id: 'monster-wings', cars: ['monster', 'racemonster'], emoji: '🛩️', name: 'Vleugels', price: 250,
   text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt!'
 };
 /** The drone that flies along: see buddy.js */
@@ -138,11 +151,24 @@ export function ownsWings(progress) {
   return ownsCar(progress, WINGS.id);
 }
 
-/** Buys the wings for the monster truck; returns true when it worked */
+/** The monster truck to put wings on: the one you drive now, or else the one you have */
+export function truckForWings(progress) {
+  const mine = WINGS.cars.filter((id) => ownsCar(progress, id));
+  return mine.find((id) => id === progress.car) || mine[0] || null;
+}
+
+/** Can this type of vehicle fly: by itself, or with the wings you bought? */
+export const canFly = (progress, type) => CARS.some((c) => c.type === type && c.flies) || (WINGS.cars.includes(type) && ownsWings(progress));
+
+/** Have you anything that flies? */
+export const hasFlyer = (progress) => CARS.some((c) => ownsCar(progress, c.id) && canFly(progress, c.type));
+
+/** Buys the wings for the monster trucks; returns true when it worked */
 export function buyWings(progress) {
-  if (ownsWings(progress) || !ownsCar(progress, WINGS.car) || wallet(progress) < WINGS.price) return false;
+  const truck = truckForWings(progress);
+  if (ownsWings(progress) || !truck || wallet(progress) < WINGS.price) return false;
   progress.cars = [...progress.cars, WINGS.id];
-  chooseRide(progress, WINGS.car);
+  chooseRide(progress, truck);
   return true;
 }
 
@@ -157,18 +183,21 @@ export function buyBuddy(progress) {
   return true;
 }
 
+/** Metres you can fly in all: bought, and the pack that came with every car that flies by itself */
+const flightMetres = (progress) => ((progress.flightPacks || 0) + CARS.filter((c) => c.flies && ownsCar(progress, c.id)).length) * FLIGHT_PACK.metres;
+
 /** Metres you can still fly */
 export function flightLeft(progress) {
-  return Math.max(0, (progress.flightPacks || 0) * FLIGHT_PACK.metres - (progress.flightUsed || 0));
+  return Math.max(0, flightMetres(progress) - (progress.flightUsed || 0));
 }
 
 export function useFlight(progress, metres) {
-  progress.flightUsed = Math.min((progress.flightPacks || 0) * FLIGHT_PACK.metres, (progress.flightUsed || 0) + metres);
+  progress.flightUsed = Math.min(flightMetres(progress), (progress.flightUsed || 0) + metres);
 }
 
 /** Buys one pack of flight distance; returns true when it worked */
 export function buyFlight(progress) {
-  if (!ownsWings(progress) || wallet(progress) < FLIGHT_PACK.price) return false;
+  if (!hasFlyer(progress) || wallet(progress) < FLIGHT_PACK.price) return false;
   progress.flightPacks = (progress.flightPacks || 0) + 1;
   return true;
 }

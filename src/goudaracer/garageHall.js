@@ -29,7 +29,7 @@ function layOut() {
   let x = WALL;
   const bays = [...EARNED, ...CARS].map((item) => {
     const { length, width } = SPECS[item.type];
-    const w = Math.max(4, width + 2.6);
+    const w = Math.max(4, width + 2.6, item.name.length * 0.38 + 0.4); // room for its name too
     const cx = x + w / 2;
     const cy = WALL + 1.6 + (BAY_DEPTH - 1.6) / 2;
     const bay = { item, x, y: WALL, w, h: BAY_DEPTH, cx, cy, body: { x: cx - width / 2, y: cy - length / 2, w: width, h: length } };
@@ -151,7 +151,7 @@ export class GarageHall extends Interior {
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
     if (mine) {
-      const wings = item.id === WINGS.car && ownsWings(this.progress) ? { wings: 0 } : {};
+      const wings = WINGS.cars.includes(item.id) && ownsWings(this.progress) ? { wings: 0 } : {};
       drawVehicle(ctx, item.type, cx, cy, DOWN, { time: this.time, speed: 0, empty: true, ...wings });
     } else {
       // Not yours yet: only where it would stand
