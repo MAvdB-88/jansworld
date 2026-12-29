@@ -17,6 +17,9 @@ const PPM = 12; // texture pixels per metre
 export const TILE_PX = CHUNK * PPM;
 const TERRAIN_PPM = 2; // terrain cells per metre
 const MAX_TERRAIN = 400;
+// Trees and ducks: metres between the points where one can be, and how many of those have a tree
+const SPACING = 6;
+const DENSITY = { terrace: 0, wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
 
 export const TERRAIN = { GROUND: 0, ROAD: 1, WATER: 2, BLOCKED: 3 };
 
@@ -256,7 +259,6 @@ export class MapRenderer {
 
   /** Trees in parks, woods and gardens, and ducks on the water, scattered the same way in every tile */
   paintNature(ctx, o) {
-    const SPACING = 6;
     const MARGIN = 5; // trees near the tile edge are drawn in both tiles, so they are never cut off
     const trees = [];
     const ducks = [];
@@ -264,29 +266,45 @@ export class MapRenderer {
     const gx1 = Math.floor((o.x + CHUNK + MARGIN) / SPACING);
     const gy0 = Math.floor((o.y - MARGIN) / SPACING);
     const gy1 = Math.floor((o.y + CHUNK + MARGIN) / SPACING);
-    const DENSITY = { terrace: 0, wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
-        const r = hash(gx, gy, 1);
-        if (r > 0.8) continue;
-        const x = (gx + 0.15 + hash(gx, gy, 2) * 0.7) * SPACING;
-        const y = (gy + 0.15 + hash(gx, gy, 3) * 0.7) * SPACING;
-        const kind = this.areaTypeAt(x, y);
-        if (kind === 'water') {
-          if (hash(gx, gy, 9) < 0.012 && this.clearOf(x, y, 1.5, 2)) ducks.push({ x, y, angle: hash(gx, gy, 4) * Math.PI * 2 });
-          continue;
-        }
-        const density = DENSITY[kind] ?? 0.04;
-        if (r > density) continue;
-        const radius = (kind === 'wood' ? 2.6 : 1.8) + hash(gx, gy, 5) * 1.6;
-        if (!this.clearOf(x, y, Math.min(2.2, radius * 0.7), 0)) continue;
-        trees.push({ x, y, r: radius, kind: Math.floor(hash(gx, gy, 6) * 3), spin: hash(gx, gy, 7) * 6 });
+        const { tree, duck } = this.natureAt(gx, gy);
+        if (tree) trees.push(tree);
+        else if (duck) ducks.push(duck);
       }
     }
     for (const d of ducks) drawDuck(ctx, d.x, d.y, d.angle);
     ctx.fillStyle = 'rgba(20,50,10,0.28)';
     for (const t of trees) drawTreeShadow(ctx, t);
     for (const t of trees) drawTree(ctx, t);
+  }
+
+  /** What stands at a point of the grid the trees and ducks are scattered over: { tree } or { duck }, or {} */
+  natureAt(gx, gy) {
+    const r = hash(gx, gy, 1);
+    if (r > 0.8) return {};
+    const x = (gx + 0.15 + hash(gx, gy, 2) * 0.7) * SPACING;
+    const y = (gy + 0.15 + hash(gx, gy, 3) * 0.7) * SPACING;
+    const kind = this.areaTypeAt(x, y);
+    if (kind === 'water') {
+      return hash(gx, gy, 9) < 0.012 && this.clearOf(x, y, 1.5, 2) ? { duck: { x, y, angle: hash(gx, gy, 4) * Math.PI * 2 } } : {};
+    }
+    if (r > (DENSITY[kind] ?? 0.04)) return {};
+    const radius = (kind === 'wood' ? 2.6 : 1.8) + hash(gx, gy, 5) * 1.6;
+    if (!this.clearOf(x, y, Math.min(2.2, radius * 0.7), 0)) return {};
+    return { tree: { id: `${gx},${gy}`, x, y, r: radius, kind: Math.floor(hash(gx, gy, 6) * 3), spin: hash(gx, gy, 7) * 6 } };
+  }
+
+  /** The trees within about r metres of (x, y) */
+  treesNear(x, y, r) {
+    const trees = [];
+    for (let gy = Math.floor((y - r) / SPACING); gy <= (y + r) / SPACING; gy++) {
+      for (let gx = Math.floor((x - r) / SPACING); gx <= (x + r) / SPACING; gx++) {
+        const { tree } = this.natureAt(gx, gy);
+        if (tree) trees.push(tree);
+      }
+    }
+    return trees;
   }
 
   /** Is the terrain at (x, y) and r metres around it of this type? */

@@ -144,6 +144,22 @@ function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
   source.start(t);
 }
 
+/** The lasers of the robot */
+export function laser() {
+  for (const start of [0, 0.05]) tone(1900, start, 0.2, { type: 'sawtooth', volume: 0.06, endFreq: 180 });
+}
+
+/** A tree catches fire */
+export function flames() {
+  rush(0.1, 1.4, { from: 900, to: 350, volume: 0.22 });
+}
+
+/** The transformer changes: metal parts turning and clicking into place */
+export function transform() {
+  [330, 262, 392, 294, 523].forEach((f, i) => tone(f, i * 0.11, 0.1, { type: 'square', volume: 0.06, endFreq: f * 1.5 }));
+  tone(90, 0.56, 0.22, { type: 'triangle', volume: 0.28, endFreq: 50 });
+}
+
 /** The monster truck takes off */
 export function takeOff() {
   rush(0, 0.9, { from: 300, to: 2200, volume: 0.25 });

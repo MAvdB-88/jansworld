@@ -1,18 +1,15 @@
 /**
  * The song that plays while you ride the fatbike: a cheerful Dutch party song, words and tune made for this game. It
- * is worked out once, as sound, when you get on (so nothing has to be computed while you ride), and then goes round
- * and round. A robot voice sings along: every syllable is a buzz through the filters of its vowel. The
+ * goes round and round (loopSong.js). A robot voice sings along: every syllable is a buzz through the filters of its vowel. The
  * words are on the screen, to sing along with.
  */
 
-import { context } from './audio.js';
+import { LoopSong, level } from './loopSong.js';
 
 const BPM = 140;
 const EIGHTH = 30 / BPM; // seconds
 const LINE = 16; // eighths: two bars
 const RATE = 44100;
-const VOLUME = 0.3;
-const FADE = 0.12; // seconds
 
 // Every syllable: the word (a space or hyphen after it as on the screen), the note (MIDI) and how many eighths it lasts
 const LINES = [
@@ -135,58 +132,21 @@ export async function render(ctx) {
   const lines = [];
   for (let l = 0; l < LINES.length; l++) lines.push(await renderLine(l));
   const made = ctx.createBuffer(1, lines.reduce((n, line) => n + line.length, 0), RATE);
-  // Always as loud, whatever the compressor of this browser made of it
   const wave = made.getChannelData(0);
   lines.forEach((line, l) => wave.set(line, l * line.length));
-  let peak = 0.01;
-  for (let i = 0; i < wave.length; i++) peak = Math.max(peak, Math.abs(wave[i]));
-  for (let i = 0; i < wave.length; i++) wave[i] *= 0.9 / peak;
+  level(wave);
   return made;
 }
 
-let song = null;
-let rendering = null;
-let playing = null; // { source, gain, started }
-let position = 0; // seconds into the song: it goes on where it stopped
-
-function stop() {
-  if (!playing) return;
-  const { source, gain } = playing;
-  const now = context().currentTime;
-  position = (now - playing.started) % song.duration;
-  gain.gain.setTargetAtTime(0, now, FADE);
-  source.stop(now + FADE * 5);
-  playing = null;
-}
-
-/** Works the song out, for when you ride off. Without it when this browser cannot do it */
-export function prepareSong() {
-  const ctx = context();
-  if (ctx) rendering ||= render(ctx).then((made) => (song = made), (err) => console.warn('No fatbike song:', err));
-}
-
+const loop = new LoopSong(render, 0.3);
+export const prepareSong = () => loop.prepare();
 /** Call it all the time: on while you are riding the fatbike */
-export function setSong(on) {
-  const ctx = context();
-  if (!on || !ctx || document.hidden) {
-    stop();
-    return;
-  }
-  if (playing || !song) return;
-  const source = ctx.createBufferSource();
-  source.buffer = song;
-  source.loop = true;
-  const gain = ctx.createGain();
-  gain.gain.value = VOLUME;
-  source.connect(gain).connect(ctx.destination);
-  source.start(0, position);
-  playing = { source, gain, started: ctx.currentTime - position };
-}
+export const setSong = (on) => loop.set(on);
 
 /** The line that is being sung, as { sung, rest }, or null when it is quiet */
 export function songText() {
-  if (!playing) return null;
-  const at = ((context().currentTime - playing.started) % song.duration) / EIGHTH;
+  if (loop.at === null) return null;
+  const at = loop.at / EIGHTH;
   const line = LINES[Math.min(LINES.length - 1, Math.floor(at / LINE))];
   let left = at % LINE;
   let sung = '';
@@ -198,6 +158,3 @@ export function songText() {
   }
   return { sung, rest };
 }
-
-// Not from a page nobody is looking at
-document.addEventListener('visibilitychange', () => document.hidden && stop());

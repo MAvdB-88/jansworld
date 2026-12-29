@@ -1,5 +1,5 @@
 /**
- * The wings of the monster truck, seen from above: folded along its sides on the ground, spread and
+ * The wings of the monster truck (and, in other colours, of the guitar car and the transformer), seen from above: folded along its sides on the ground, spread and
  * flapping in the air. Used for your own truck and for a friend's.
  */
 
@@ -39,7 +39,7 @@ function reachOf(side, { time = 0, wings = 0, bank = 0, pitch = 0 }) {
 
 /** Draws both wings; ctx is at the truck, turned with it. shadow: only the outline, in the current colour */
 export function drawWings(ctx, opts, shadow = false) {
-  const spread = opts.wings;
+  const { wings: spread, feather = '#ffffff', tip = '#8fd0ff' } = opts;
   for (const side of [-1, 1]) {
     const reach = reachOf(side, opts);
     traceWing(ctx, side, spread, reach);
@@ -47,12 +47,12 @@ export function drawWings(ctx, opts, shadow = false) {
       ctx.fill();
       continue;
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = feather;
     ctx.fill();
     ctx.save();
     ctx.clip();
-    // Blue feather tips, and lines between the feathers
-    ctx.fillStyle = '#8fd0ff';
+    // Coloured feather tips, and lines between the feathers
+    ctx.fillStyle = tip;
     ctx.fillRect(-4, side > 0 ? mix(1.45, 4.6, spread) * reach : -8, 7, 8 - mix(1.45, 4.6, spread) * reach);
     ctx.strokeStyle = 'rgba(42,34,48,0.35)';
     ctx.lineWidth = 0.09;

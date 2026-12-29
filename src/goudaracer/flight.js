@@ -1,5 +1,5 @@
 /**
- * Flying with the monster truck: take off anywhere, land anywhere. Bought flight distance runs down while
+ * Flying with a monster truck with wings, the guitar car or the transformer: take off anywhere, land anywhere. Bought flight distance runs down while
  * you are in the air. Where the truck is decides how it moves:
  *
  * - street: normal driving (every other vehicle is always here)
