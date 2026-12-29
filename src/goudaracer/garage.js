@@ -92,6 +92,10 @@ export const CARS = [
     text: 'Een echte draak! Hij loopt 15 km/u, maar vliegt sneller dan alle auto\'s. Spuwt vuur en brult auto\'s aan de kant. Met 750 m vliegen erbij.'
   },
   {
+    id: 'sharktruck', type: 'sharktruck', emoji: '🦈', name: 'Haaiensnaaier', price: 1500, free: 'Vrij rijden in de haaiensnaaier',
+    text: 'Een enorme vrachtwagen met een haaienkop. Hap! Hij eet alle auto\'s op die voor zijn bek komen. Tot 90 km/u.'
+  },
+  {
     id: 'yacht', type: 'yacht', emoji: '🛥️', name: 'Superjacht', het: true, water: true, price: 2500, free: 'Vrij varen met het superjacht', together: 'Samen varen met het superjacht',
     text: 'Zo lang als een echt superjacht, en zacht als een waterballon: hij past onder elke brug door! Aan boord: een zwembad, een disco, een jetski en nog veel meer.'
   }

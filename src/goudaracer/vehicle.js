@@ -16,6 +16,7 @@ import { drawLamborghini } from './lamborghini.js';
 import { drawGuitarCar } from './guitarcar.js';
 import { drawTransformer } from './transformer.js';
 import { drawDragon, drawDragonShadow } from './dragon.js';
+import { drawSharkTruck } from './sharktruck.js';
 import { drawLelievlet } from './lelievletLook.js';
 import { drawYachtModel, MODEL } from './yachtLook.js';
 import { LENGTH, BEAM } from './yachtHull.js';
@@ -36,6 +37,7 @@ export const SPECS = {
   guitarcar: { length: 4.8, width: 2, maxSpeed: 28, accel: 7, brake: 14, reverse: 5, turnRate: 2.5, offroad: 0.5, drag: 2.2, radius: 0.98, mass: 1400 },
   // An animal: it goes where it likes (wild: no traffic rules) and flies a little faster than the others
   dragon: { length: 7, width: 2.3, maxSpeed: 4.17, accel: 9, brake: 12, reverse: 1.5, turnRate: 2.8, offroad: 1, drag: 8, radius: 1.1, mass: 5000, wild: true, flySpeed: 32 }, // 15 km/h
+  sharktruck: { length: 8.2, width: 2.6, maxSpeed: 25, accel: 6, brake: 13, reverse: 4.5, turnRate: 2.2, offroad: 0.6, drag: 2.2, radius: 1.3, mass: 15000 }, // sharktruck.js: 90 km/h
   // Sails too: water is its share of the top speed on the water
   waterbus: { length: 7.6, width: 2.4, maxSpeed: 21, accel: 5, brake: 12, reverse: 4.5, turnRate: 2.2, offroad: 0.5, drag: 2.2, radius: 1.2, mass: 8000, floats: true, water: 0.62 },
   // Only on the water (boat). Of the yacht this is the bow, that you steer: the rest follows (yacht.js). In the garage is a model
@@ -89,7 +91,8 @@ export class Vehicle {
     this.empty = false; // parked: nobody on the bike (main.js)
     this.robot = false; // transformer: a robot now, and how far it has changed (transformer.js)
     this.morph = 0;
-    this.jaw = 0; // dragon: how far its mouth is open (dragon.js)
+    this.jaw = 0; // dragon and shark truck: how far the mouth is open
+    this.gulp = 0; // shark truck: a car sliding down inside, 0 to 1
     this.look = null; // extra drawing options of a truck with wings, or of a vehicle up in the air (flight.js)
   }
 
@@ -385,7 +388,7 @@ export class Vehicle {
   }
 
   draw(ctx, time) {
-    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, jaw: this.jaw, ...this.look });
+    drawVehicle(ctx, this.type, this.x, this.y, this.angle, { time, speed: this.speed, color: this.color, passenger: this.passenger, lean: this.lean, bounce: this.bounce, empty: this.empty, afloat: this.afloat, under: this.under, robot: this.morph, jaw: this.jaw, gulp: this.gulp, ...this.look });
   }
 }
 
@@ -447,6 +450,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   else if (type === 'guitarcar') drawGuitarCar(ctx, opts);
   else if (type === 'transformer') drawTransformer(ctx, opts);
   else if (type === 'dragon') drawDragon(ctx, opts);
+  else if (type === 'sharktruck') drawSharkTruck(ctx, opts);
   else if (type === 'yacht') drawYachtModel(ctx, opts);
   else if (type === 'jetski') {
     ctx.scale(1.25, 1.25); // larger than life, to go with you

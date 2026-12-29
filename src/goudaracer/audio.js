@@ -177,6 +177,18 @@ export function snore() {
   }
 }
 
+/** The shark truck swallows a car: snap, and gulp */
+export function chomp() {
+  tone(300, 0, 0.09, { type: 'square', volume: 0.09, endFreq: 90 });
+  rush(0, 0.18, { from: 2400, to: 500, volume: 0.3 });
+  tone(210, 0.2, 0.28, { type: 'sine', volume: 0.3, endFreq: 70 });
+}
+
+/** Excuse me! */
+export function burp() {
+  for (let i = 0; i < 7; i++) tone(120 - i * 7, i * 0.075, 0.1, { type: 'sawtooth', volume: 0.15, endFreq: 78 - i * 4 });
+}
+
 /** The transformer changes: metal parts turning and clicking into place */
 export function transform() {
   [330, 262, 392, 294, 523].forEach((f, i) => tone(f, i * 0.11, 0.1, { type: 'square', volume: 0.06, endFreq: f * 1.5 }));

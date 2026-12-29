@@ -60,6 +60,7 @@ import { RockWaves } from './guitarcar.js';
 import { morph } from './transformer.js';
 import { Lasers } from './lasers.js';
 import { DragonFire } from './dragon.js';
+import { SharkBites } from './sharktruck.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 import '../ui/noZoom.js';
 
@@ -142,6 +143,7 @@ let inside = null; // the building you walk around in, or null
 let rockWaves; // the music of the guitar car blows cars away
 let lasers; // of the transformer robot
 let dragonFire; // of the dragon you ride
+let bites; // the cars the shark truck eats
 let flight; // moves the player: driving, and flying
 let buddy; // the drone that flies along
 let addressDialog;
@@ -226,6 +228,7 @@ function wordsFor({ type, isBike }) {
   if (type === 'transformer') return { emoji: '🤖', your: 'je transformer', free: '🤖 Vrij rijden' };
   if (type === 'yacht') return { emoji: '🛥️', your: 'je superjacht', free: '🛥️ Vrij varen' };
   if (type === 'jetski') return { emoji: '🌊', your: 'je jetski', free: '🌊 Jetskiën' };
+  if (type === 'sharktruck') return { emoji: '🦈', your: 'je haaiensnaaier', free: '🦈 Vrij happen' };
   if (type === 'dragon') return { emoji: '🐉', your: 'je draak', free: '🐉 Vrij op de draak' };
   if (type === 'ducati') return { emoji: '🏍️', your: 'je Ducati', free: '🏍️ Vrij motorrijden' };
   if (type === 'dragoncar') return { emoji: '🐲', your: 'je draakauto', free: '🐲 Vrij rijden' };
@@ -259,7 +262,7 @@ function garageSpot({ x, y }) {
   const onStreet = streetSpot(x, y, 'car', street, 90);
   const accept = onStreet.none ? undefined : street;
   const first = onStreet.none ? streetSpot(x, y, 'car') : onStreet;
-  const room = (s) => ['waterbus', 'monster', 'car'].every((type) => {
+  const room = (s) => ['sharktruck', 'waterbus', 'monster', 'car'].every((type) => {
     const angle = Math.atan2(s.dy, s.dx);
     return !new Vehicle(type, s.x, s.y, angle).blocked(renderer, s.x, s.y, angle);
   });
@@ -964,6 +967,18 @@ function tellAboutYacht() {
   toast('🛥️ Je superjacht ligt in de haven!<small>Vaar maar overal onderdoor: het jacht is zo zacht als een waterballon. Druk op BINNEN om rond te kijken.</small>', 7);
 }
 
+/** The shark truck */
+const biteEvents = {
+  eaten: (n) => {
+    sound.chomp();
+    if (n === 1) toast('🦈 Hap! Die auto is op!<small>De bestuurder sprong er net op tijd uit. Rij maar op de volgende af!</small>', 4);
+  },
+  burp: (n) => {
+    setTimeout(sound.burp, 700);
+    toast(`😋 Boeeer! Al ${n} auto's opgegeten!`, 2.5);
+  }
+};
+
 // ---------- Sailing at the scouting ----------
 
 const canSail = () => !sailing && !mission && !sprint && flight.state === 'street' && !player.afloat && jetty.near(player);
@@ -1434,6 +1449,7 @@ function start(m, vehicleType, fromPlace = null) {
   traffic.reset();
   theft.reset();
   rockWaves.reset();
+  bites.reset();
   people.reset();
   police.reset();
   rules.reset();
@@ -1983,7 +1999,7 @@ function movers() {
 
 function collideWithTraffic(v) {
   for (const car of traffic.cars) {
-    if (Math.abs(car.x - v.x) > 9 || Math.abs(car.y - v.y) > 9) continue;
+    if (Math.abs(car.x - v.x) > 11 || Math.abs(car.y - v.y) > 11) continue;
     // The monster truck drives right over cars and vans (not buses); slowly, it pushes them aside
     if (v.spec.crushes && car.type !== 'bus' && Math.abs(v.speed) > 3) {
       if (touching(v.body(renderer), traffic.body(car)) && traffic.squash(car)) {
@@ -2037,6 +2053,7 @@ function update(dt) {
   lasers.update(dt);
   dragonFire.update(dt, player);
   buddy.update(dt, player, flight);
+  bites.update(dt, player, player.type === 'sharktruck' && onStreet());
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
   if (parked && !parked.spec.boat) collide(player.body(renderer), parkedBody());
@@ -2413,7 +2430,9 @@ function draw(dt) {
   rockWaves.draw(ctx, rotation.angle);
   lasers.drawBeams(ctx);
   dragonFire.draw(ctx);
+  bites.draw(ctx, time);
   player.draw(ctx, time);
+  bites.drawDrivers(ctx, time, rotation.angle);
   flight.drawOver(ctx, rotation.angle);
   if (playing) buddy.draw(ctx, time, rotation.angle, player, flight);
 
@@ -2587,6 +2606,7 @@ async function init() {
   rockWaves = new RockWaves(traffic);
   lasers = new Lasers(renderer);
   dragonFire = new DragonFire(lasers, treeOnFire);
+  bites = new SharkBites(traffic, biteEvents);
   cameras = new SpeedCameras(map);
   rules = new Rules(map, lights, cameras);
   routes = new RouteService(map);
@@ -2668,7 +2688,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
+    return { mode, player, parked, anchored, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
   }
 };
 
