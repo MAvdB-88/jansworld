@@ -218,7 +218,7 @@ export class Together {
       <div class="license" id="tg-status">${status}</div>
       ${races}
       ${races ? '<h3 class="group">Of rij gewoon samen rond</h3>' : ''}
-      <button class="btn ${races ? '' : 'primary'}" id="tg-ride"><span class="emoji">${now.emoji}</span><span class="label">${now.type === 'bike' ? 'Samen fietsen' : `Samen rijden in de ${esc(now.name.toLowerCase())}`}</span></button>
+      <button class="btn ${races ? '' : 'primary'}" id="tg-ride"><span class="emoji">${now.emoji}</span><span class="label">${now.together || `Samen rijden in de ${esc(now.name.toLowerCase())}`}</span></button>
       <button class="btn small" id="tg-stop">Stoppen</button>
     `, handlers);
   }
@@ -336,8 +336,8 @@ export class Together {
   }
 
   /** Text for the label at the top while riding together */
-  label(vehicle) {
-    return vehicle === 'car' ? `👫 Samen rijden` : '👫 Samen fietsen';
+  label(type) {
+    return `👫 ${{ bike: 'Samen fietsen', step: 'Samen steppen', scooter: 'Samen scooteren', fatbike: 'Samen fatbiken' }[type] || 'Samen rijden'}`;
   }
 
   leave() {

@@ -1,7 +1,7 @@
 /**
  * What a garage has for you: cars you buy with dragons. You go to one on the map for it (garageStops.js).
  * Bought cars are kept in progress.cars (saved in the cloud too); the car you drive is progress.car, and whether
- * you ride freely by bike or by car is progress.ride, both kept on this device only. The dragons earned are only
+ * you ride freely by step, bike, scooter, fatbike or car is progress.ride, both kept on this device only. The dragons earned are only
  * ever counted up: what you can still spend is that count minus the price of what you bought and what an angry
  * teacher took (progress.lostDragons).
  *
@@ -13,16 +13,38 @@
  */
 
 import { dragonCount } from './dragons.js';
+import { ownsStep, ownsBike, ownsScooter, ownsFatbike } from './missions.js';
+
+// What you start with and what you earn with missions (earn: how), not for sale. free and together: for the menus
+export const WALK = { id: 'walk', type: 'walker', emoji: '🚶', name: 'Te voet', free: 'Vrij wandelen door Gouda', together: 'Samen lopen' };
+
+export const STEP = {
+  id: 'step', type: 'step', emoji: '🛴', name: 'Step', price: 0, earn: 'Missie 1', free: 'Vrij steppen door Gouda', together: 'Samen steppen',
+  text: 'Kleine wieltjes, maar toch tot 18 km/u. Je verdient hem met boodschappen doen.'
+};
 
 export const BIKE = {
-  id: 'bike', type: 'bike', emoji: '🚲', name: 'Fiets', price: 0,
+  id: 'bike', type: 'bike', emoji: '🚲', name: 'Fiets', price: 0, earn: 'Missie 2', free: 'Vrij fietsen door Gouda', together: 'Samen fietsen',
   text: 'Je eigen fiets. Kan bijna overal komen: ook op het fietspad en over smalle bruggetjes.'
 };
 
+export const SCOOTER = {
+  id: 'scooter', type: 'scooter', emoji: '🛵', name: 'Scooter', price: 0, earn: 'Missie 3', free: 'Vrij scooteren door Gouda', together: 'Samen scooteren',
+  text: 'Sneller dan de fiets: tot 45 km/u. Je verdient hem door naar school te gaan.'
+};
+
+export const FATBIKE = {
+  id: 'fatbike', type: 'fatbike', emoji: '🚴', name: 'Fatbike', price: 0, earn: 'Missie 4', free: 'Vrij rijden op de fatbike', together: 'Samen fatbiken',
+  text: 'Dikke banden, tot 50 km/u, en met een eigen liedje! Je verdient hem met drumles.'
+};
+
+/** What you earn, from slow to fast */
+export const EARNED = [STEP, BIKE, SCOOTER, FATBIKE];
+
 export const CARS = [
   {
-    id: 'cheese', type: 'car', emoji: '🧀', name: 'Kaasauto', price: 0,
-    text: 'Je eigen kaasauto. Netjes en vertrouwd.'
+    id: 'cheese', type: 'car', emoji: '🧀', name: 'Kaasauto', price: 0, earn: 'Missie 5',
+    text: 'Je eigen kaasauto. Je krijgt hem bij je rijbewijs, na scouting.'
   },
   {
     id: 'racecar', type: 'racecar', emoji: '🏎️', name: 'Raceauto', price: 12,
@@ -55,8 +77,14 @@ export function walletText(progress) {
   return n === Infinity ? '∞' : String(n);
 }
 
+/** Is this vehicle (or its wings, or the drone) yours? */
 export function ownsCar(progress, id) {
-  return id === 'cheese' || (progress.cars || []).includes(id);
+  if (id === STEP.id) return ownsStep(progress);
+  if (id === BIKE.id) return ownsBike(progress);
+  if (id === SCOOTER.id) return ownsScooter(progress);
+  if (id === FATBIKE.id) return ownsFatbike(progress);
+  if (id === 'cheese') return !!progress.license; // comes with the driving licence
+  return (progress.cars || []).includes(id);
 }
 
 /** Dragons that can still be spent: Infinity for who found the egg (treasure.js) */
@@ -128,13 +156,16 @@ export function chosenCar(progress) {
   return CARS.find((c) => c.id === progress.car && ownsCar(progress, c.id)) || CARS[0];
 }
 
-/** What you ride freely on: the bike, or the car you drive now */
+/** What you ride freely on: the car you drive now, or what you chose on two wheels; on foot as long as you have nothing */
 export function chosenRide(progress) {
-  return progress.license && progress.ride === 'car' ? chosenCar(progress) : BIKE;
+  if (progress.license && progress.ride === 'car') return chosenCar(progress);
+  const mine = EARNED.filter((r) => ownsCar(progress, r.id));
+  return mine.find((r) => r.id === progress.ride) || mine[mine.length - 1] || WALK;
 }
 
-/** From now on you ride freely on this: the id of a car, or BIKE.id */
+/** From now on you ride freely on this: the id of a car or of something you earned */
 export function chooseRide(progress, id) {
-  progress.ride = id === BIKE.id ? 'bike' : 'car';
-  if (id !== BIKE.id) progress.car = id;
+  const car = CARS.some((c) => c.id === id);
+  progress.ride = car ? 'car' : id;
+  if (car) progress.car = id;
 }

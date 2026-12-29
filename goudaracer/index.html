@@ -258,9 +258,19 @@
     #garage-btn { background: rgba(214, 120, 0, 0.9); pointer-events: auto; }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #hud.inside #speedo, #hud.inside #street, #hud.inside #folder-panel, #hud.inside #drone-box, #hud.inside #fly-box,
-    #hud.inside #garage-btn, #hud.inside #buttons, #hud.inside #view-btn,
+    #hud.inside #garage-btn, #hud.inside #buttons, #hud.inside #timer, #hud.inside #song, #hud.inside #view-btn,
     #hud.inside #wanted { display: none; }
     #hud.inside #toast { top: auto; bottom: 7%; }
+    /* The words of the fatbike song, above the name of the street */
+    #song {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 14px * var(--u) + max(34px, calc(48px * var(--u))));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: max(14px, calc(22px * var(--u)));
+      white-space: nowrap;
+    }
+    #song b { color: #ffd600; }
     #fly-btn { background: rgba(47, 143, 58, 0.85); pointer-events: auto; }
     #fly-left { font-size: max(13px, calc(20px * var(--u))); white-space: nowrap; }
     #fly-left.low { background: rgba(200, 30, 20, 0.8); }
@@ -414,6 +424,7 @@
       <div id="limit" class="hidden">30</div>
       <div id="flitser" class="pill hidden">📸 Flitspaal!</div>
     </div>
+    <div id="song" class="pill hidden">🎵 <b></b><span></span></div>
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="button-stack">

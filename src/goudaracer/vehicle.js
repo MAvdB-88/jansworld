@@ -7,12 +7,18 @@ import { TERRAIN } from './render.js';
 import { circleRow } from './crash.js';
 import { drawWings } from './wings.js';
 import { drawWaterBus } from './waterbus.js';
+import { drawStep } from './step.js';
+import { drawScooter } from './scooter.js';
+import { drawFatbike } from './fatbike.js';
 import { drawLelievlet } from './lelievletLook.js';
 import { drawWalker, YOU } from './figures.js';
 
 export const SPECS = {
   walker: { length: 0.8, width: 0.8, maxSpeed: 5, accel: 20, brake: 20, reverse: 0, turnRate: 14, offroad: 1, drag: 20, radius: 0.45, mass: 70 }, // person.js
+  step: { length: 1.4, width: 0.65, maxSpeed: 5, accel: 3.2, brake: 9, reverse: 1.2, turnRate: 3.8, offroad: 0.7, drag: 1.4, radius: 0.5, mass: 80 }, // 18 km/h
   bike: { length: 1.8, width: 0.7, maxSpeed: 8.5, accel: 3.6, brake: 10, reverse: 1.3, turnRate: 3.4, offroad: 0.7, drag: 1.4, radius: 0.55, mass: 100 },
+  scooter: { length: 1.9, width: 0.8, maxSpeed: 12.5, accel: 5, brake: 11, reverse: 1.3, turnRate: 3, offroad: 0.55, drag: 1.6, radius: 0.55, mass: 150 }, // 45 km/h
+  fatbike: { length: 2, width: 0.8, maxSpeed: 13.9, accel: 4.8, brake: 11, reverse: 1.3, turnRate: 3, offroad: 0.85, drag: 1.5, radius: 0.55, mass: 130 }, // 50 km/h
   car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
   // From the garage: fast and nimble, and big, heavy and good off the road
   racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
@@ -113,8 +119,9 @@ export class Vehicle {
     }
   }
 
+  /** Steers like a bike and has its traffic rules: the kick scooter and the motor scooter too */
   get isBike() {
-    return this.type.endsWith('bike');
+    return this.type.endsWith('bike') || this.type === 'step' || this.type === 'scooter';
   }
 
   /** Is this someone walking (person.js) and not a vehicle? */
@@ -371,6 +378,15 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
   } else if (type === 'bike' || type === 'police-bike') {
     ctx.scale(1.3, 1.3); // a little larger than life, so it is easy to spot
     drawBike(ctx, type === 'police-bike', opts);
+  } else if (type === 'step') {
+    ctx.scale(1.4, 1.4); // larger than life too
+    drawStep(ctx, opts);
+  } else if (type === 'scooter') {
+    ctx.scale(1.3, 1.3);
+    drawScooter(ctx, opts);
+  } else if (type === 'fatbike') {
+    ctx.scale(1.35, 1.35);
+    drawFatbike(ctx, opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
   else if (type === 'waterbus') drawWaterBus(ctx, opts);
   else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });

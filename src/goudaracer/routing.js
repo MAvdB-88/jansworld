@@ -5,7 +5,7 @@
  */
 
 // Travel modes
-export const MODE = { car: 0, bike: 1, 'police-car': 2, 'police-bike': 3 };
+export const MODE = { car: 0, bike: 1, 'police-car': 2, 'police-bike': 3, walk: 3 }; // 3: both ways through one-way streets
 
 const CAR_OK = 1;
 const BIKE_OK = 2;

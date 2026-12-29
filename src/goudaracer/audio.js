@@ -15,6 +15,9 @@ export function unlockAudio() {
   if (ctx.state === 'suspended') ctx.resume();
 }
 
+/** For music of its own (fatbikeSong.js): null until the first touch */
+export const context = () => ctx;
+
 function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;

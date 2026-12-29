@@ -1,10 +1,14 @@
 /**
  * Missions and saved progress. The places are real places in Gouda (latitude, longitude).
- * Finishing all cycling missions earns the driving licence, which unlocks the car.
+ * You start on foot: the first mission earns the kick scooter ("step") the second one the bike, and
+ * going to school on it the motor scooter ("scooter"); the drum lesson earns the fatbike. Finishing all missions on two wheels, up to scouting, earns the driving licence, which unlocks the car. What you own follows from the stars
+ * (ownsStep, ownsBike, ownsScooter and ownsFatbike), so it needs no saving of its own.
  */
 
 export const PLACES = {
   home: { name: 'Verzetslaan / Teldersstraat', lat: 52.0119463, lon: 4.7319188 },
+  shop: { name: 'Jumbo Sportlaan', lat: 52.010494, lon: 4.731489 },
+  library: { name: 'Bibliotheek in het Nelson Mandela Centrum', lat: 52.013007, lon: 4.728061 },
   school: { name: 'Sint Aloysiusschool', lat: 52.0148281, lon: 4.7208576 },
   drum: { name: 'Cultuurhuis de Garenspinnerij', lat: 52.0080918, lon: 4.7051168 },
   scouting: { name: 'Waterscouting St. Willibrordus', lat: 52.02094, lon: 4.7456462 },
@@ -13,20 +17,31 @@ export const PLACES = {
   athletics: { name: 'Atletiekbaan AV Gouda', lat: 52.027206, lon: 4.686518 }
 };
 
+/** vehicle: how you travel ('walk', 'step', 'bike', 'scooter', 'fatbike' or 'car'); reward: what you earn; shop: it ends at the till inside */
 export const MISSIONS = [
   {
-    id: 'school', emoji: '🏫', title: 'Naar school', from: 'home', to: 'school', vehicle: 'bike',
+    id: 'groceries', emoji: '🛒', title: 'Boodschappen doen', from: 'home', to: 'shop', vehicle: 'walk', reward: 'step', shop: true,
+    intro: 'De koelkast is leeg! Loop naar de supermarkt aan de Sportlaan, zoek alles van je lijstje en betaal bij de kassa.',
+    done: 'Alle boodschappen gedaan!'
+  },
+  {
+    id: 'library', emoji: '📚', title: 'Naar de bieb', from: 'home', to: 'library', vehicle: 'step', reward: 'bike',
+    intro: 'Je boek is uit! Ga op je step naar de bieb in het Nelson Mandela Centrum en leen een nieuw boek.',
+    done: 'Je hebt een spannend boek gevonden!'
+  },
+  {
+    id: 'school', emoji: '🏫', title: 'Naar school', from: 'library', to: 'school', vehicle: 'bike', reward: 'scooter',
     intro: 'Goedemorgen! De schoolbel gaat zo. Fiets naar de Sint Aloysiusschool aan de A.G. de Vrijestraat.',
     done: 'Op tijd in de klas!'
   },
   {
-    id: 'drum', emoji: '🥁', title: 'Naar drumles', from: 'school', to: 'drum', vehicle: 'bike',
-    intro: 'School is uit! Je drumles begint zo. Fiets naar Cultuurhuis de Garenspinnerij.',
+    id: 'drum', emoji: '🥁', title: 'Naar drumles', from: 'school', to: 'drum', vehicle: 'scooter', reward: 'fatbike',
+    intro: 'School is uit! Je drumles begint zo. Rij op je scooter naar Cultuurhuis de Garenspinnerij.',
     done: 'Boem tsjak! Je bent er klaar voor.'
   },
   {
-    id: 'scouting', emoji: '⛺', title: 'Naar scouting', from: 'drum', to: 'scouting', vehicle: 'bike',
-    intro: 'Pak je scoutingdas! Fiets naar Waterscouting St. Willibrordus aan de Vlietdijk.',
+    id: 'scouting', emoji: '⛺', title: 'Naar scouting', from: 'drum', to: 'scouting', vehicle: 'fatbike',
+    intro: 'Pak je scoutingdas! Knal op je fatbike naar Waterscouting St. Willibrordus aan de Vlietdijk.',
     done: 'Op tijd voor de opening van de opkomst!'
   },
   {
@@ -52,7 +67,7 @@ const KEY = 'goudaracer.progress';
 export function emptyProgress() {
   return {
     player: null, stars: {}, license: false, licenseShown: false, hintShown: false, dragons: [], cars: [], car: 'cheese',
-    ride: 'bike', // what you ride freely on: 'bike', or 'car' for the car above
+    ride: 'bike', // what you ride freely on: 'step', 'bike', 'scooter', 'fatbike', or 'car' for the car above (garage.js: chosenRide)
     catches: {}, // when and how often each dragon was caught (dragons.js)
     rocketBest: 0, // metres: how high your best rocket came (gamma.js)
     endlessDragons: false,
@@ -81,7 +96,7 @@ export function readProgress(player = null) {
         endlessDragons: !!p.endlessDragons,
         car: typeof p.car === 'string' ? p.car : 'cheese',
         // Saves from before the garages on the map: who may drive a car starts in it
-        ride: p.ride === 'bike' || p.ride === 'car' ? p.ride : p.license ? 'car' : 'bike',
+        ride: ['step', 'bike', 'scooter', 'fatbike', 'car'].includes(p.ride) ? p.ride : p.license ? 'car' : 'bike',
         flightPacks: Number.isFinite(p.flightPacks) ? p.flightPacks : 0,
         flightUsed: Number.isFinite(p.flightUsed) ? p.flightUsed : 0,
         quizDragons: Number.isFinite(p.quizDragons) ? p.quizDragons : 0,
@@ -114,11 +129,30 @@ export function saveProgress(p, player = null) {
 
 export function isUnlocked(progress, index) {
   if (MISSIONS[index].vehicle === 'car' && !progress.license) return false;
-  return index === 0 || !!progress.stars[MISSIONS[index - 1].id];
+  // With stars of its own too: from before the missions on foot and on the scooter were put in front
+  return index === 0 || !!progress.stars[MISSIONS[index].id] || !!progress.stars[MISSIONS[index - 1].id];
 }
 
-export function hasAllCyclingMissions(progress) {
-  return MISSIONS.filter((m) => m.vehicle === 'bike').every((m) => progress.stars[m.id]);
+export function ownsStep(progress) {
+  return !!progress.stars.groceries;
+}
+
+/** Earned at the library. Who has stars from further on had the bike already, before it had to be earned */
+export function ownsBike(progress) {
+  return !!progress.license || Object.keys(progress.stars).some((id) => id !== 'groceries');
+}
+
+/** Enough for the driving licence? (Not the first two missions: who has the bike from before those can do without) */
+export function hasLicenseMissions(progress) {
+  return MISSIONS.filter((m) => ['bike', 'scooter', 'fatbike'].includes(m.vehicle)).every((m) => progress.stars[m.id]);
+}
+
+export function ownsScooter(progress) {
+  return !!progress.stars.school;
+}
+
+export function ownsFatbike(progress) {
+  return !!progress.stars.drum;
 }
 
 /** Stars for a finishing time compared with the time the bell rings */

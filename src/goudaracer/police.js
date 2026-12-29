@@ -10,6 +10,7 @@ const CATCH_TIME = 1.0;
 const LOSE_DIST = 230;
 const LOSE_TIME = 6;
 const GIVE_UP = 70;
+const FASTER = 1.1; // than your scooter or bike
 
 export class Police {
   constructor(map, world, routes) {
@@ -53,6 +54,8 @@ export class Police {
       const angle = Math.atan2(player.y - hit.y, player.x - hit.x);
       const unit = new Vehicle(type, hit.x, hit.y, angle);
       if (unit.blocked(this.world, hit.x, hit.y, angle)) continue;
+      // Just a little faster than you, whether you are on the kick scooter or on the motor scooter
+      if (player.isBike) unit.spec = { ...unit.spec, maxSpeed: player.spec.maxSpeed * FASTER };
       unit.path = null;
       unit.repath = 0;
       unit.wp = 0;

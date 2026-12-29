@@ -76,6 +76,9 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 - [ ] **Collect and return**: round up runaway sheep or chickens into a pen.
 
 ## Customization and progression
+- [x] **Start on foot**: doing the groceries earns a kick scooter, a trip to the library on it
+  earns the bike, going to school by bike earns a motor scooter, and the drum lesson earns a fatbike with a song
+  of its own.
 - [x] **Garage**: unlock new cars, each handling a little differently: a race car, a monster truck and a bus that sails, bought with dragons. You change vehicle at the real garages of Gouda, on the map:
   walk in, and get into one of your own vehicles standing there.
 - [x] **A buddy that flies along**: the drone from the garage shows the way to any address, puts speed cameras to sleep
