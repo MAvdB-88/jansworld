@@ -44,7 +44,7 @@ export async function createRoom() {
 export class RaceClient {
   /**
    * handlers: room({ host, players }), error(reason), state(id) when a player's position comes in,
-   * status(connected)
+   * hit({ x, y, r }) when a player ran into you, status(connected)
    */
   constructor(code, name, vehicle, handlers = {}) {
     this.code = code;
@@ -160,6 +160,8 @@ export class RaceClient {
       track.points.push({ t: msg.t, x: msg.x, y: msg.y, a: msg.a, s: msg.s, d: msg.d, v: msg.v, h: msg.h || 0, w: msg.w || 0, at: now });
       if (track.points.length > KEEP) track.points.shift();
       this.handlers.state?.(msg.id);
+    } else if (msg.type === 'hit') {
+      this.handlers.hit?.(msg);
     } else if (msg.type === 'error') {
       this.closed = true;
       this.handlers.error?.(msg.reason);
@@ -170,14 +172,24 @@ export class RaceClient {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(msg));
   }
 
-  /** Call every frame while riding; sends your position (and in a race, the metres still to go) ten times a second */
-  update(dt, vehicle, left = 0) {
+  /** You ran into the other player: tells them how it changes their speed and turning, and at once where you are now */
+  sendHit(dvx, dvy, spin) {
+    const r = (n) => Math.round(n * 100) / 100;
+    this.send({ type: 'hit', x: r(dvx), y: r(dvy), r: r(spin) });
+    this.sendTimer = 0;
+  }
+
+  /**
+   * Call every frame while riding; sends your position (and in a race, the metres still to go) ten times a
+   * second. halted: you stand still in a menu, whatever your speed was
+   */
+  update(dt, vehicle, left = 0, halted = false) {
     this.vehicle = vehicle.type;
     this.sendTimer -= dt;
     if (this.sendTimer > 0) return;
     this.sendTimer = SEND_EVERY;
     const r = (n) => Math.round(n * 100) / 100;
-    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: r(vehicle.speed), d: Math.round(left), v: vehicle.type, h: r(vehicle.z), w: vehicle.look?.wings === undefined ? 0 : 1 });
+    this.send({ type: 'state', t: Math.round(performance.now()), x: r(vehicle.x), y: r(vehicle.y), a: r(vehicle.angle), s: halted ? 0 : r(vehicle.speed), d: Math.round(left), v: vehicle.type, h: r(vehicle.z), w: vehicle.look?.wings === undefined ? 0 : 1 });
   }
 
   /** Metres a player still had to go in their latest message, or null */
@@ -186,22 +198,27 @@ export class RaceClient {
     return pts?.length ? pts[pts.length - 1].d : null;
   }
 
-  /** Where a player is now (drawn slightly in the past), or null when they are not riding */
-  pose(id) {
+  /**
+   * Where a player is now, or null when they are not riding. By default slightly in the past, which is
+   * smoothest; with delay 0 (ms) it is a guess of where they are at this moment, for bumping into each other
+   */
+  pose(id, delay = DELAY) {
     const track = this.tracks.get(id);
     const pts = track?.points;
     if (!pts?.length) return null;
     const now = performance.now();
     if (now - pts[pts.length - 1].at > 3000) return null; // not riding (in a menu, or gone)
-    const t = now - track.offset - DELAY;
+    const t = now - track.offset - delay;
     let i = pts.length - 1;
     while (i > 0 && pts[i - 1].t > t) i--;
     const b = pts[i];
     const a = pts[i - 1];
     if (!a || t >= b.t) {
-      // No newer position yet: carry on for a moment along the last heading
+      // No newer position yet: carry on for a moment, through the same bend
       const ahead = Math.min(0.25, Math.max(0, (t - b.t) / 1000));
-      return { x: b.x + Math.cos(b.a) * b.s * ahead, y: b.y + Math.sin(b.a) * b.s * ahead, angle: b.a, speed: b.s, vehicle: b.v, z: b.h, winged: !!b.w };
+      const turn = a ? ((lerpAngle(a.a, b.a, 1) - a.a) / Math.max(0.05, (b.t - a.t) / 1000)) * ahead : 0;
+      const dir = b.a + turn / 2;
+      return { x: b.x + Math.cos(dir) * b.s * ahead, y: b.y + Math.sin(dir) * b.s * ahead, angle: b.a + turn, speed: b.s, vehicle: b.v, z: b.h, winged: !!b.w };
     }
     const k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1)));
     return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, angle: lerpAngle(a.a, b.a, k), speed: a.s + (b.s - a.s) * k, vehicle: b.v, z: a.h + (b.h - a.h) * k, winged: !!b.w };

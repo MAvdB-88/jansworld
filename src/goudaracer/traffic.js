@@ -1,13 +1,14 @@
 /**
  * Computer-driven cars. They follow the road graph on the right-hand side of the road, keep to one-way
- * streets, stop for red lights, queue behind each other and stop for the player. A crash knocks a car out of
- * its lane (see crash.js); it skids to a stop, then drives back into its lane.
+ * streets, stop for red lights, queue behind each other and stop for the player. They never drive into each
+ * other: a step that would end inside another car is not taken. A crash knocks a car out of its lane (see
+ * crash.js); it skids to a stop, then drives back into its lane.
  */
 
 import { F } from './map.js';
 import { drawVehicle, wrapAngle } from './vehicle.js';
 import { TERRAIN } from './render.js';
-import { collide, circleRow } from './crash.js';
+import { collide, circleRow, overlap } from './crash.js';
 
 const COLORS = ['#c8352c', '#2d6cc0', '#e8e8e8', '#2b2b2f', '#3f8f4a', '#8a8f96', '#d9822b', '#6b3fa0', '#1f8a8a', '#b8b0a0'];
 const TARGET_COUNT = 34;
@@ -27,6 +28,21 @@ const SKID = 7;
 const SPIN_DAMP = 1.5;
 const RETURN_SPEED = 1.6;
 const RETURN_TURN = 1.2;
+/** How fast cars that still touch after a crash move apart (m/s) */
+const EASE = 1;
+/** Room kept in front and behind when cars creep up to each other, and how much their sides may graze (m) */
+const NOSE_ROOM = 0.35;
+const GRAZE = 0.05;
+/** Over this many metres a car moves over to the right at the end of a one-way street */
+const KEEP_RIGHT = 14;
+/** Cars in each other's way at a junction: one backs up (m, m/s) and lets the other go first (s) */
+const BACK_UP = 3.5;
+const BACK_SPEED = 1.8;
+const YIELD = 2.5;
+/** Still stuck after this long (s): the car fades away (s), or is gone at once when out of sight (m from the player) */
+const JAM_TIME = 14;
+const FADE = 1;
+const OUT_OF_SIGHT = 85;
 
 export class Traffic {
   constructor(map, lights, world) {
@@ -44,7 +60,23 @@ export class Traffic {
   laneOffset(edge) {
     const w = edge.road.width;
     if (edge.road.flags & F.ONEWAY) return w > 6 ? w / 4 : 0;
-    return Math.min(w / 4, 1.8);
+    return Math.max(1, Math.min(w / 4, 1.8)); // at least enough for two cars to pass each other
+  }
+
+  /**
+   * How far right of the middle of the road a car drives now. Where a one-way street meets a two-way road it
+   * keeps right in good time, so it does not meet the oncoming cars head-on
+   */
+  offsetFor(car) {
+    const { edge } = car.route[0];
+    const off = this.laneOffset(edge);
+    if (!(edge.road.flags & F.ONEWAY)) return off;
+    const twoWay = (step) => step && !(step.edge.road.flags & F.ONEWAY);
+    const near = (d) => Math.max(0, Math.min(1, 1 - d / KEEP_RIGHT));
+    let result = off;
+    if (twoWay(car.from)) result += (this.laneOffset(car.from.edge) - off) * near(car.s);
+    if (twoWay(car.route[1])) result += (this.laneOffset(car.route[1].edge) - result) * near(edge.len - car.s);
+    return result;
   }
 
   speedFor(edge, car) {
@@ -103,6 +135,7 @@ export class Traffic {
       length: SIZES[type].length, width: SIZES[type].width,
       route: [{ edge: hit.edge, fwd }], s, speed: 0, temper: 0.8 + Math.random() * 0.25,
       x: hit.x, y: hit.y, angle: 0, waiting: 0, ignoreCars: 0, pause: 0,
+      jammed: 0, patience: 1 + Math.random() * 3, driven: 0, back: 0, yielding: 0, from: null, fade: 0,
       // Place in the lane (b...) and how far a crash knocked it out of there (k...), with speed and spin
       bx: hit.x, by: hit.y, ba: 0, kx: 0, ky: 0, ka: 0, kvx: 0, kvy: 0, kva: 0, knocked: false
     };
@@ -124,7 +157,7 @@ export class Traffic {
   placeCar(car, snap) {
     const { edge, fwd } = car.route[0];
     const p = this.map.travelPoint(edge, fwd, car.s);
-    const off = this.laneOffset(edge);
+    const off = this.offsetFor(car);
     const tx = p.x - p.dy * off;
     const ty = p.y + p.dx * off;
     if (snap) {
@@ -272,8 +305,9 @@ export class Traffic {
     const s = Math.sin(car.angle);
     let gap = Infinity;
     for (const o of obstacles) {
-      if (o === car) continue;
-      if (o.ai && car.ignoreCars > 0) continue;
+      if (o.ref === car) continue;
+      // Tired of waiting at a junction: squeeze past the cars that cross, but keep queueing behind the others
+      if (o.ref && car.ignoreCars > 0 && Math.cos(o.angle - car.angle) < 0.7) continue;
       const rx = o.x - car.x;
       const ry = o.y - car.y;
       const along = rx * c + ry * s;
@@ -287,16 +321,80 @@ export class Traffic {
         const v = Math.abs(Math.sin(o.angle - car.angle));
         [half, wide] = [half * u + wide * v, half * v + wide * u];
       }
-      if (side > wide + 1.0) continue;
+      if (side > wide + car.width / 2 + 0.1) continue;
       const d = along - car.length / 2 - half;
       if (d < gap) gap = d;
     }
     return gap;
   }
 
+  /** Where a car is, to put it back there when it cannot take its next step */
+  snapshot(car) {
+    const { s, x, y, angle, bx, by, ba, kx, ky, ka, knocked, from } = car;
+    return { s, x, y, angle, bx, by, ba, kx, ky, ka, knocked, from, route: car.route.slice() };
+  }
+
+  /** What the step from `before` to where the car is now took it into (or deeper into), or null */
+  ranInto(car, before, obstacles) {
+    // Both with some room in front, and the car itself: else two cars could eat up each other's room bit by bit
+    const deeper = (other, room) => {
+      const size = { length: car.length + room, width: car.width - GRAZE };
+      const depth = overlap({ x: car.x, y: car.y, angle: car.angle, ...size }, other);
+      return depth > 0 && depth > overlap({ x: before.x, y: before.y, angle: before.angle, ...size }, other) + 1e-6;
+    };
+    for (const o of obstacles) {
+      if (o.ref === car || o.angle === undefined) continue;
+      const reach = (car.length + o.length) / 2 + 2;
+      if (Math.abs(o.x - car.x) > reach || Math.abs(o.y - car.y) > reach) continue;
+      const other = { x: o.x, y: o.y, angle: o.angle, length: o.length, width: o.halfWidth * 2 - GRAZE };
+      if (deeper(other, NOSE_ROOM) || deeper(other, 0)) return o;
+    }
+    return null;
+  }
+
+  /** Stuck against another car: after a moment back up a little and let the other one go first */
+  solveJam(car, dt, blocker) {
+    if (blocker?.ref || car.back > 0 || car.yielding > 0) car.jammed += dt;
+    if (blocker) {
+      car.driven = 0;
+      if (car.back > 0) {
+        // Something behind it too
+        car.back = 0;
+        car.yielding = 0;
+      }
+    }
+    if (car.driven > 8) car.jammed = 0;
+    if (car.jammed === 0) {
+      car.patience = 1 + Math.random() * 3;
+    } else if (car.jammed > car.patience && blocker?.ref) {
+      car.back = BACK_UP;
+      car.patience = car.jammed + 2 + Math.random() * 4;
+    }
+    if (car.jammed > JAM_TIME) car.fade += dt;
+  }
+
+  /** Backs up along the way it came */
+  reverse(car, dt) {
+    const step = Math.min(car.back, BACK_SPEED * dt);
+    car.back -= step;
+    car.s -= step;
+    if (car.s < 0 && car.from) {
+      car.route.unshift(car.from);
+      car.s += car.from.edge.len;
+      car.from = null;
+    } else if (car.s < 0) {
+      car.s = 0;
+      car.back = 0;
+    }
+    if (car.back <= 0) car.yielding = YIELD;
+  }
+
   update(dt, player, extraObstacles) {
     // Keep enough cars around the player
-    this.cars = this.cars.filter((c) => Math.hypot(c.x - player.x, c.y - player.y) < DESPAWN && c.route.length);
+    this.cars = this.cars.filter((c) => {
+      const d = Math.hypot(c.x - player.x, c.y - player.y);
+      return d < DESPAWN && c.route.length && c.fade < FADE && !(c.jammed > JAM_TIME && d > OUT_OF_SIGHT);
+    });
     this.spawnTimer -= dt;
     if (this.cars.length < TARGET_COUNT && this.spawnTimer <= 0) {
       this.spawnTimer = 0.15;
@@ -304,7 +402,7 @@ export class Traffic {
     }
 
     const obstacles = [
-      ...this.cars.map((c) => ({ x: c.x, y: c.y, length: c.length, halfWidth: 1, ai: true, ref: c })),
+      ...this.cars.map((c) => ({ x: c.x, y: c.y, angle: c.angle, length: c.length, halfWidth: c.width / 2, ref: c })),
       ...extraObstacles
     ];
     obstacles.forEach((o) => {
@@ -313,6 +411,7 @@ export class Traffic {
 
     for (const car of this.cars) {
       car.dt = dt;
+      const before = this.snapshot(car);
       if (car.route.length < 2) {
         const last = car.route[car.route.length - 1];
         const next = this.chooseNext(last.edge, last.fwd);
@@ -343,10 +442,15 @@ export class Traffic {
         car.pause -= dt;
         vmax = 0;
       }
+      if (car.yielding > 0) {
+        car.yielding -= dt;
+        vmax = 0;
+      }
+      if (car.back > 0) vmax = 0;
 
       // Don't wait forever behind each other at junctions
       car.ignoreCars = Math.max(0, car.ignoreCars - dt);
-      if (car.speed < 0.3 && red === Infinity && car.pause <= 0) {
+      if (car.speed < 0.3 && red === Infinity && car.pause <= 0 && car.yielding <= 0) {
         car.waiting += dt;
         if (car.waiting > 5) {
           car.waiting = 0;
@@ -360,9 +464,11 @@ export class Traffic {
       else car.speed = Math.max(vmax, car.speed - 8 * dt);
 
       car.s += car.speed * dt;
+      car.driven += car.speed * dt;
+      if (car.back > 0) this.reverse(car, dt);
       while (car.route.length && car.s >= car.route[0].edge.len) {
         car.s -= car.route[0].edge.len;
-        car.route.shift();
+        car.from = car.route.shift();
         if (!car.route.length) break;
         if (car.route.length < 2) {
           const last = car.route[0];
@@ -372,19 +478,37 @@ export class Traffic {
       }
       if (car.knocked) this.settle(car, dt);
       if (car.squash) car.squash = Math.max(0, car.squash - dt / 1.6);
-      if (car.route.length) this.placeCar(car, false);
+      if (car.route.length) {
+        this.placeCar(car, false);
+        // Never into another car. (While it skids after a crash it does bump into them, see below)
+        const skidding = car.kvx || car.kvy || car.kva;
+        const blocker = skidding ? null : this.ranInto(car, before, obstacles);
+        if (blocker) {
+          Object.assign(car, before);
+          car.speed = 0;
+        }
+        this.solveJam(car, dt, blocker);
+      }
       if (car.obstacle) {
         car.obstacle.x = car.x;
         car.obstacle.y = car.y;
+        car.obstacle.angle = car.angle;
       }
     }
 
-    // A car skidding after a crash can run into other cars (a pile-up)
+    // A car that skids after a crash, or is pushed aside, can run into other cars (a pile-up)
     for (const car of this.cars) {
-      if (Math.abs(car.kvx) + Math.abs(car.kvy) < 1) continue;
+      if (!car.knocked) continue;
       for (const other of this.cars) {
         if (other === car || Math.abs(other.x - car.x) > 12 || Math.abs(other.y - car.y) > 12) continue;
         collide(this.body(car), this.body(other));
+        // The round shapes in crash.js miss the corners: ease those apart too
+        if (overlap(car, other) <= GRAZE) continue;
+        const d = Math.hypot(car.x - other.x, car.y - other.y) || 1;
+        const nx = ((car.x - other.x) / d) * EASE * dt;
+        const ny = ((car.y - other.y) / d) * EASE * dt;
+        this.shove(car, nx, ny);
+        this.shove(other, -nx, -ny);
       }
     }
   }
@@ -392,7 +516,9 @@ export class Traffic {
   draw(ctx, view, time) {
     for (const car of this.cars) {
       if (car.x < view.minX - 12 || car.x > view.maxX + 12 || car.y < view.minY - 12 || car.y > view.maxY + 12) continue;
+      ctx.globalAlpha = Math.max(0, 1 - car.fade / FADE);
       drawVehicle(ctx, car.type === 'ai' ? 'ai' : car.type, car.x, car.y, car.angle, { time, color: car.color, speed: car.speed, squash: car.squash });
+      ctx.globalAlpha = 1;
     }
   }
 }
