@@ -3,7 +3,7 @@
  * Bought cars are kept in progress.cars (saved in the cloud too); the car you drive is progress.car, and whether
  * you ride freely by step, bike, scooter, fatbike or car is progress.ride, both kept on this device only. The dragons earned are only
  * ever counted up: what you can still spend is that count minus the price of what you bought and what an angry
- * teacher took (progress.lostDragons).
+ * teacher took and a stolen Lamborghini that was bought again cost (progress.lostDragons).
  *
  * The drone buddy (buddy.js) flies along with every car and with the bike; it is kept in progress.cars as BUDDY.id.
  *
@@ -144,6 +144,15 @@ export function buyCar(progress, id) {
   if (!car || ownsCar(progress, id) || wallet(progress) < car.price) return false;
   progress.cars = [...(progress.cars || []), id];
   chooseRide(progress, id);
+  return true;
+}
+
+/** Buys a new Lamborghini when yours is stolen; returns true when it worked. The thief is gone then */
+export function buyStolenAgain(progress) {
+  if (!isStolen(progress) || wallet(progress) < LAMBORGHINI.price) return false;
+  loseDragons(progress, LAMBORGHINI.price);
+  progress.stolen = false;
+  chooseRide(progress, LAMBORGHINI.id);
   return true;
 }
 
