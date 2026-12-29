@@ -453,8 +453,9 @@ function showGarage(message = '') {
   const flies = hasFlyer(progress);
   const hasWings = ownsWings(progress);
   handlers.wings = () => {
-    if (hasWings) return;
-    if (!hasMonster) showGarage('🔒 Koop eerst een monstertruck, dan kunnen er vleugels op!');
+    if (hasWings && hasMonster) return;
+    if (hasWings) showGarage('🛩️ Je vleugels passen alleen op de gewone monstertruck. Koop die om te vliegen!');
+    else if (!hasMonster) showGarage('🔒 Koop eerst de gewone monstertruck, dan kunnen er vleugels op!');
     else if (buyWings(progress)) {
       sound.fanfare();
       storeProgress();
@@ -462,7 +463,8 @@ function showGarage(message = '') {
     } else showGarage(`Je hebt nog ${WINGS.price - coins} draken nodig voor de vleugels. Zoek ze op de kaart of haal sterren!`);
   };
   handlers.flight = () => {
-    if (!flies) showGarage('🔒 Koop eerst de vleugels, of een auto die uit zichzelf kan vliegen!');
+    if (!flies && hasWings) showGarage('🔒 Je vleugels passen alleen op de gewone monstertruck. Koop die eerst, of een auto die uit zichzelf kan vliegen!');
+    else if (!flies) showGarage('🔒 Koop eerst de vleugels, of een auto die uit zichzelf kan vliegen!');
     else if (buyFlight(progress)) {
       sound.chime();
       storeProgress();
@@ -479,7 +481,7 @@ function showGarage(message = '') {
     extra('wings', hasWings || canBuyWings, WINGS.emoji, WINGS.name, WINGS.text,
       hasWings ? '✅ Van jou' : `${canBuyWings ? 'Koop:' : '🔒'} ${WINGS.price} 🐉`) +
     extra('flight', flies && coins >= FLIGHT_PACK.price, '🛫', `${FLIGHT_PACK.metres} m vliegen`,
-      flies ? `Je kunt nog ${Math.ceil(flightLeft(progress))} m vliegen.` : 'Hiervoor heb je eerst vleugels nodig, of een auto die kan vliegen.',
+      flies ? `Je kunt nog ${Math.ceil(flightLeft(progress))} m vliegen.` : 'Hiervoor heb je eerst een monstertruck met vleugels nodig, of een auto die kan vliegen.',
       `${flies && coins >= FLIGHT_PACK.price ? 'Koop:' : '🔒'} ${FLIGHT_PACK.price} 🐉`);
   const hasBuddy = ownsBuddy(progress);
   handlers.buddy = () => {

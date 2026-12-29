@@ -7,10 +7,10 @@
  *
  * The drone buddy (buddy.js) flies along with every car and with the bike; it is kept in progress.cars as BUDDY.id.
  *
- * The monster trucks can get wings, which fit both. They are kept in progress.cars too, as WINGS.id. Some cars fly by
- * themselves (flies). Flight distance is bought in packs, and one comes with every car that flies by itself:
- * progress.flightPacks counts all packs ever bought and progress.flightUsed the metres ever flown, so that saves from
- * two devices can be combined.
+ * The monster truck can get wings; they do not fit the race monster truck, which never flies. They are kept in
+ * progress.cars too, as WINGS.id. Some cars fly by themselves (flies). Flight distance is bought in packs, and one
+ * comes with every car that flies by itself: progress.flightPacks counts all packs ever bought and
+ * progress.flightUsed the metres ever flown, so that saves from two devices can be combined.
  */
 
 import { dragonCount } from './dragons.js';
@@ -90,8 +90,8 @@ export const CARS = [
 ];
 
 export const WINGS = {
-  id: 'monster-wings', cars: ['monster', 'racemonster'], emoji: '🛩️', name: 'Vleugels', price: 250,
-  text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt!'
+  id: 'monster-wings', cars: ['monster'], emoji: '🛩️', name: 'Vleugels', price: 250,
+  text: 'Vlieg met je monstertruck over de huizen, en land waar je wilt! Passen niet op de race-monstertruck.'
 };
 /** The drone that flies along: see buddy.js */
 export const BUDDY = {
@@ -160,7 +160,7 @@ export function ownsWings(progress) {
   return ownsCar(progress, WINGS.id);
 }
 
-/** The monster truck to put wings on: the one you drive now, or else the one you have */
+/** The monster truck to put wings on, if you have it */
 export function truckForWings(progress) {
   const mine = WINGS.cars.filter((id) => ownsCar(progress, id));
   return mine.find((id) => id === progress.car) || mine[0] || null;
@@ -172,7 +172,7 @@ export const canFly = (progress, type) => CARS.some((c) => c.type === type && c.
 /** Have you anything that flies? */
 export const hasFlyer = (progress) => CARS.some((c) => ownsCar(progress, c.id) && canFly(progress, c.type));
 
-/** Buys the wings for the monster trucks; returns true when it worked */
+/** Buys the wings for the monster truck; returns true when it worked */
 export function buyWings(progress) {
   const truck = truckForWings(progress);
   if (ownsWings(progress) || !truck || wallet(progress) < WINGS.price) return false;
