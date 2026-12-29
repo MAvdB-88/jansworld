@@ -27,7 +27,7 @@ import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
   CARS, WINGS, BUDDY, FLIGHT_PACK, ownsCar, ownsWings, truckForWings, canFly, hasFlyer, ownsBuddy, wallet, walletText, buyCar, buyWings, buyBuddy, buyFlight,
-  flightLeft, useFlight, chosenCar, isStolen, loseDragons, WALK, STEP, BIKE, SCOOTER, FATBIKE, LAMBORGHINI, EARNED, chosenRide, chooseRide
+  flightLeft, useFlight, chosenCar, isStolen, buyStolenAgain, loseDragons, WALK, STEP, BIKE, SCOOTER, FATBIKE, LAMBORGHINI, EARNED, chosenRide, chooseRide
 } from './garage.js';
 import { GarageStops } from './garageStops.js';
 import { GarageHall } from './garageHall.js';
@@ -419,14 +419,19 @@ function showGarage(message = '') {
     const owned = ownsCar(progress, c.id);
     const stolen = c === LAMBORGHINI && isStolen(progress);
     const getIn = onTwoWheels(c.type) ? 'stap op' : 'stap in';
+    const tooFew = `Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor ${stolen ? 'een nieuwe' : 'de'} ${nameOf(c)}.`;
     let action;
-    if (stolen) action = '🕵️ Gestolen!';
+    if (stolen) action = coins >= c.price ? `🕵️ Gestolen! Koop opnieuw: ${c.price} 🐉` : `🕵️ Gestolen! 🔒 ${c.price} 🐉`;
     else if (owned) action = '✅ Van jou';
     else if (c.earn) action = `🔒 ${c.earn}`;
     else if (coins >= c.price) action = `Koop: ${c.price} 🐉`;
     else action = `🔒 ${c.price} 🐉`;
     handlers[`car-${c.id}`] = () => {
-      if (stolen) showGarage('🕵️ Je Lamborghini is gestolen! De dief rijdt ermee door de stad. Zet je auto ervoor, stap uit en pak hem terug!');
+      if (stolen && buyStolenAgain(progress)) {
+        sound.fanfare();
+        storeProgress();
+        showGarage(`🎉 Je hebt een nieuwe ${nameOf(c)}! Hij staat voor je klaar in de garage. Laat hem niet weer alleen!`);
+      } else if (stolen) showGarage(`🕵️ ${tooFew} Of pak hem gratis terug: zet je auto voor de dief, stap uit en druk op TERUGPAKKEN!`);
       else if (owned) showGarage(`${c.emoji} De ${nameOf(c)} staat hier in de garage. Loop erheen en ${getIn}!`);
       else if (c.earn) showGarage(`🔒 De ${nameOf(c)} verdien je met ${c.earn.toLowerCase()}!`);
       else if (buyCar(progress, c.id)) {
@@ -434,10 +439,10 @@ function showGarage(message = '') {
         storeProgress();
         showGarage(`🎉 Gekocht! De ${nameOf(c)} staat voor je klaar in de garage. Loop erheen en ${getIn}!`);
       } else {
-        showGarage(`Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor de ${nameOf(c)}. Zoek ze op de kaart of haal sterren!`);
+        showGarage(`${tooFew} Zoek ze op de kaart of haal sterren!`);
       }
     };
-    return `<button class="btn ${owned || (!c.earn && coins >= c.price) ? '' : 'locked'}" id="car-${c.id}">
+    return `<button class="btn ${(owned && !stolen) || (!c.earn && coins >= c.price) ? '' : 'locked'}" id="car-${c.id}">
       <span class="emoji">${c.emoji}</span>
       <span class="label">${c.name}<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">${c.text}</small></span>
       <span class="stars">${action}</span>
@@ -759,7 +764,7 @@ function tellAboutTheft() {
   if (!theft.news) return;
   theft.news = false;
   sound.alarm();
-  toast('🚨 Je Lamborghini is gestolen!<small>Zoek de dief 🕵️ op het kaartje. Haal een ander voertuig bij een garage, zet het voor de Lamborghini en pak hem terug!</small>', 7);
+  toast('🚨 Je Lamborghini is gestolen!<small>Zoek de dief 🕵️ op het kaartje. Haal een ander voertuig bij een garage, zet het voor de Lamborghini en pak hem terug. Of koop daar een nieuwe!</small>', 7);
 }
 
 function updateTheft(dt) {

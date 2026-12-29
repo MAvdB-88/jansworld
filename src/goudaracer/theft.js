@@ -2,7 +2,7 @@
  * The Lamborghini is stolen whenever you leave it alone: when you get out and go into a building, or walk far away.
  * (Drive it into a garage and it is safe.) From then on the thief drives it around among the traffic, never far from
  * you, and it is on the minimap. The thief stops for whatever stands in the road, so: block it, get out and take it
- * back. progress.stolen keeps it stolen on this device, also after a reload.
+ * back; or buy a new one in a garage (buyStolenAgain in garage.js). progress.stolen keeps it stolen on this device, also after a reload.
  */
 
 import { drawWalker } from './figures.js';
