@@ -58,6 +58,7 @@ import { RockWaves } from './guitarcar.js';
 import { morph } from './transformer.js';
 import { Lasers } from './lasers.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
+import '../ui/noZoom.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');

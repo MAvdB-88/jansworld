@@ -1,4 +1,5 @@
 import { h, openOverlay } from '../ui/dom.js';
+import '../ui/noZoom.js';
 import { ProgressManager } from '../ProgressManager.js';
 import { openLoginForm } from './loginForm.js';
 import { CloudSave } from '../goudaracer/cloudSave.js';
