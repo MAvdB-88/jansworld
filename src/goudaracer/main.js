@@ -1,7 +1,6 @@
 /**
- * GoudaRacer: a top-down racing game on the real streets of Gouda. You start on your bike and do
- * missions (school, drum lessons, scouting); finishing them earns your driving licence and the cheese
- * car. Traffic lights work, computer cars drive around, and breaking the traffic rules brings the police.
+ * GoudaRacer: a top-down racing game on the real streets of Gouda. You start on foot; missions
+ * earn you a kick scooter, a bike, a motor scooter, a fatbike, and then your driving licence and the cheese car. Traffic lights work, computer cars drive around, and breaking the traffic rules brings the police.
  */
 
 import { loadMap, F } from './map.js';
@@ -9,7 +8,8 @@ import { MapRenderer, TERRAIN } from './render.js';
 import { MapTiles } from './tiles.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
-import { Vehicle } from './vehicle.js';
+import { Theft } from './theft.js';
+import { Vehicle, onTwoWheels } from './vehicle.js';
 import { collide, touching } from './crash.js';
 import { Rules, offenceMessage } from './rules.js';
 import { SpeedCameras } from './cameras.js';
@@ -18,7 +18,7 @@ import { Input } from './input.js';
 import { ButtonFolder } from './buttonFolder.js';
 import { RouteService } from './routeService.js';
 import { ViewRotation } from './view.js';
-import { PLACES, MISSIONS, loadProgress, isUnlocked, hasAllCyclingMissions, starsFor } from './missions.js';
+import { PLACES, MISSIONS, loadProgress, isUnlocked, hasLicenseMissions, starsFor, ownsBike } from './missions.js';
 import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
@@ -27,7 +27,7 @@ import { Treasure } from './treasure.js';
 import { Emblems } from './emblems.js';
 import {
   CARS, WINGS, BUDDY, FLIGHT_PACK, ownsCar, ownsWings, ownsBuddy, wallet, walletText, buyCar, buyWings, buyBuddy, buyFlight,
-  flightLeft, useFlight, chosenCar, loseDragons, BIKE, chosenRide, chooseRide
+  flightLeft, useFlight, chosenCar, isStolen, loseDragons, WALK, STEP, BIKE, SCOOTER, FATBIKE, LAMBORGHINI, EARNED, chosenRide, chooseRide
 } from './garage.js';
 import { GarageStops } from './garageStops.js';
 import { GarageHall } from './garageHall.js';
@@ -44,6 +44,7 @@ import { drawWind, drawWindDial, windAngle } from './wind.js';
 import { Quiz } from './quiz.js';
 import { DrumLesson } from './drums.js';
 import { Gamma } from './gamma.js';
+import { SUPERMARKET, Supermarket } from './supermarket.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
 import { AddressBook, AddressDialog } from './addresses.js';
 import { People } from './people.js';
@@ -51,6 +52,7 @@ import { SPRINTS, LANDMARKS, RIVAL_NAME, Rival, sprintStars, nextSkill } from '.
 import { Together } from './together.js';
 import { POLICE_STATION, Strikes, stationDialog } from './station.js';
 import * as sound from './audio.js';
+import { prepareSong, setSong, songText } from './fatbikeSong.js';
 import { fullscreenEnabled, toggleFullscreen } from '../ui/fullscreen.js';
 
 const canvas = document.getElementById('game');
@@ -64,6 +66,9 @@ const CAUGHT_PENALTY = 20;
 const TEACHER_FINE = 5; // dragons you lose when an angry teacher catches you
 const CAUGHT_WAIT = 10; // seconds you stand still when the police catch you in a sprint (against Sem or a friend)
 const ARRIVE_DIST = 10;
+const STROLL = 0.66; // in town you walk at 12 km/h, slower than the scooter; inside you run
+// Average speed in m/s for the time of a mission, with traffic lights and turns
+const PACE = { walk: 2.2, step: 3.6, bike: 5.5, scooter: 7, fatbike: 7.5, car: 8 };
 
 let width = 0;
 let height = 0;
@@ -103,6 +108,7 @@ let renderer;
 let tiles;
 let lights;
 let traffic;
+let theft; // steals the Lamborghini when you leave it alone
 let rules;
 let cameras;
 let police;
@@ -118,6 +124,7 @@ let leaving = false; // braking to get out
 let jetty; // at the scouting, with the lelievlet
 let sailing = null; // sailing the lelievlet: { walker: you, when you came to the jetty on foot }
 let buildings = []; // the ones you can go into: { place, door (on the map), interior, hello, bell, told }
+let shop; // the supermarket of the first mission, like one of the buildings
 let trackOnMap; // the athletics track, drawn over the grass
 let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
@@ -160,6 +167,45 @@ const strikes = new Strikes(); // times pulled over while riding freely on your 
 function placePoint(place, vehicle = 'bike') {
   const p = map.project(place.lat, place.lon);
   return streetSpot(p.x, p.y, vehicle);
+}
+
+/** For walking: the pavement next to a spot on the street, or that spot when there is no room */
+function pavementSpot(s) {
+  const person = new Person(s.x, s.y, 0);
+  // On your own side of the street first, a little further on if need be
+  for (const sides of [[2, 3, 4], [-5, -6, -7]]) for (const along of [0, 4, -4, 8, -8, 12, -12]) {
+    for (const side of sides) {
+      const x = s.x + s.dx * along - s.dy * side;
+      const y = s.y + s.dy * along + s.dx * side;
+      if (!person.blocked(renderer, x, y, 0) && !map.edgesAt(x, y).some((e) => e.road.carOK)) return { ...s, x, y };
+    }
+  }
+  return s;
+}
+
+/** You, on or in this kind of vehicle, or on foot */
+const newPlayer = (type, x, y, angle) => (type === 'walker' ? new Person(x, y, angle) : new Vehicle(type, x, y, angle));
+
+/** Has it a bell? The motor scooter has a horn */
+const hasBell = (v) => v.isBike && v.type !== 'scooter';
+
+/** The sound of getting on or in */
+function soundOf(v) {
+  if (hasBell(v)) sound.bell();
+  else if (v.twoWheeled) sound.horn();
+  else sound.door();
+}
+
+/** What a scooter, bike or car is called on screen */
+function wordsFor({ type, isBike }) {
+  if (type === 'ducati') return { emoji: '🏍️', your: 'je Ducati', free: '🏍️ Vrij motorrijden' };
+  if (type === 'dragoncar') return { emoji: '🐲', your: 'je draakauto', free: '🐲 Vrij rijden' };
+  if (type === LAMBORGHINI.type) return { emoji: LAMBORGHINI.emoji, your: 'je Lamborghini', free: `${LAMBORGHINI.emoji} Vrij rijden` };
+  if (type === 'step') return { emoji: '🛴', your: 'je step', free: '🛴 Vrij steppen' };
+  if (type === 'scooter') return { emoji: '🛵', your: 'je scooter', free: '🛵 Vrij scooteren' };
+  if (type === 'fatbike') return { emoji: '🚴', your: 'je fatbike', free: '🚴 Vrij fatbiken' };
+  if (isBike) return { emoji: '🚲', your: 'je fiets', free: '🚲 Vrij fietsen' };
+  return { emoji: '🚗', your: 'je auto', free: `${chosenCar(progress).emoji} Vrij rijden` };
 }
 
 /** The nearest spot on a street for this vehicle, and which way the street goes there */
@@ -225,6 +271,9 @@ function hideDialog() {
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The name of a vehicle in a sentence */
+const nameOf = (c) => (c.brand ? c.name : c.name.toLowerCase());
+
 const starText = (n) => '⭐'.repeat(n) + '☆'.repeat(3 - n);
 
 // ---------- Saving ----------
@@ -261,6 +310,8 @@ function dragonBook() {
 
 // ---------- Menus ----------
 
+const canSprint = (sp) => (sp.vehicle === 'bike' ? ownsBike(progress) : progress.license);
+
 function showMenu() {
   mode = 'menu';
   inside = null;
@@ -277,10 +328,11 @@ function showMenu() {
       <span class="stars">${stars ? starText(stars) : open ? 'Nieuw!' : ''}</span>
     </button>`;
   };
-  const group = (vehicle, title) => `<h3 class="group">${title}</h3>` +
-    MISSIONS.filter((m) => m.vehicle === vehicle).map(missionButton).join('');
+  // In order, with a heading wherever you travel another way
+  const TITLES = { walk: '🚶 Te voet', step: '🛴 Op de step', bike: '🚲 Op de fiets', scooter: '🛵 Op de scooter', fatbike: '🚴 Op de fatbike', car: '🚗 Automissies' };
+  const missionList = MISSIONS.map((m, i) => (MISSIONS[i - 1]?.vehicle === m.vehicle ? '' : `<h3 class="group">${TITLES[m.vehicle]}</h3>`) + missionButton(m)).join('');
   const sprintButton = (sp, i) => {
-    const open = sp.vehicle === 'bike' || progress.license;
+    const open = canSprint(sp);
     const stars = progress.stars[sp.id] || 0;
     const from = LANDMARKS[sp.from];
     const to = LANDMARKS[sp.to];
@@ -290,17 +342,22 @@ function showMenu() {
       <span class="stars">${stars ? starText(stars) : open ? 'Nieuw!' : ''}</span>
     </button>`;
   };
-  const missionButtons = group('bike', '🚲 Fietsmissies') + group('car', '🚗 Automissies') +
+  const missionButtons = missionList +
     `<h3 class="group">🏁 Sprints tegen ${RIVAL_NAME}</h3>` + SPRINTS.map(sprintButton).join('');
   const license = progress.license
     ? '🪪 Je hebt je rijbewijs! De kaasauto staat klaar.'
-    : '🚲 Doe alle fietsmissies om je rijbewijs te halen.';
+    : ownsBike(progress) ? '🪪 Doe alle missies tot en met scouting om je rijbewijs te halen.'
+      : ownsCar(progress, STEP.id) ? '🛴 Je hebt een step! Ga ermee naar de bieb en verdien een fiets.'
+        : '🚶 Je begint te voet. Doe boodschappen en verdien een step!';
+  const needBike = () => {
+    document.querySelector('.license').textContent = '🔒 Eerst een fiets verdienen: doe de eerste twee missies!';
+  };
   const needLicense = () => {
-    document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle fietsmissies!';
+    document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle missies tot en met scouting!';
   };
   const handlers = {
     together: () => together.open(),
-    free: freeRide,
+    free: () => freeRide(),
     garage: () => {
       if (!progress.license) {
         needLicense();
@@ -312,13 +369,13 @@ function showMenu() {
   };
   const ride = chosenRide(progress);
   for (const sp of SPRINTS) {
-    handlers[sp.id] = () => (sp.vehicle === 'bike' || progress.license ? sprintBriefing(sp) : needLicense());
+    handlers[sp.id] = () => (canSprint(sp) ? sprintBriefing(sp) : sp.vehicle === 'bike' ? needBike() : needLicense());
   }
   MISSIONS.forEach((m, i) => {
     handlers[`m-${m.id}`] = () => {
       if (isUnlocked(progress, i)) briefing(m);
       else if (m.vehicle === 'car' && !progress.license) {
-        document.querySelector('.license').textContent = '🔒 Voor automissies heb je je rijbewijs nodig: doe eerst alle fietsmissies!';
+        document.querySelector('.license').textContent = '🔒 Voor automissies heb je je rijbewijs nodig: doe eerst alle missies tot en met scouting!';
       }
     };
   });
@@ -331,7 +388,7 @@ function showMenu() {
     : `<a class="btn small" id="login" href="${loginUrl('goudaracer')}">💾 Log in om je voortgang te bewaren</a>`}
     <button class="btn" id="together"><span class="emoji">👫</span><span class="label">Samen racen</span></button>
     ${missionButtons}
-    <button class="btn" id="free"><span class="emoji">${ride.emoji}</span><span class="label">${ride === BIKE ? 'Vrij fietsen door Gouda' : `Vrij rijden in de ${ride.name.toLowerCase()}`}</span></button>
+    <button class="btn" id="free"><span class="emoji">${ride.emoji}</span><span class="label">${ride.free || `Vrij rijden in de ${nameOf(ride)}`}</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Rij naar een garage<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">Daar koop of wissel je je voertuig</small></span><span class="stars">🐉 ${walletText(progress)}</span></button>
     <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
     <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL)</div>
@@ -344,23 +401,29 @@ function showGarage(message = '') {
   sound.setSiren(false);
   const coins = wallet(progress);
   const handlers = { back: rideOn };
-  const rows = [BIKE, ...CARS].map((c) => {
-    const owned = c === BIKE || ownsCar(progress, c.id);
+  const rows = [...EARNED, ...CARS].map((c) => {
+    const owned = ownsCar(progress, c.id);
+    const stolen = c === LAMBORGHINI && isStolen(progress);
+    const getIn = onTwoWheels(c.type) ? 'stap op' : 'stap in';
     let action;
-    if (owned) action = '✅ Van jou';
+    if (stolen) action = '🕵️ Gestolen!';
+    else if (owned) action = '✅ Van jou';
+    else if (c.earn) action = `🔒 ${c.earn}`;
     else if (coins >= c.price) action = `Koop: ${c.price} 🐉`;
     else action = `🔒 ${c.price} 🐉`;
     handlers[`car-${c.id}`] = () => {
-      if (owned) showGarage(`${c.emoji} De ${c.name.toLowerCase()} staat hier in de garage. Loop erheen en stap in!`);
+      if (stolen) showGarage('🕵️ Je Lamborghini is gestolen! De dief rijdt ermee door de stad. Zet je auto ervoor, stap uit en pak hem terug!');
+      else if (owned) showGarage(`${c.emoji} De ${nameOf(c)} staat hier in de garage. Loop erheen en ${getIn}!`);
+      else if (c.earn) showGarage(`🔒 De ${nameOf(c)} verdien je met ${c.earn.toLowerCase()}!`);
       else if (buyCar(progress, c.id)) {
         sound.fanfare();
         storeProgress();
-        showGarage(`🎉 Gekocht! De ${c.name.toLowerCase()} staat voor je klaar in de garage. Loop erheen en stap in!`);
+        showGarage(`🎉 Gekocht! De ${nameOf(c)} staat voor je klaar in de garage. Loop erheen en ${getIn}!`);
       } else {
-        showGarage(`Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor de ${c.name.toLowerCase()}. Zoek ze op de kaart of haal sterren!`);
+        showGarage(`Je hebt nog ${c.price - coins} ${c.price - coins === 1 ? 'draak' : 'draken'} nodig voor de ${nameOf(c)}. Zoek ze op de kaart of haal sterren!`);
       }
     };
-    return `<button class="btn ${owned || coins >= c.price ? '' : 'locked'}" id="car-${c.id}">
+    return `<button class="btn ${owned || (!c.earn && coins >= c.price) ? '' : 'locked'}" id="car-${c.id}">
       <span class="emoji">${c.emoji}</span>
       <span class="label">${c.name}<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">${c.text}</small></span>
       <span class="stars">${action}</span>
@@ -426,9 +489,9 @@ function showGarage(message = '') {
 /** What you can do inside a garage */
 const garageEvents = {
   take: (item) => {
-    if (item !== BIKE && !progress.license) {
+    if (!EARNED.includes(item) && !progress.license) {
       sound.beep();
-      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle fietsmissies, dan mag je hierin rijden.</small>', 3.5);
+      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle missies tot en met scouting, dan mag je hierin rijden.</small>', 3.5);
       return;
     }
     chooseRide(progress, item.id);
@@ -438,7 +501,7 @@ const garageEvents = {
   shop: () => {
     if (!progress.license) {
       sound.beep();
-      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle fietsmissies, dan mag je hier auto\'s kopen.</small>', 3.5);
+      toast('🔒 Eerst je rijbewijs halen!<small>Doe alle missies tot en met scouting, dan mag je hier auto\'s kopen.</small>', 3.5);
       return;
     }
     mode = 'paused';
@@ -460,8 +523,7 @@ function rideOut() {
     const { spot } = garage || garages.nearest(player);
     putInVehicle(type, spot.x, spot.y, Math.atan2(spot.dy, spot.dx));
   }
-  if (type === 'bike') sound.bell();
-  else sound.door();
+  soundOf(player);
   leaveGarage();
 }
 
@@ -475,6 +537,7 @@ function leaveGarage() {
   }
   rules.reset();
   $('mission-label').textContent = freeLabel();
+  tellAboutTheft();
 }
 
 /** The garage button: you walk in, and your vehicle waits until you come out */
@@ -572,7 +635,10 @@ function showFlightShop(message = '') {
 }
 
 /** How you travel, also while you are walking around: by bike or by car */
-const travel = () => ((parked || player).isBike ? 'bike' : 'car');
+const travel = () => {
+  const v = parked || player;
+  return v.isBike || v.onFoot ? 'bike' : 'car';
+};
 
 const STEP_IN = 3.2; // metres from the side of your vehicle
 
@@ -598,14 +664,16 @@ function updateSailing(dt) {
 function stepAction() {
   if (inside) return inside.action || null; // getting into a vehicle in the garage
   if (sailing) return jetty.canMoor(player) ? { icon: '⚓', label: 'AANLEGGEN', run: moor } : null;
+  if (theft.canTakeBack(player)) return { icon: '🕵️', label: 'TERUGPAKKEN', run: takeBack };
   if (canSail()) return { icon: '⛵', label: 'ZEILEN', run: goSailing };
   const building = player.onFoot && !mission && buildings.find((b) => b.door.near(player));
+  if (mission?.shop && shop.door.near(player)) return { icon: '🛒', label: 'NAAR BINNEN', run: () => goInside(shop) };
   if (building) return { icon: building.place.emoji, label: building.place.enter || 'NAAR BINNEN', run: () => goInside(building) };
   const atGamma = player.onFoot && !mission && gamma.action(player, enterGamma);
   if (atGamma) return atGamma;
-  if (player.onFoot) return canStepIn() ? { icon: parked.isBike ? '🚲' : '🚗', label: parked.isBike ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
+  if (player.onFoot) return canStepIn() ? { icon: wordsFor(parked).emoji, label: parked.twoWheeled ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn } : null;
   if (sprint || flight.state !== 'street') return null;
-  return { icon: '🚶', label: player.isBike ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
+  return { icon: '🚶', label: player.twoWheeled ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
 }
 
 /** Out of the vehicle, next to it. Called when it stands still */
@@ -637,9 +705,12 @@ function stepOut() {
   flight.recharge = recharge; // getting out does not give the drone new strength
   rules.reset();
   sound.door();
-  if (!localStorage.getItem('goudaracer.footHint')) {
+  if (theft.wants(parked) && !localStorage.getItem('goudaracer.theftHint')) {
+    localStorage.setItem('goudaracer.theftHint', '1');
+    toast('🕵️ Pas op voor dieven!<small>Loop niet ver weg van je Lamborghini, en ga niet naar binnen. In een garage staat hij wel veilig.</small>', 5);
+  } else if (!localStorage.getItem('goudaracer.footHint')) {
     localStorage.setItem('goudaracer.footHint', '1');
-    toast(`🚶 Je loopt!<small>Zwaai naar de mensen, en zoek draken op plekken waar je niet kunt rijden. ${parked.isBike ? 'Je fiets' : 'Je auto'} blijft hier staan.</small>`, 5);
+    toast(`🚶 Je loopt!<small>Zwaai naar de mensen, en zoek draken op plekken waar je niet kunt rijden. ${wordsFor(parked).your.replace('j', 'J')} blijft hier staan.</small>`, 5);
   }
 }
 
@@ -654,8 +725,51 @@ function stepIn() {
   flight.reset(player, hasWingsOn(player));
   flight.recharge = recharge;
   rules.reset();
-  if (player.isBike) sound.bell();
-  else sound.door();
+  soundOf(player);
+}
+
+// ---------- The thief of the Lamborghini ----------
+
+/** You left your parked vehicle alone: if it is the Lamborghini, it is gone */
+function leaveAlone() {
+  if (!theft.wants(parked)) return;
+  theft.steal(parked);
+  parked = null;
+  storeProgress();
+}
+
+/** You find out that it is stolen */
+function tellAboutTheft() {
+  if (!theft.news) return;
+  theft.news = false;
+  sound.alarm();
+  toast('🚨 Je Lamborghini is gestolen!<small>Zoek de dief 🕵️ op het kaartje. Haal een ander voertuig bij een garage, zet het voor de Lamborghini en pak hem terug!</small>', 7);
+}
+
+function updateTheft(dt) {
+  if (!sailing && player.onFoot && theft.tooFar(player, parked)) {
+    leaveAlone();
+    tellAboutTheft();
+  }
+  theft.update(dt, player, !sprint && (!mission || mission.vehicle === 'car'));
+  if (toastTimer > 0) return;
+  const tip = theft.tip(player);
+  if (tip === 'seen') toast('🕵️ Daar rijdt je Lamborghini!<small>Ga ervoor staan, dan moet de dief stoppen.</small>', 4);
+  else if (tip === 'blocked') toast('🛑 De dief staat stil!<small>Stap snel uit en druk op TERUGPAKKEN.</small>', 4);
+}
+
+/** Back in your own Lamborghini; what you came with goes to the garage */
+function takeBack() {
+  const { x, y, angle } = theft.takeBack(player);
+  const left = parked;
+  parked = null;
+  chooseRide(progress, LAMBORGHINI.id);
+  storeProgress();
+  takeOver(new Vehicle(LAMBORGHINI.type, x, y, angle));
+  player.passenger = !!mission?.passenger;
+  if (mission) $('mission-label').textContent = missionLabel(mission);
+  sound.fanfare();
+  toast(`🎉 Je hebt je Lamborghini terug!<small>De dief rent hard weg.${left ? ` ${wordsFor(left).your.replace('j', 'J')} staat weer in de garage.` : ''}</small>`, 4);
 }
 
 // ---------- Sailing at the scouting ----------
@@ -742,12 +856,13 @@ function goInside(building) {
   police.reset();
   sound.setSiren(false);
   bell();
+  leaveAlone();
   inside = interior;
   interior.enter();
 }
 
 function goOutside() {
-  const { door } = inside === gamma.store ? gamma : buildings.find((b) => b.interior === inside);
+  const { door } = inside === gamma.store ? gamma : [shop, ...buildings].find((b) => b.interior === inside);
   inside = null;
   const p = door.step;
   player.x = p.x;
@@ -758,7 +873,8 @@ function goOutside() {
   cam.y = p.y;
   rules.reset();
   storeProgress();
-  $('mission-label').textContent = freeLabel();
+  $('mission-label').textContent = mission ? missionLabel(mission) : freeLabel();
+  tellAboutTheft();
 }
 
 /** What a lesson needs: dragons to earn, and getting up when it is over */
@@ -776,6 +892,24 @@ const lessonDeps = {
 };
 const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
 const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
+
+/** In the supermarket: the mission ends when you have paid */
+const shopEvents = {
+  found: (item, complete) => {
+    sound.correct();
+    if (complete) toast('🎉 Je hebt alles!<small>Ga naar de kassa om te betalen.</small>', 4);
+    else toast(`👍 Je hebt ${item.name}!`, 1.6);
+  },
+  pay: () => finishMission(),
+  exit: goOutside
+};
+
+/** On the way to the groceries: here is the door */
+function tellAboutShop() {
+  if (shop.told || !shop.door.near(player, 14)) return;
+  shop.told = true;
+  toast('🛒 Hier is de supermarkt!<small>Loop naar de deur en druk op NAAR BINNEN.</small>', 4);
+}
 
 /** What happens inside a building with lessons; startLesson: when you sit down in your own class */
 const insideEvents = (place, startLesson) => ({
@@ -846,15 +980,16 @@ function tellAboutBuildings() {
   const building = buildings.find((b) => !b.told && b.door.near(player, 28));
   if (!building) return;
   building.told = true;
-  const { emoji, the, way = 'de deur' } = building.place;
-  toast(player.onFoot ? `${emoji} Loop naar ${way} van ${the} om naar binnen te gaan!`
-    : `${emoji} Hier is ${the}!<small>Stap uit en loop naar ${way}, dan kun je naar binnen.</small>`, 4);
+  const { emoji, the, gate = 'de deur' } = building.place;
+  toast(player.onFoot ? `${emoji} Loop naar ${gate} van ${the} om naar binnen te gaan!`
+    : `${emoji} Hier is ${the}!<small>Stap uit en loop naar ${gate}, dan kun je naar binnen.</small>`, 4);
 }
 
 function enterGamma() {
   police.reset();
   sound.setSiren(false);
   sound.door();
+  leaveAlone();
   inside = gamma.store;
   gamma.enter(parked);
 }
@@ -976,14 +1111,16 @@ function buddyEvent() {
   toast('😴 De flitspaal slaapt!<small>Je dronemaatje heeft hem in slaap gebracht. Hij kan je nu niet flitsen.</small>', 3.5);
 }
 
+const missionLabel = (m) => `${m.emoji} ${m.title}`;
+
 /** The label at the top when you are not in a mission or sprint */
 function freeLabel() {
   if (navigating) return `${navigating.emoji} ${navigating.name}`;
   if (toGarage) return `🔧 ${toGarage.name}`;
   if (sailing) return '⛵ Zeilen';
   if (player.onFoot) return '🚶 Te voet';
-  if (together.active) return together.label(travel());
-  return player.isBike ? '🚲 Vrij fietsen' : `${chosenCar(progress).emoji} Vrij rijden`;
+  if (together.active) return together.label(player.type);
+  return wordsFor(player).free;
 }
 
 /** Asking the drone for the way to an address */
@@ -1034,14 +1171,20 @@ function burnFlight(metres) {
 
 function briefing(m) {
   const index = MISSIONS.indexOf(m);
+  const [vehicleEmoji, tip] = {
+    walk: ['🚶', 'Volg de gele lijn op het kaartje. Je loopt de kant op die je schuift.'],
+    step: ['🛴', 'Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!'],
+    bike: ['🚲', 'Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!'],
+    scooter: ['🛵', 'Volg de gele lijn op het kaartje. Je scooter is snel: rem op tijd voor rood licht, anders komt de politie!'],
+    fatbike: ['🚴', 'Volg de gele lijn op het kaartje, en zing mee! Rem op tijd voor rood licht, anders komt de politie!'],
+    car: ['🚗', 'Volg de gele lijn op het kaartje. Let op rode stoplichten en de maximumsnelheid, anders komt de politie!']
+  }[m.vehicle];
   showDialog(`
     <div class="big">${m.emoji}</div>
     <h2>Missie ${index + 1}: ${m.title}</h2>
     <p>${m.intro}</p>
-    <p>${m.vehicle === 'car'
-      ? 'Volg de gele lijn op het kaartje. Let op rode stoplichten en de maximumsnelheid, anders komt de politie!'
-      : 'Volg de gele lijn op het kaartje. Stop voor rood licht, anders komt de politie!'}</p>
-    <button class="btn primary" id="go">Start! ${m.vehicle === 'car' ? '🚗' : '🚲'}</button>
+    <p>${tip}</p>
+    <button class="btn primary" id="go">Start! ${vehicleEmoji}</button>
     <button class="btn small" id="back">Terug</button>
   `, { go: () => start(m, m.vehicle), back: showMenu });
 }
@@ -1062,9 +1205,10 @@ function sprintBriefing(sp) {
 
 // ---------- Playing ----------
 
-/** Riding freely, on what you chose in the garage */
-function freeRide() {
-  start(null, chosenRide(progress) === BIKE ? 'bike' : 'car');
+/** Riding freely, on what you chose in the garage; on foot when you have nothing to ride on yet */
+function freeRide(from = null) {
+  const ride = chosenRide(progress);
+  start(null, CARS.includes(ride) ? 'car' : ride.id, from);
 }
 
 function start(m, vehicleType, fromPlace = null) {
@@ -1083,16 +1227,18 @@ function start(m, vehicleType, fromPlace = null) {
   navigating = null;
   toGarage = null;
   garage = null;
-  const from = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
-  // vehicleType is how you travel (bike or car); the car is the one you picked in the garage
-  const type = vehicleType === 'car' ? chosenCar(progress).type : 'bike';
-  player = new Vehicle(type, from.x, from.y, Math.atan2(from.dy, from.dx));
+  const street = placePoint(fromPlace || (m ? PLACES[m.from] : PLACES.home), vehicleType);
+  const from = vehicleType === 'walk' ? pavementSpot(street) : street;
+  // vehicleType is how you travel (walk, step, bike, scooter, fatbike or car); the car is the one you picked in the garage
+  const type = { walk: WALK.type, car: chosenCar(progress).type }[vehicleType] || vehicleType;
+  player = newPlayer(type, from.x, from.y, Math.atan2(from.dy, from.dx));
   player.passenger = !!m?.passenger;
   flight.reset(player, hasWingsOn(player));
   buddy.reset(player, takesBuddy());
   cam.x = player.x;
   cam.y = player.y;
   traffic.reset();
+  theft.reset();
   people.reset();
   police.reset();
   rules.reset();
@@ -1105,13 +1251,17 @@ function start(m, vehicleType, fromPlace = null) {
   target = null;
   if (m) {
     const to = PLACES[m.to];
-    const p = placePoint(to, vehicleType);
+    const p = m.shop ? shop.door.step : placePoint(to, vehicleType);
     target = { x: p.x, y: p.y, emoji: m.emoji, name: to.name };
+    if (m.shop) {
+      shop.interior.newList();
+      shop.told = false;
+    }
     const route = map.route(player.x, player.y, target.x, target.y, vehicleType);
     routeLine = route?.points || null;
     const length = route?.length ?? Math.hypot(target.x - player.x, target.y - player.y) * 1.4;
-    // Time until the bell rings: average speed with traffic lights and turns, plus a little extra
-    par = Math.round(length / (vehicleType === 'car' ? 8 : 5.5) + 25);
+    // Time until the bell rings, with a little extra
+    par = Math.round(length / PACE[vehicleType] + 25);
     // Face along the route
     if (routeLine) {
       for (let i = 2; i < routeLine.length; i += 2) {
@@ -1123,7 +1273,7 @@ function start(m, vehicleType, fromPlace = null) {
         }
       }
     }
-    $('mission-label').textContent = `${m.emoji} ${m.title}`;
+    $('mission-label').textContent = missionLabel(m);
     $('timer').classList.remove('hidden');
   } else {
     $('mission-label').textContent = freeLabel();
@@ -1141,6 +1291,8 @@ function start(m, vehicleType, fromPlace = null) {
     storeProgress();
   } else if (m) {
     toast(`Op naar ${target.name}!`, 3);
+  } else if (isStolen(progress)) {
+    toast('🕵️ Je Lamborghini is nog steeds gestolen!<small>De dief rijdt hier rond: kijk op het kaartje. Zet je auto ervoor en pak hem terug!</small>', 5);
   } else if (buddy.active && !localStorage.getItem('goudaracer.droneHint')) {
     localStorage.setItem('goudaracer.droneHint', '1');
     toast('🚁 Je dronemaatje vliegt mee!<small>📍 Vraag de weg naar een adres. 🪝 Laat je optillen, over een sloot of een smal bruggetje.</small>', 6);
@@ -1177,7 +1329,7 @@ function toPoliceStation() {
 
 /** You are in this vehicle now, at this place, with fresh traffic and people around you */
 function putInVehicle(type, x, y, angle) {
-  player = new Vehicle(type, x, y, angle);
+  player = newPlayer(type, x, y, angle);
   parked = null;
   leaving = false;
   sailing = null;
@@ -1341,7 +1493,7 @@ function finishSprint() {
   const next = SPRINTS[index + 1];
   const handlers = { menu: showMenu, again: () => startSprint(sp) };
   let nextButton = '';
-  if (next && (next.vehicle === 'bike' || progress.license)) {
+  if (next && canSprint(next)) {
     nextButton = `<button class="btn primary" id="next">Volgende sprint: ${next.title} 🏁</button>`;
     handlers.next = () => sprintBriefing(next);
   }
@@ -1366,11 +1518,13 @@ function finishMission() {
   const stars = starsFor(total, par);
   const m = mission;
   const before = dragonCount(progress).total;
+  const reward = !!m.reward && !ownsCar(progress, m.reward);
   progress.stars[m.id] = Math.max(progress.stars[m.id] || 0, stars);
   const earned = dragonCount(progress).total - before;
   const index = MISSIONS.indexOf(m);
-  const earnedLicense = !progress.license && hasAllCyclingMissions(progress);
+  const earnedLicense = !progress.license && hasLicenseMissions(progress);
   if (earnedLicense) progress.license = true;
+  if (reward && !progress.license) chooseRide(progress, m.reward); // it stands ready
   storeProgress();
   const next = MISSIONS[index + 1];
   const late = total > par;
@@ -1388,6 +1542,9 @@ function finishMission() {
   if (earnedLicense) {
     nextButton = '<button class="btn primary" id="license">Bekijk je beloning! 🎁</button>';
     handlers.license = showLicense;
+  } else if (reward) {
+    nextButton = '<button class="btn primary" id="reward">Bekijk je beloning! 🎁</button>';
+    handlers.reward = () => showReward(m);
   } else if (next) {
     nextButton = `<button class="btn primary" id="next">Volgende missie: ${next.title} ${next.emoji}</button>`;
     handlers.next = () => briefing(next);
@@ -1415,6 +1572,34 @@ function finishMission() {
   `, handlers);
 }
 
+/** The step, bike, scooter or fatbike you earned with a mission */
+function showReward(m) {
+  const next = MISSIONS[MISSIONS.indexOf(m) + 1];
+  const [ride, text] = {
+    step: [STEP, 'Nu hoef je niet meer te lopen: je step gaat wel 18 kilometer per uur!'],
+    bike: [BIKE, 'Je fiets is nog veel sneller dan je step. Nu kun je ook sprints doen tegen Snelle Sem!'],
+    scooter: [SCOOTER, 'Vroem! Je scooter gaat wel 45 kilometer per uur. Toeteren kan ook!'],
+    fatbike: [FATBIKE, 'Dikke banden en wel 50 kilometer per uur! En zodra je rijdt, klinkt er een liedje. Zing je mee? 🎵']
+  }[m.reward];
+  sound.fanfare();
+  showDialog(`
+    <div class="big">${ride.emoji}🎉</div>
+    <h2>Je hebt een ${ride.name.toLowerCase()} verdiend!</h2>
+    <p>${text}</p>
+    <button class="btn primary" id="next">Volgende missie: ${next.title} ${next.emoji}</button>
+    <button class="btn small" id="ride">${ride.free} ${ride.emoji}</button>
+    <button class="btn small" id="menu">Menu</button>
+  `, {
+    next: () => briefing(next),
+    ride: () => {
+      chooseRide(progress, ride.id);
+      storeProgress();
+      freeRide(PLACES[m.to]);
+    },
+    menu: showMenu
+  });
+}
+
 function showLicense() {
   const firstCar = MISSIONS.find((m) => m.vehicle === 'car');
   progress.licenseShown = true;
@@ -1423,13 +1608,13 @@ function showLicense() {
   sound.fanfare();
   showDialog(`
     <div class="big">🪪🚗</div>
-    <h2>Je hebt je rijbewijs!</h2>
-    <p>Goed gedaan! Je hebt alle fietsmissies gehaald. Nu mag je in de kaasauto door Gouda rijden.
+    <h2>Je hebt je rijbewijs, en de kaasauto is van jou!</h2>
+    <p>Goed gedaan! Je hebt alle missies tot en met scouting gehaald. Nu mag je in de kaasauto door Gouda rijden.
     Let op de maximumsnelheid en blijf van het fietspad af!</p>
     <button class="btn primary" id="first">Eerste automissie: ${firstCar.title} ${firstCar.emoji}</button>
     <button class="btn small" id="drive">Vrij rijden in de kaasauto 🧀🚗</button>
     <button class="btn small" id="menu">Menu</button>
-  `, { first: () => briefing(firstCar), drive: freeRide, menu: showMenu });
+  `, { first: () => briefing(firstCar), drive: () => freeRide(), menu: showMenu });
 }
 
 function pause() {
@@ -1446,7 +1631,7 @@ function pause() {
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
     ${flight.winged && !inside ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
     ${mission || sprint || inside || sailing || !progress.license ? '' : `<button class="btn small" id="to-garage">${toGarage ? '🔧 Stop met de weg wijzen' : '🔧 Wijs de weg naar een garage'}</button>`}
-    ${parked ? `<button class="btn small" id="to-vehicle">${parked.isBike ? '🚲 Terug naar je fiets' : '🚗 Terug naar je auto'}</button>` : ''}
+    ${parked ? `<button class="btn small" id="to-vehicle">${wordsFor(parked).emoji} Terug naar ${wordsFor(parked).your}</button>` : ''}
     <button class="btn small" id="menu">${duo ? 'Stoppen met racen' : 'Menu'}</button>
   `, {
     resume: () => {
@@ -1552,7 +1737,7 @@ input.bindHoldButton($('bell-btn'), () => {
     if (mode === 'play') people.greet(player);
     return;
   }
-  if (player?.isBike) sound.bell();
+  if (player && hasBell(player)) sound.bell();
   else if (sailing) sound.shipBell();
   else if (player?.afloat) sound.shipHorn();
   else sound.horn();
@@ -1633,7 +1818,7 @@ function update(dt) {
     frozen -= dt;
     flight.update(dt, { brake: true });
   } else {
-    const ctrl = player.onFoot ? input.walk(rotation.angle) : input.control(rotation.angle);
+    const ctrl = player.onFoot ? { ...input.walk(rotation.angle), speedFactor: STROLL } : input.control(rotation.angle);
     flight.update(dt, leaving ? { brake: true } : ctrl);
     if (leaving && flight.state !== 'street') leaving = false;
     else if (leaving && Math.abs(player.speed) < 0.5) stepOut();
@@ -1650,6 +1835,7 @@ function update(dt) {
   }
   traffic.update(dt, player, playerObstacles());
   people.update(dt, player, movers());
+  updateTheft(dt);
 
   // No traffic rules in the air, on roofs or on the water
   if (flight.state !== 'street' || player.afloat) rules.leaveRoad();
@@ -1680,6 +1866,7 @@ function update(dt) {
     toast('😅 De politie is je kwijt!', 3);
   }
   sound.setSiren(police.active);
+  if (mission?.shop) tellAboutShop();
   tellAboutBuildings();
   tellAboutScouting();
   tellAboutWind(dt);
@@ -1730,7 +1917,7 @@ function update(dt) {
         if (route && mode === 'play') routeLine = route.points;
       });
     }
-    if (mission && arrived()) finishMission();
+    if (mission && !mission.shop && arrived()) finishMission();
   }
 }
 
@@ -1900,6 +2087,7 @@ function drawMinimap() {
     ctx.strokeStyle = '#fff';
     ctx.stroke();
   }
+  theft.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, time);
   if (Math.floor(time * 4) % 2 === 0) {
     for (const u of police.units) {
       const [x, y] = toMini(u.x, u.y);
@@ -1918,7 +2106,7 @@ function drawMinimap() {
     ctx.font = '18px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(parked.isBike ? '🚲' : '🚗', cx + (x - cx) * k, cy + (y - cy) * k);
+    ctx.fillText(wordsFor(parked).emoji, cx + (x - cx) * k, cy + (y - cy) * k);
   }
   together.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS);
   // Player arrow
@@ -1964,7 +2152,7 @@ function draw(dt) {
   }
   // Camera: follow the player and look ahead; zoom out when driving fast
   const speed = Math.abs(player.speed);
-  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : sailing ? 1.15 : player.isBike ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
+  const wantZoom = flight.state === 'air' ? 0.5 : flight.lifted ? 0.8 : player.onFoot ? 1.5 : sailing ? 1.15 : player.isBike && player.spec.maxSpeed < 10 ? 1 : 1 - 0.45 * Math.max(0, Math.min(1, (speed - 5) / 17));
   cam.zoom += (wantZoom - cam.zoom) * Math.min(1, dt * 1.5);
   const scale = viewScale();
   const look = (player.isBike ? 1.2 : 1.0) * player.speed;
@@ -1984,6 +2172,7 @@ function draw(dt) {
   trackOnMap.draw(ctx, view);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   for (const { door } of buildings) door.draw(ctx, view, time, rotation.angle, player);
+  if (mission?.shop) shop.door.draw(ctx, view, time, rotation.angle, player);
   gamma.draw(ctx, view, time, rotation.angle, player);
   jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
   if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
@@ -1995,6 +2184,7 @@ function draw(dt) {
   cameras.draw(ctx, view, rotation.angle);
   people.draw(ctx, view, time, rotation.angle);
   traffic.draw(ctx, view, time);
+  theft.draw(ctx, time, rotation.angle);
   dragons.draw(ctx, view, time, rotation.angle);
   treasure.draw(ctx, view, time, rotation.angle);
   if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
@@ -2050,7 +2240,7 @@ function updateStepButton() {
   setText($('folder-btn').querySelector('[data-for="bell-btn"]'), bell);
   folder.show('reverse-btn', !player.onFoot);
   folder.show('brake-btn', !player.onFoot);
-  setText($('bell-label'), player.onFoot ? 'ZWAAI' : player.isBike || sailing ? 'BEL' : 'TOETER');
+  setText($('bell-label'), player.onFoot ? 'ZWAAI' : hasBell(player) || sailing ? 'BEL' : 'TOETER');
 }
 
 /** The buttons of the drone: lifting, with the metres or the seconds left, and (in the folder) asking for an address */
@@ -2067,6 +2257,20 @@ function updateDroneButtons() {
   left.classList.toggle('hidden', !up && !tired);
   setText(left, up ? `${Math.ceil(flight.liftLeft)} m` : `${Math.ceil(flight.recharge)} s`);
   left.classList.toggle('low', up && flight.liftLeft <= LIFT_METRES / 4);
+}
+
+let rolling = 0; // seconds left for the song to go on after you stop
+/** The song of the fatbike, with its words on the screen, as long as you ride */
+function updateSong(dt) {
+  const riding = mode === 'play' && !inside && player?.type === 'fatbike';
+  if (riding) prepareSong();
+  rolling = !riding ? 0 : Math.abs(player.speed) > 1 ? 1.5 : Math.max(0, rolling - dt);
+  setSong(rolling > 0);
+  const words = songText();
+  $('song').classList.toggle('hidden', !words);
+  if (!words) return;
+  setText($('song').children[0], words.sung);
+  setText($('song').children[1], words.rest);
 }
 
 let bellRung = false;
@@ -2128,6 +2332,7 @@ function frame(now) {
   update(dt);
   draw(dt);
   updateHud();
+  updateSong(dt);
   requestAnimationFrame(frame);
 }
 
@@ -2145,6 +2350,7 @@ async function init() {
   renderer = new MapRenderer(map);
   lights = new TrafficLights(map);
   traffic = new Traffic(map, lights, renderer);
+  theft = new Theft(progress, traffic);
   cameras = new SpeedCameras(map);
   rules = new Rules(map, lights, cameras);
   routes = new RouteService(map);
@@ -2160,6 +2366,10 @@ async function init() {
   garages = new GarageStops(map, garageSpot);
   trackOnMap = new TrackOnMap(map);
   garageHall = new GarageHall(progress, garageEvents);
+  shop = {
+    place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents), bell: sound.door,
+    hello: 'Zoek alles van je lijstje in de schappen. Betaal daarna bij de kassa.'
+  };
   buildings = [
     {
       place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, insideEvents(SCHOOL, () => quiz.start())), bell: sound.schoolBell,
@@ -2180,7 +2390,7 @@ async function init() {
     }
   ];
   const home = placePoint(PLACES.home);
-  player = new Vehicle('bike', home.x, home.y, Math.atan2(home.dy, home.dx));
+  player = newPlayer(chosenRide(progress).type, home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
   flight.reset(player, false);
   buddy = new Buddy(map, routes, cameras, buddyEvent);
@@ -2221,7 +2431,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage };
+    return { mode, player, parked, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
   }
 };
 

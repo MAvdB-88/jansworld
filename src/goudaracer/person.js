@@ -1,5 +1,5 @@
 /**
- * You on foot, after getting out of your bike or car. A Person takes the place of the vehicle as the player,
+ * You on foot: at the very start of the game, and after getting out of your bike or car. A Person takes the place of the vehicle as the player,
  * so it can be used everywhere a Vehicle can. You walk straight the way you push, and nobody can run you
  * over: a car that touches you makes you hop aside.
  */
@@ -21,12 +21,12 @@ export class Person extends Vehicle {
     if (this.hop <= 0 && Math.hypot(dvx, dvy) > 0.5) this.hop = HOP;
   }
 
-  /** ctrl as for a vehicle (from Input.walk): targetAngle is the way to walk, throttle how fast */
+  /** ctrl as for a vehicle (from Input.walk): targetAngle is the way to walk, throttle how fast; speedFactor: share of the top speed */
   update(dt, ctrl, world) {
     this.bumped += dt;
     this.hop = Math.max(0, this.hop - dt);
     const go = ctrl.targetAngle !== undefined && ctrl.throttle > 0.05;
-    const want = go ? this.spec.maxSpeed * Math.max(0.35, ctrl.throttle) : 0;
+    const want = go ? this.spec.maxSpeed * (ctrl.speedFactor ?? 1) * Math.max(0.35, ctrl.throttle) : 0;
     this.speed += Math.max(-ACCEL * dt, Math.min(ACCEL * dt, want - this.speed));
     if (go) {
       this.lastTurn = wrapAngle(ctrl.targetAngle - this.angle);

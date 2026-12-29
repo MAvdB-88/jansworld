@@ -18,7 +18,7 @@ const INK = '#2a2230';
 
 /** Where you go in on the map: at the end of the track near the cycle path, the shortest walk from the road */
 export const TRACK = {
-  name: 'Atletiekbaan AV Gouda', emoji: '🏃', the: 'de atletiekbaan', way: 'de poort', sign: '🏟️', enter: 'NAAR DE BAAN',
+  name: 'Atletiekbaan AV Gouda', emoji: '🏃', the: 'de atletiekbaan', gate: 'de poort', sign: '🏟️', enter: 'NAAR DE BAAN',
   lat: 52.0268021, lon: 4.6873464,
   angle: 0.42 // the way you walk out
 };

@@ -5,7 +5,7 @@
  */
 
 // Travel modes
-export const MODE = { car: 0, bike: 1, 'police-car': 2, 'police-bike': 3 };
+export const MODE = { car: 0, bike: 1, 'police-car': 2, 'police-bike': 3, walk: 3 }; // 3: both ways through one-way streets
 
 const CAR_OK = 1;
 const BIKE_OK = 2;
@@ -133,6 +133,20 @@ export function createRouter(g) {
 
   const edgePoint = (edge, k) => g.pts[g.ptsStart[edge] + k];
 
+  /** Straight along one edge, from one point on it to another */
+  const alongEdge = (start, end) => {
+    const fwd = end.along >= start.along;
+    const between = [];
+    const first = g.ptsStart[start.edge];
+    let d = 0;
+    for (let k = first; k < g.ptsStart[start.edge + 1]; k += 2) {
+      if (k > first) d += Math.hypot(g.pts[k] - g.pts[k - 2], g.pts[k + 1] - g.pts[k - 1]);
+      if (d > Math.min(start.along, end.along) && d < Math.max(start.along, end.along)) between.push([g.pts[k], g.pts[k + 1]]);
+    }
+    if (!fwd) between.reverse();
+    return { points: new Float32Array([start.x, start.y, ...between.flat(), end.x, end.y]), length: Math.abs(end.along - start.along) };
+  };
+
   return function route(modeName, start, end) {
     const mode = MODE[modeName] ?? 1;
     search++;
@@ -164,7 +178,9 @@ export function createRouter(g) {
     const toGoalB = g.edgeLen[end.edge] - end.along;
 
     let best = -1;
-    let bestCost = Infinity;
+    // On the same edge already, and allowed to go that way: no need to go by way of a junction, unless that is shorter
+    const direct = start.edge === end.edge && canTravel(sFlags, end.along >= start.along, mode);
+    let bestCost = direct ? Math.abs(end.along - start.along) : Infinity;
     let expanded = 0;
     while (heapSize && expanded < 200000) {
       const node = pop();
@@ -197,8 +213,7 @@ export function createRouter(g) {
       }
     }
     if (best < 0) {
-      if (start.edge !== end.edge) return null;
-      return { points: new Float32Array([start.x, start.y, end.x, end.y]), length: Math.abs(start.along - end.along) };
+      return start.edge === end.edge ? alongEdge(start, end) : null;
     }
 
     // Walk back from the goal to the start

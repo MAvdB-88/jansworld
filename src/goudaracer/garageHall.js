@@ -1,6 +1,6 @@
 /**
  * The inside of a garage: every vehicle has a bay of its own, and the ones you own are standing there. Walk up to
- * one and get in to ride out with it. An empty bay shows what that vehicle costs; the mechanic behind the counter
+ * one and get in to ride out with it. An empty bay shows what that vehicle costs (or the mission that earns it); the mechanic behind the counter
  * sells it (the shop in main.js). All garages on the map look the same inside. The bays follow from the list in
  * garage.js, so a new car gets one by itself.
  *
@@ -9,9 +9,9 @@
 
 import { Interior, text, plate } from './interior.js';
 import { drawWalker } from './figures.js';
-import { drawVehicle, roundRect, SPECS } from './vehicle.js';
+import { drawVehicle, roundRect, onTwoWheels, SPECS } from './vehicle.js';
 import { drawDrone } from './buddy.js';
-import { BIKE, CARS, WINGS, ownsCar, ownsWings, ownsBuddy } from './garage.js';
+import { EARNED, CARS, WINGS, ownsCar, hasCar, ownsWings, ownsBuddy } from './garage.js';
 
 const INK = '#2a2230';
 const WALL = 0.5;
@@ -27,7 +27,7 @@ const within = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 /** Puts the bays next to each other, and everything else around them */
 function layOut() {
   let x = WALL;
-  const bays = [BIKE, ...CARS].map((item) => {
+  const bays = [...EARNED, ...CARS].map((item) => {
     const { length, width } = SPECS[item.type];
     const w = Math.max(4, width + 2.6);
     const cx = x + w / 2;
@@ -71,8 +71,9 @@ export class GarageHall extends Interior {
     this.atCounter = false;
   }
 
+  /** Does it stand here? It does when it is yours, unless it is stolen */
   owns(item) {
-    return item === BIKE || ownsCar(this.progress, item.id);
+    return hasCar(this.progress, item.id);
   }
 
   solid(x, y) {
@@ -88,7 +89,7 @@ export class GarageHall extends Interior {
   get action() {
     if (!this.near || this.fade) return null;
     const { item } = this.near;
-    return { icon: item.emoji, label: item === BIKE ? 'OPSTAPPEN' : 'INSTAPPEN', run: () => this.events.take(item) };
+    return { icon: item.emoji, label: onTwoWheels(item.type) ? 'OPSTAPPEN' : 'INSTAPPEN', run: () => this.events.take(item) };
   }
 
   update(dt, ctrl) {
@@ -159,8 +160,9 @@ export class GarageHall extends Interior {
       ctx.strokeStyle = '#7d828c';
       ctx.stroke();
       ctx.setLineDash([]);
-      text(ctx, '🔒', cx, cy - 0.6, 1.4);
-      text(ctx, `${item.price} 🐉`, cx, cy + 1, 0.62);
+      const stolen = ownsCar(this.progress, item.id);
+      text(ctx, stolen ? '🕵️' : '🔒', cx, cy - 0.6, 1.4);
+      text(ctx, stolen ? 'Gestolen!' : item.earn || `${item.price} 🐉`, cx, cy + 1, 0.62);
     }
     plate(ctx, item.name, cx, bay.y + 0.75, mine ? '#ffffff' : '#d5d8dd', 0.6);
   }

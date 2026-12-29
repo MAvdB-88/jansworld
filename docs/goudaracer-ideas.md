@@ -21,6 +21,8 @@ GoudaRacer. Ticked items are in the game.
   A caught dragon is back after 10 minutes.
 - [ ] **Hidden shortcuts and secret areas**: breakable fences, tunnels. (Rooftop routes are in, for the monster truck with wings.)
 - [x] **Get out and walk**: leave your bike or car anywhere, walk around and wave at people.
+- [x] **A car that gets stolen**: leave the Lamborghini alone and a thief drives off with it. Find the thief on the minimap, block
+  the road, get out and take it back. (Ideas: other thieves, a reward for helping the police.)
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
@@ -76,6 +78,9 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 - [ ] **Collect and return**: round up runaway sheep or chickens into a pen.
 
 ## Customization and progression
+- [x] **Start on foot**: doing the groceries earns a kick scooter, a trip to the library on it
+  earns the bike, going to school by bike earns a motor scooter, and the drum lesson earns a fatbike with a song
+  of its own.
 - [x] **Garage**: unlock new cars, each handling a little differently: a race car, a monster truck and a bus that sails, bought with dragons. You change vehicle at the real garages of Gouda, on the map:
   walk in, and get into one of your own vehicles standing there.
 - [x] **A buddy that flies along**: the drone from the garage shows the way to any address, puts speed cameras to sleep

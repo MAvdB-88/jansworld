@@ -15,6 +15,9 @@ export function unlockAudio() {
   if (ctx.state === 'suspended') ctx.resume();
 }
 
+/** For music of its own (fatbikeSong.js): null until the first touch */
+export const context = () => ctx;
+
 function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;
@@ -78,6 +81,11 @@ export function sad() {
 export function correct() {
   tone(784, 0, 0.15, { type: 'triangle', volume: 0.14 });
   tone(1175, 0.12, 0.35, { type: 'triangle', volume: 0.14 });
+}
+
+/** The alarm of a car that is being stolen */
+export function alarm() {
+  for (let i = 0; i < 6; i++) tone(i % 2 ? 740 : 988, i * 0.16, 0.15, { type: 'square', volume: 0.05 });
 }
 
 /** A car door */
