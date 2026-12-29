@@ -106,7 +106,12 @@ const together = new Together({
   toast,
   name: () => cloud.playerName,
   car: () => chosenCar(progress),
-  vehicle: () => chosenRide(progress)
+  vehicle: () => chosenRide(progress),
+  hit: (dvx, dvy, spin) => {
+    if (mode !== 'play' || inside || player.z >= 2) return;
+    player.knock(dvx, dvy, spin);
+    if (Math.hypot(dvx, dvy) > 1.5) sound.bump();
+  }
 });
 
 // Game state
@@ -1852,7 +1857,8 @@ function playerObstacles() {
   if (onStreet()) list.push({ x: player.x, y: player.y, angle: player.angle, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
   if (parked) list.push({ x: parked.x, y: parked.y, angle: parked.angle, length: parked.spec.length, halfWidth: parked.spec.width / 2 });
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
-  if (rival) list.push({ x: rival.v.x, y: rival.v.y, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
+  if (mode === 'play') for (const v of together.onStreet) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
+  if (rival) list.push({ x: rival.v.x, y: rival.v.y, angle: rival.v.angle, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
   return list;
 }
 
@@ -1896,7 +1902,7 @@ function update(dt) {
     $('toast').classList.toggle('hidden', toastTimer <= 0);
   }
 
-  if (mode === 'play' || mode === 'paused') together.update(dt, player, sprint ? playerLeft : 0);
+  if (mode === 'play' || mode === 'paused') together.update(dt, player, renderer, sprint ? playerLeft : 0, mode === 'paused' || !!inside);
   if (mode !== 'play') {
     // The town keeps living behind the menus
     if (mode !== 'paused') {
@@ -1928,6 +1934,14 @@ function update(dt) {
   buddy.update(dt, player, flight);
   if (player.bumped === 0) sound.bump();
   if (onStreet()) collideWithTraffic(player);
+  if (together.bump(player, renderer) > 2.5) sound.bump();
+  // The other player does not see your traffic: it goes aside for them
+  for (const v of together.onStreet) {
+    for (const car of traffic.cars) {
+      if (Math.abs(car.x - v.x) > 12 || Math.abs(car.y - v.y) > 12) continue;
+      collide({ ...v.body(renderer), move: () => false, push: () => {} }, traffic.body(car));
+    }
+  }
   if (parked) collide(player.body(renderer), parkedBody());
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
   for (const u of onStreet() ? police.units : []) {

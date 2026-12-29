@@ -2,7 +2,7 @@
  * GoudaRacer race rooms: two players who share a 4-digit code ride in the same Gouda. Each room is one
  * Durable Object (RaceRoom), found by its code. The Pages Functions in functions/jansworld/api/goudaracer/race/
  * claim a room for a new code and pass the players' WebSocket connections to it. The room passes on where
- * each player is, starts races (the host picks a sprint) and collects the finish times; every device runs
+ * each player is and when they bump into each other, starts races (the host picks a sprint) and collects the finish times; every device runs
  * its own traffic, police and pedestrians, and times its own race from its own GO.
  *
  * Deploy: npx wrangler deploy --config workers/goudaracer-race/wrangler.toml
@@ -18,6 +18,7 @@ const SEAT_KEPT_MS = 60_000;
 const IDLE_MS = 15 * 60_000;
 const MAX_MESSAGE = 1024;
 const MAX_RACE_TIME = 3600; // seconds
+const MAX_HIT = 15; // m/s, and rad/s: the hardest knock a player can give the other
 
 const cleanName = (name) => String(name || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || 'Speler';
 const VEHICLES = ['step', 'bike', 'scooter', 'fatbike', 'car', 'dragoncar', 'racecar', 'ducati', 'lamborghini', 'monster', 'racemonster', 'guitarcar', 'transformer', 'dragon', 'walker', 'waterbus', 'lelievlet'];
@@ -116,6 +117,19 @@ export class RaceRoom extends DurableObject {
     }
   }
 
+  /** Sends a message to everyone but the player it came from */
+  passOn(from, message) {
+    const out = JSON.stringify(message);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === from) continue;
+      try {
+        ws.send(out);
+      } catch {
+        // closing
+      }
+    }
+  }
+
   async webSocketMessage(ws, data) {
     if (typeof data !== 'string' || data.length > MAX_MESSAGE) return;
     let msg;
@@ -128,19 +142,17 @@ export class RaceRoom extends DurableObject {
     if (!id) return;
     if (msg.type === 'state') {
       // Where this player is: pass it straight on to the others
-      const out = JSON.stringify({
+      this.passOn(ws, {
         type: 'state', id, t: +msg.t || 0, x: +msg.x || 0, y: +msg.y || 0, a: +msg.a || 0, s: +msg.s || 0, d: +msg.d || 0,
         v: VEHICLES.includes(msg.v) ? msg.v : 'bike',
         h: +msg.h || 0, w: msg.w ? 1 : 0 // height in metres, and whether it has wings
       });
-      for (const other of this.ctx.getWebSockets()) {
-        if (other === ws) continue;
-        try {
-          other.send(out);
-        } catch {
-          // closing
-        }
-      }
+      return;
+    }
+    if (msg.type === 'hit') {
+      // This player ran into the other one: how that changes the other's speed (x, y) and turning (r)
+      const limit = (n) => Math.max(-MAX_HIT, Math.min(MAX_HIT, +n || 0));
+      this.passOn(ws, { type: 'hit', id, x: limit(msg.x), y: limit(msg.y), r: limit(msg.r) });
       return;
     }
     const room = await this.load();
