@@ -52,3 +52,17 @@ export function drawWalker(ctx, look, stride = null) {
   ctx.fill();
   ctx.stroke();
 }
+
+/** Someone who rides on something, from above: shoulders and a helmet */
+export function drawHelmet(ctx, x, y, shirt, helmet) {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 0.06;
+  ctx.fillStyle = shirt;
+  ellipse(ctx, x, y, 0.3, 0.46);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x + 0.12, y, 0.27, 0, Math.PI * 2);
+  ctx.fillStyle = helmet;
+  ctx.fill();
+  ctx.stroke();
+}

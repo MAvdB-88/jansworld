@@ -279,8 +279,16 @@ export class Traffic {
       const along = rx * c + ry * s;
       if (along <= 0 || along > 35) continue;
       const side = Math.abs(-rx * s + ry * c);
-      if (side > (o.halfWidth || 1) + 1.0) continue;
-      const d = along - (car.length + (o.length || 4.3)) / 2;
+      let half = (o.length || 4.3) / 2;
+      let wide = o.halfWidth || 1;
+      if (o.angle !== undefined) {
+        // Standing across the road it is as wide as it is long
+        const u = Math.abs(Math.cos(o.angle - car.angle));
+        const v = Math.abs(Math.sin(o.angle - car.angle));
+        [half, wide] = [half * u + wide * v, half * v + wide * u];
+      }
+      if (side > wide + 1.0) continue;
+      const d = along - car.length / 2 - half;
       if (d < gap) gap = d;
     }
     return gap;

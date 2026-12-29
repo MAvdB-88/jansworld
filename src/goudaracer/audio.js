@@ -154,6 +154,21 @@ export function flames() {
   rush(0.1, 1.4, { from: 900, to: 350, volume: 0.22 });
 }
 
+/** The dragon breathes fire */
+export function fireBreath() {
+  rush(0, 1.1, { from: 500, to: 1300, volume: 0.3 });
+  rush(0.1, 1, { from: 1800, to: 500, volume: 0.15 });
+}
+
+/** The dragon roars: low and rough */
+export function roar() {
+  for (const [freq, volume] of [[118, 0.16], [87, 0.16], [59, 0.14]]) {
+    tone(freq * 0.8, 0, 0.18, { type: 'sawtooth', volume: volume * 0.6, endFreq: freq * 1.5 });
+    tone(freq * 1.5, 0.14, 1.1, { type: 'sawtooth', volume, endFreq: freq * 0.55 });
+  }
+  rush(0.05, 1.2, { from: 700, to: 180, volume: 0.4 });
+}
+
 /** The transformer changes: metal parts turning and clicking into place */
 export function transform() {
   [330, 262, 392, 294, 523].forEach((f, i) => tone(f, i * 0.11, 0.1, { type: 'square', volume: 0.06, endFreq: f * 1.5 }));
