@@ -31,7 +31,8 @@ GoudaRacer. Ticked items are in the game.
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan in `indoors/`, see CLAUDE.md.)
 - [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym) and the
   Chocoladefabriek (three floors, roof terraces) and the Garenspinnerij (theatre, steam engine, attic with a cable car)
-  and the Groenhovenbad (all its pools, the slide outside, a cellar). Next: Gamma, Jumbo and the garage hall
+  and the Groenhovenbad (all its pools, the slide outside, a cellar),
+  the Gamma and the Jumbo (real outline; the departments are made up). Next: the garage hall
 - [x] **A secret street**: through café Het Zonnetje in the Keizerstraat, with the right spell for the stone sun in its garden, to the
   Kaarslichtsteeg: shops of wizards (all of them animals), a bank with a cart ride to your vault, and money of its own. (Ideas: lessons at
   Toverschool Goudvonk when the holidays are over, brewing in your cauldron, letters by owl, a way to earn De Gierzwaluw.)

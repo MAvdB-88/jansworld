@@ -20,7 +20,7 @@ import { Ball, Player, match, goal, slide, seat, dressUp, scoreboard } from './g
 import { lamps, hanging } from './lesson.js';
 import {
   rim, roundRim, ring, lappers, bather, divingBoard, diveRings, rapids, bubbles, bucket, fountain, movableFloor, cabins, stand, startBlocks,
-  poolMicrophone, towel, parasol, underwater, pump, pipe, turboLever, duck
+  poolMicrophone, towel, parasol, underwater, pump, pipe, turboLever, shower, duck
 } from './poolThings.js';
 
 const LOOK = {
@@ -235,22 +235,7 @@ function groundFloor() {
   );
   f.greet(new Stander({ x: change.x + 1.3, y: change.y + 7.4, a: 0.4, look: someone(320), icon: '🧦', says: ['Waar is mijn andere sok?', 'Welk kluisje was het ook alweer?'] }));
   f.add(...toiletRow(toilet), sinks(toilet.x + 1.8, toilet.bottom - 0.6, 2));
-  for (const [v, side] of [[1.7, 1], [4, 1], [8, 1]]) f.add({
-    x: showers.x + 0.9 + (side > 0 ? 0 : 2), y: showers.y + v + 0.6, reach: 1.6, on: 0,
-    paint(ctx) { disc(ctx, 0, 0, 0.75, 'rgba(60,140,170,0.25)', 0); slab(ctx, -0.75, -0.16, 0.5, 0.32, 0.1, '#c9d3da', 0.05); },
-    update(dt, b) {
-      const under = Math.hypot(b.me.x - this.x, b.me.y - this.y) < 0.9;
-      if (under && this.on <= 0) b.events.sound.waterJet();
-      this.on = under ? 1 : Math.max(0, this.on - dt * 2);
-      if (under && Math.random() < dt * 20) b.burst(b.me.x, b.me.y, { n: 1, color: '#dff4ff', speed: 1.6, size: 0.3 });
-    },
-    over(ctx, b) {
-      if (this.on <= 0) return;
-      ctx.strokeStyle = 'rgba(190,235,255,0.9)';
-      ctx.lineWidth = 0.06;
-      for (let i = 0; i < 12; i++) { const t = (b.time * 3 + i * 0.31) % 1; const u = -0.5 + (i % 6) * 0.2; ctx.beginPath(); ctx.moveTo(u, -0.9 + t * 1.2); ctx.lineTo(u + 0.03, -0.65 + t * 1.2); ctx.stroke(); }
-    }
-  });
+  f.add(...[2.3, 4.6, 8.6].map((v) => shower(showers.x + 0.9, showers.y + v)));
   f.greet(new Stander({ x: showers.x + 0.9, y: showers.y + 9.8, a: 0, size: CHILD, look: bather(340, { shirt: '#f3c9a5' }), icon: '🎶', says: ['La la laaa! Ik zing altijd onder de douche.'] }));
   f.hang(group, 4.6, 5.4, coats(6, 9));
   f.add(bench(group.cx + 0.6, group.y + 2.3, 5), bench(group.right - 1, group.cy + 1, 0.7, 6), bench(group.x + 3, group.bottom - 1, 4), ...[[2, 3.4, '👟'], [4, 3.2, '🎒'], [5.6, 7, '🧦'], [3.4, 11.4, '👟'], [2, 10, '🩱']].map(([u, v, i]) => pic(group.x + u, group.y + v, i, 0.7)));

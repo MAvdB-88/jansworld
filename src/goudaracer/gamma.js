@@ -54,7 +54,7 @@ function markPath(ctx, seed, radius) {
 export class Gamma {
   /**
    * game: showDialog(html, handlers), toast(html, seconds), pause(), play(), exit() to go outside,
-   * best() and reward(dragons, metres) for the record and what you earn, sound
+   * best() and reward(dragons, metres) for the record and what you earn, sound, inside: what a building needs (indoors/building.js)
    */
   constructor(map, el, game) {
     this.game = game;
@@ -62,6 +62,8 @@ export class Gamma {
     this.door = new FrontDoor(map, PLACE);
     this.stage = new Stage(el);
     this.store = new GammaStore(this.state.have, {
+      ...game.inside,
+      waiting: () => this.state.ready,
       found: (material, complete) => this.found(material, complete),
       build: () => this.build(),
       exit: () => game.exit()
@@ -95,10 +97,7 @@ export class Gamma {
       return { icon: '🚀', label: 'LANCEREN', run: () => this.launch() };
     }
     if (!this.door.near(player)) return null;
-    return {
-      icon: '🔨', label: 'NAAR BINNEN',
-      run: rocket ? () => this.game.toast('🚀 Je raket staat al klaar!<small>Lanceer hem eerst. Hij staat hier op straat.</small>', 3) : enter
-    };
+    return { icon: '🔨', label: 'NAAR BINNEN', run: enter };
   }
 
   /** The first time you come past on a free ride; you can go in */
@@ -186,8 +185,8 @@ export class Gamma {
     this.parked = parked;
     this.told = true;
     this.store.enter();
-    this.game.toast(this.store.complete ? '🔨 Je hebt alles!<small>Ga naar de werkbank om je raket te bouwen.</small>'
-      : '🔨 Bouw een raket!<small>Zoek alles van je lijstje in de schappen.</small>', 4.5);
+    this.game.toast(this.rocket ? '🔨 De Gamma!<small>Je raket staat buiten klaar. Eerst nog even rondkijken?</small>' : this.store.complete ? '🔨 Je hebt alles!<small>Ga naar de werkbank om je raket te bouwen.</small>'
+      : '🔨 Bouw een raket!<small>Zoek alles van je lijstje. Vraag het personeel waar het ligt.</small>', 4.5);
   }
 
   found(material, complete) {
