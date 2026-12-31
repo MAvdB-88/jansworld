@@ -153,6 +153,10 @@ export function dragonValue(id) {
   return KINDS[String(id).split('-')[0]]?.value || 0;
 }
 
+/** How many dragons of each colour are hidden */
+export const HIDDEN = {};
+for (const [kind] of SPOTS) HIDDEN[kind] = (HIDDEN[kind] || 0) + 1;
+
 /** How often a dragon was caught */
 export function timesCaught(progress, id) {
   return progress.dragons.includes(id) ? progress.catches[id]?.n || 1 : 0;

@@ -53,14 +53,27 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   MediaPipe, on the device. Never store or send camera pictures, and keep the camera off outside a show. Keep
   `@mediapipe/tasks-vision` pinned at 0.10.21: newer versions (seen in 1.5.0) send usage metrics to Google. The
   model is `public/goudaracer/face_landmarker.task`. The camera only works over https or on localhost.
-- The books in GoudaRacer's library (`public/goudaracer/books.json`) are made by
-  `scripts/goudaracer/build-books.mjs`. Only add texts whose writer and translator both died more than 70 years ago.
+- The books in GoudaRacer's library (`public/goudaracer/books.json`, drawings in `books/`) are made by
+  `scripts/goudaracer/build-books.mjs`. Only add texts and drawings whose writer, translator and illustrator all died
+  more than 70 years ago.
+- The library reads aloud with the device's own Dutch voice (`readAloud.js`, `speechSynthesis`). `--mute-audio` may not
+  silence that voice: test it with a mock `speechSynthesis`.
+- The statistics screen "Mijn voortgang" (`src/stats/`) opens from the landing page and from both games, through
+  `showStats.js`. Jan's World is counted by `src/AliensTally.js` (`scene.tally`), saved by `functions/jansworld/api/stats.js`
+  and shown by `aliensStats.js`; its times come from the leaderboard.
+  What it shows of GoudaRacer is counted by `src/goudaracer/tally.js` (`tally.count`, `best`, `time`, `see`) and saved
+  with the progress. A new mission, vehicle, lesson or building: count it with `tally` and show it in
+  `src/stats/goudaracerStats.js`. The list of what there is to discover (`src/goudaracer/catalog.json`) is made by
+  `node scripts/goudaracer/build-catalog.mjs`: run it after `build-map.mjs` and `build-books.mjs`. The dragon egg
+  (`treasure.js`) is a secret: only show it to who has found it.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`.
 - Logging in and out happens only on the landing page, for all games together. All games share one origin, so
   they read the session from `localStorage` (`ProgressManager`). A game that wants the player to log in sends
   them to `loginUrl('<game>')` (`src/account.js`); the games it can return to are listed in
   `src/landing/main.js`. Progress that a game keeps on the device must be saved and cleared in `logout` there.
+- After a refresh Jan's World goes on in the same level or in the level builder (`src/levelResume.js`). New progress
+  inside a level must also be in `describeLevel()` and `restoreLevel()` there.
 - A new game gets its own `<name>/index.html`, an entry in `vite.config.js` and a tile on the landing page.
 
 ## Working with several agents at the same time

@@ -8,7 +8,7 @@ import { room } from './school.js';
 
 /** Where the front door is on the map: in the long wall along the Turfsingel */
 export const SPINNERIJ = {
-  name: 'Cultuurhuis de Garenspinnerij', emoji: '🎵', the: 'de Garenspinnerij',
+  id: 'spinnerij', name: 'Cultuurhuis de Garenspinnerij', emoji: '🎵', the: 'de Garenspinnerij',
   lat: 52.0082695, lon: 4.7050361,
   angle: -0.839, // the way you walk out of the door
   chased: (r) => `😡 Dit is ${r.lesson}, niet jouw les!<small>Rennen! De leraar komt achter je aan!</small>`,

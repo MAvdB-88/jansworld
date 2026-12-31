@@ -8,7 +8,7 @@ import { room } from './school.js';
 
 /** Where the front door is on the map: in the long wall on the side of the Klein Amerika */
 export const CHOCOLATE = {
-  name: 'Bibliotheek in de Chocoladefabriek', emoji: '🍫', the: 'de Chocoladefabriek',
+  id: 'chocolate', name: 'Bibliotheek in de Chocoladefabriek', emoji: '🍫', the: 'de Chocoladefabriek',
   lat: 52.0122931, lon: 4.7163028,
   angle: 3.058, // the way you walk out of the door
   chased: (r) => `🤫 Ssst! Dit is ${r.lesson}!<small>Rennen! Ze komen achter je aan!</small>`,

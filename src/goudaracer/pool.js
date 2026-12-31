@@ -13,7 +13,7 @@ import { roundRect } from './vehicle.js';
 
 /** Where the front door is on the map: in the east wall, at the end of the footpath */
 export const POOL = {
-  name: 'Groenhovenbad', emoji: '🏊', the: 'het zwembad',
+  id: 'pool', name: 'Groenhovenbad', emoji: '🏊', the: 'het zwembad',
   lat: 52.0238911, lon: 4.6894075,
   angle: 0 // the way you walk out of the door
 };
@@ -49,8 +49,8 @@ const POOL_PLAN = {
   }]
 };
 
-/** What happens in the pool, told with toasts and sounds. lose() takes dragons away and returns how many */
-export function poolEvents({ toast, sound, lose, exit }) {
+/** What happens in the pool, told with toasts and sounds. lose() takes dragons away and returns how many; tally counts it all */
+export function poolEvents({ toast, sound, tally, lose, exit }) {
   return {
     chased: (room) => {
       sound.whistle();
@@ -61,14 +61,20 @@ export function poolEvents({ toast, sound, lose, exit }) {
       sound.sad();
       toast(`😡 De ${room.guard} heeft je te pakken!${lost ? ` −${lost} ${lost === 1 ? 'draak' : 'draken'}` : ''}<small>Zwem maar in je eigen badje, met de glijbaan.</small>`, 4, 'police');
     },
-    escaped: () => toast('😅 Ontsnapt!', 2),
+    escaped: () => {
+      tally.count('teacherescaped');
+      toast('😅 Ontsnapt!', 2);
+    },
     welcome: (room, first) => {
       if (!first) return;
       sound.chime();
       toast('😊 Jouw badje!<small>Hier mag je zwemmen. Probeer de glijbaan ook eens!</small>', 4);
     },
     splash: () => sound.splash(),
-    slide: () => sound.fall(),
+    slide: () => {
+      tally.count('slides');
+      sound.fall();
+    },
     kick: () => sound.boing(),
     exit
   };

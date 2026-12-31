@@ -251,6 +251,11 @@ export function swish() {
   rush(0, 0.4, { from: 500, to: 2400, volume: 0.16 });
 }
 
+/** A page of a book turns over */
+export function page() {
+  rush(0, 0.32, { from: 1800, to: 4200, volume: 0.05 });
+}
+
 /** A part of the rocket clicks into place */
 export function snap() {
   tone(520, 0, 0.06, { type: 'square', volume: 0.07, endFreq: 760 });
@@ -277,6 +282,16 @@ export function sputter() {
 
 export function splash() {
   rush(0, 0.7, { from: 1800, to: 350, volume: 0.35 });
+}
+
+/** The water cannon of the fire engine, for a moment */
+export function waterJet() {
+  rush(0, 0.55, { from: 1500, to: 1000, volume: 0.13 });
+}
+
+/** A flame goes out: tsss */
+export function sizzle() {
+  rush(0, 0.9, { from: 5200, to: 2600, volume: 0.2 });
 }
 
 /** A sparkly run of notes: you found a dragon */
