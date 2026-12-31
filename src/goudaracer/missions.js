@@ -73,7 +73,7 @@ export function emptyProgress() {
     rocketBest: 0, // metres: how high your best rocket came (gamma.js)
     endlessDragons: false,
     flightPacks: 0, flightUsed: 0, // flight distance for the monster truck with wings (garage.js)
-    quizDragons: 0, lostDragons: 0, // won in the quiz at school, in the drum lesson, at the drama club and by eating cars with the shark truck, and lost to an angry teacher
+    quizDragons: 0, lostDragons: 0, // won in the quiz at school, in the drum lesson, at the drama club, on duty (duty.js) and by eating cars with the shark truck, and lost to an angry teacher
     runBest: 0, jumpBest: 0, putBest: 0, // records on the athletics track (athletics.js)
     sport: {}, // your level in each event there, kept on this device only
     rivalSkill: 0 // 0: not raced yet
