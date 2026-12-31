@@ -175,7 +175,8 @@ function placeDragons(map) {
   return SPOTS.map(([kind, lat, lon], i) => {
     counts[kind] = (counts[kind] || 0) + 1;
     const p = map.project(lat, lon);
-    return { id: `${kind}-${counts[kind]}`, kind, x: p.x, y: p.y, phase: (i * 2.399) % (Math.PI * 2) };
+    const level = map.nearestEdge(p.x, p.y, 6)?.edge.road.level || 0; // on a bridge, or in a tunnel
+    return { id: `${kind}-${counts[kind]}`, kind, x: p.x, y: p.y, level, phase: (i * 2.399) % (Math.PI * 2) };
   });
 }
 
@@ -341,8 +342,8 @@ export class Dragons {
     return null;
   }
 
-  /** Draws the dragons in view, upright when the map is turned (angle is the map's turn) */
-  draw(ctx, view, time, angle) {
+  /** Draws the dragons in view, upright when the map is turned (angle is the map's turn); shown: as in traffic.js */
+  draw(ctx, view, time, angle, shown = () => true) {
     // lift: metres up the screen, label: text above the dragon
     const sprite = (s, scale, alpha, lift = 0, label = '') => {
       ctx.save();
@@ -380,11 +381,12 @@ export class Dragons {
     };
     for (const s of this.spots) {
       if (s.x < view.minX - SIZE || s.x > view.maxX + SIZE || s.y < view.minY - SIZE || s.y > view.maxY + SIZE) continue;
-      if (this.isAway(s.id)) continue;
+      if (this.isAway(s.id) || !shown(s)) continue;
       sprite(s, 1, 1);
     }
     // Caught: the dragon grows, flies up and fades, with its worth above it
     for (const p of this.pops) {
+      if (!shown(p.spot)) continue;
       const k = p.t / 1.2;
       sprite(p.spot, 1 + k * 0.8, 1 - k, k * 6, `+${KINDS[p.spot.kind].value}`);
     }

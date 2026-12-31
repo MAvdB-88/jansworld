@@ -478,8 +478,15 @@ export class MapRenderer {
   }
 
   bucketAt(x, y) {
+    return this.buckets.get(this.chunkAt(x, y));
+  }
+
+  /** The chunk that a point is in, or -1 outside the map */
+  chunkAt(x, y) {
     const b = this.map.bounds;
-    return this.buckets.get(Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK));
+    const cx = Math.floor((x - b.minX) / CHUNK);
+    const cy = Math.floor((y - b.minY) / CHUNK);
+    return cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows ? -1 : cy * this.cols + cx;
   }
 
   /** Is there an entrance of a bridge or tunnel near a point? */

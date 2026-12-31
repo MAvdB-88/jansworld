@@ -1,11 +1,12 @@
 /**
  * Web Worker that paints the map tiles off the main thread, so driving fast through new parts of town never
- * stutters. Messages in: { type: 'init', url } once, then { key }. Out: { type: 'ready' } or
- * { type: 'failed' }, then for every key { key, bitmap, cells } (cells: the chunk's terrain for collisions).
+ * stutters. Messages in: { type: 'init', url } once, then { id, key, view } (tiles.js). Out: { type: 'ready' } or
+ * { type: 'failed' }, then for every tile { id, key, bitmap, cells } (cells: the chunk's terrain for collisions, only
+ * with the view from above).
  */
 
 import { loadMap } from './map.js';
-import { MapRenderer, TILE_PX } from './render.js';
+import { MapRenderer, TILE_PX, VIEW } from './render.js';
 
 let renderer = null;
 let canvas = null;
@@ -25,8 +26,13 @@ self.onmessage = (event) => {
     init(msg.url).catch(() => self.postMessage({ type: 'failed' }));
     return;
   }
-  renderer.paintTile(ctx, msg.key);
+  const { id, key, view } = msg;
+  renderer.paintTile(ctx, key, view);
   const bitmap = canvas.transferToImageBitmap();
-  const cells = renderer.terrainOf(msg.key).slice();
-  self.postMessage({ key: msg.key, bitmap, cells }, [bitmap, cells.buffer]);
+  if (view !== VIEW.ABOVE) {
+    self.postMessage({ id, key, bitmap }, [bitmap]);
+    return;
+  }
+  const cells = renderer.terrainOf(key).slice();
+  self.postMessage({ id, key, bitmap, cells }, [bitmap, cells.buffer]);
 };

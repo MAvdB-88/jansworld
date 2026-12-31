@@ -340,11 +340,15 @@ export class PoliceDuty extends Duty {
     ctx.stroke();
   }
 
+  /** The getaway car; shown: as in traffic.js */
+  drawCar(ctx, time, shown) {
+    if (this.crook && shown(this.crook.v)) this.crook.draw(ctx, time);
+  }
+
   /** The crook, over the traffic */
   drawOver(ctx, player, time, angle) {
     const { crook } = this;
     if (!crook) return;
-    crook.draw(ctx, time);
     const { x, y } = crook.v;
     if (this.arrest) this.drawArrest(ctx, player, time);
     if (this.arrested) return;

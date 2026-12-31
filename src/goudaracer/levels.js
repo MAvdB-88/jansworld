@@ -115,19 +115,19 @@ export class Levels {
     this.map = map;
     this.mouths = []; // { x, y, dx, dy: into the bridge or tunnel, left, right: metres to its edges, level, road, zone (list), apron, head, bbox }
     this.ramps = []; // { pts: from the mouth up to the ground, left, right, slim, mouth, bbox }
-    this.covers = []; // { over: the level it hides, outline, building, bbox }: see tiles.js
+    this.covers = []; // { over: the level it hides, outline, building, road: the bridge, tunnel or passage itself (not of a railway), bbox }: see below.js
     const structures = map.roads.filter((road) => road.level);
     for (const road of structures) this.addRoad(road);
     this.addJoints(structures);
     for (const road of structures) {
-      if (road.level < 0) this.addCover(-1, [strip(this.fromWall(road), edgesOf(road).left, edgesOf(road).right), ...road.outline.slice(1)]);
-      else if (road.flags & F.VIADUCT) this.addCover(0, road.outline);
+      if (road.level < 0) this.addCover(-1, [strip(this.fromWall(road), edgesOf(road).left, edgesOf(road).right), ...road.outline.slice(1)], road);
+      else if (road.flags & F.VIADUCT) this.addCover(0, road.outline, road);
     }
     for (const road of map.roads) {
       if (!(road.flags & F.PASSAGE)) continue;
       // Only the part of this that is in a building is under it
       road.outline = [strip(road.pts, halfWidth(road, -1) + 0.4, halfWidth(road, 1) + 0.4)];
-      this.addCover(0, road.outline, true);
+      this.addCover(0, road.outline, road, true);
     }
     for (const line of map.lines) {
       if (line.type !== 'rail' || !line.level) continue;
@@ -138,8 +138,8 @@ export class Levels {
     }
   }
 
-  addCover(over, outline, building = false) {
-    this.covers.push({ over, outline, building, bbox: boxOf(outline, 8) }); // (long vehicles are under it before their middle is)
+  addCover(over, outline, road = null, building = false) {
+    this.covers.push({ over, outline, road, building, bbox: boxOf(outline, 8) }); // (long vehicles are under it before their middle is)
   }
 
   /** The line of a tunnel from the wall over its entrance on */
