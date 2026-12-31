@@ -49,6 +49,12 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   `npx wrangler deploy --config workers/goudaracer-race/wrangler.toml`. To test locally, run that Worker with
   `npx wrangler dev --config workers/goudaracer-race/wrangler.toml` next to
   `npx wrangler pages dev dist --do RACE_ROOMS=RaceRoom@goudaracer-race`.
+- GoudaRacer's drama club Mirakel (`theatre.js`, `faceReader.js`, `emotions.js`) reads faces from the front camera with
+  MediaPipe, on the device. Never store or send camera pictures, and keep the camera off outside a show. Keep
+  `@mediapipe/tasks-vision` pinned at 0.10.21: newer versions (seen in 1.5.0) send usage metrics to Google. The
+  model is `public/goudaracer/face_landmarker.task`. The camera only works over https or on localhost.
+- The books in GoudaRacer's library (`public/goudaracer/books.json`) are made by
+  `scripts/goudaracer/build-books.mjs`. Only add texts whose writer and translator both died more than 70 years ago.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`.
 - Logging in and out happens only on the landing page, for all games together. All games share one origin, so
