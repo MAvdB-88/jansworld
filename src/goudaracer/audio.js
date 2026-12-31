@@ -18,7 +18,7 @@ export function unlockAudio() {
 /** For music of its own (fatbikeSong.js): null until the first touch */
 export const context = () => ctx;
 
-function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
+export function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;
   const osc = ctx.createOscillator();
@@ -125,7 +125,7 @@ export function boing() {
 }
 
 /** A burst of noise through a filter that slides from one pitch to another: wind and water */
-function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
+export function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
