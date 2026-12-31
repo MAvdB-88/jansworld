@@ -839,7 +839,10 @@ export class Interior {
 
   drawSign(ctx, r) {
     const y = r.side === 'top' ? 10.75 : 15.25;
-    plate(ctx, r.own ? `⭐ ${r.name}: ${this.words.sign}` : r.name, r.door.x + (r.own ? -3.9 : -2.4), y, r.own ? '#ffd23f' : '#ffffff', 0.72);
+    const words = r.own ? `⭐ ${r.name}: ${this.words.sign}` : r.name;
+    // Beside the door, never over it: a long sign moves away from the opening
+    const x = Math.min(r.door.x + (r.own ? -3.9 : -2.4), r.door.x - 0.3 - plateWidth(ctx, words, 0.72) / 2);
+    plate(ctx, words, x, y, r.own ? '#ffd23f' : '#ffffff', 0.72);
   }
 
   drawTeacher(ctx, t) {
@@ -889,10 +892,14 @@ function disc(ctx, x, y, radius, color) {
   ctx.stroke();
 }
 
+function plateWidth(ctx, s, size) {
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  return ctx.measureText(s).width + size;
+}
+
 /** Words on a small sign */
 export function plate(ctx, s, x, y, color, size) {
-  ctx.font = `800 ${size}px system-ui, sans-serif`;
-  const w = ctx.measureText(s).width + size;
+  const w = plateWidth(ctx, s, size);
   roundRect(ctx, x - w / 2, y - size * 0.75, w, size * 1.5, size * 0.4);
   ctx.fillStyle = color;
   ctx.fill();
