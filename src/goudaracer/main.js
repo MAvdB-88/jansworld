@@ -40,7 +40,8 @@ import { SCHOOL } from './school.js';
 import { schoolPlan } from './indoors/schoolPlan.js';
 import { Building } from './indoors/building.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
-import { CHOCOLATE, CHOCOLATE_PLAN } from './chocolate.js';
+import { CHOCOLATE } from './chocolate.js';
+import { chocolatePlan } from './indoors/chocolatePlan.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
 import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
@@ -3128,8 +3129,8 @@ async function init() {
     },
     {
       place: CHOCOLATE, door: new FrontDoor(map, CHOCOLATE), bell: sound.door,
-      interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
-      hello: 'Lees een boek aan een leestafel 📖, of neem de trap naar toneelclub Mirakel!'
+      interior: new Building(chocolatePlan, buildingEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
+      hello: 'Maak je eigen reep chocolade 🍫, lees een boek 📖, of ga met de lift naar toneelclub Mirakel!'
     },
     {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,

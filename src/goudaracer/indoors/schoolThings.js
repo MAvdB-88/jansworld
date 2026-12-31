@@ -390,7 +390,6 @@ export const catOwner = {
 
 const BALLS = 4;
 
-/** The game in the attic: three pyramids of tins and a golden one. room: where it is; the tins stand on the right */
 /** A glass marble with a twist of colour in it; every one is another colour */
 export function marble(ctx, t, time) {
   const hue = (t.x * 47 + t.y * 31) % 360;
@@ -416,6 +415,7 @@ export function marble(ctx, t, time) {
   disc(ctx, -0.13, -0.15, 0.08, 'rgba(255,255,255,0.95)', 0);
 }
 
+/** The game in the attic: three pyramids of tins and a golden one. room: where it is; the tins stand on the right */
 export function canThrow(floor, room) {
   const x = room.right - 2.1; // the tins
   const top = room.y + 3.2;

@@ -11,7 +11,8 @@ import { EMOTIONS } from '../goudaracer/emotions.js';
 import { SCHOOL } from '../goudaracer/school.js';
 import { schoolPlan } from '../goudaracer/indoors/schoolPlan.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from '../goudaracer/spinnerij.js';
-import { CHOCOLATE, CHOCOLATE_PLAN } from '../goudaracer/chocolate.js';
+import { CHOCOLATE } from '../goudaracer/chocolate.js';
+import { chocolatePlan } from '../goudaracer/indoors/chocolatePlan.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
 import { slug, treasureId } from '../goudaracer/tally.js';
 import { CELL, COLS, ROWS, LEFT, TOP, countCells, hasCell } from '../goudaracer/explored.js';
@@ -23,7 +24,7 @@ import catalog from '../goudaracer/catalog.json';
 const BUILDINGS = [
   { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: schoolPlan() },
   { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: SPINNERIJ_PLAN },
-  { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: CHOCOLATE_PLAN },
+  { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
   { id: 'pool', emoji: '🏊', name: 'Groenhovenbad' },
   { id: 'track', emoji: '🏟️', name: 'Atletiekbaan' },
   { id: 'shop', emoji: '🛒', name: 'Supermarkt' },
@@ -195,6 +196,9 @@ export function goudaracerSections(p, map) {
       [['⚽', 'Doelpunten', 'goals'], ['🏀', 'In de basket', 'baskets'], ['🥞', 'Pannenkoeken gebakken', 'pancakes'], ['🌋', 'Vulkaan laten uitbarsten', 'volcano'],
         ['📢', 'Iets omgeroepen', 'announced'], ['🐈', 'De kat teruggebracht', 'catfound'], ['👻', 'Een spook gezien', 'ghost']]
         .filter(([, , id]) => stat(id)).map(([emoji, label, id]) => row(emoji, label, times(stat(id))))),
+    group('🍫 In de Chocoladefabriek',
+      row('🍫', 'Repen gemaakt', number(stat('bars'))), row('🖨️', 'Posters gedrukt', number(stat('prints'))),
+      row('🎬', 'Voor het groene scherm gestaan', times(stat('greenscreen'))), row('🥽', 'VR-werelden leeggespeeld', number(stat('vr')))),
     group('🥁 Drumles',
       SONGS.map((s) => row(s.emoji, s.name, stars(Math.min(3, stat(`stars_${s.id}`))), { note: stat(`n_${s.id}`) ? `${times(stat(`n_${s.id}`))} gespeeld` : 'Nog niet gespeeld', off: !stat(`n_${s.id}`) })),
       row('🎯', 'Slagen raak', number(stat('drumhits'))),
