@@ -602,7 +602,8 @@ function showGarage(message = '') {
 }
 
 /** What you can do inside a garage */
-const garageEvents = {
+const garageEvents = () => ({
+  ...buildingEvents({ name: 'Garage' }, () => {}),
   take: (item) => {
     if (!EARNED.includes(item) && !progress.license) {
       sound.beep();
@@ -628,7 +629,7 @@ const garageEvents = {
     }, 300);
   },
   exit: leaveGarage
-};
+});
 
 /** Out of the garage, on what you chose there */
 function rideOut() {
@@ -3197,7 +3198,7 @@ async function init() {
   jetty = new Jetty(map);
   garages = new GarageStops(map, garageSpot);
   trackOnMap = new TrackOnMap(map);
-  garageHall = new GarageHall(progress, garageEvents);
+  garageHall = new GarageHall(progress, garageEvents());
   yachtInside = new YachtInside(yachtEvents, () => player.type === 'yacht');
   shop = {
     place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents()), bell: sound.door,
@@ -3235,6 +3236,7 @@ async function init() {
   ];
   for (const { place, interior } of buildings) interior.building = place.id;
   gamma.store.building = 'gamma';
+  garageHall.building = 'garage';
   const home = placePoint(PLACES.home);
   player = newPlayer(chosenRide(progress).type, home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);

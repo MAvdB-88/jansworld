@@ -13,8 +13,8 @@ import { text } from '../interior.js';
 import { Floor } from './floor.js';
 import { ADULT, CHILD, Stander, Wanderer, Sitter, Teacher, someone } from './folk.js';
 import {
-  disc, slab, pic, words, rug, table, chair, tableSet, sofa, armchair, beanbag, plant, bookcase, cupboard, counter, bench, computerDesk,
-  board, poster, painting, wallClock, drawings, bunting, sinks, toilets, tree, bush, bikeRack, piano, grandPiano, musicStand, speaker, INK
+  disc, slab, pic, words, rug, table, chair, tableSet, sofa, armchair, beanbag, plant, bookcase, cupboard, counter, bench,
+  board, poster, painting, wallClock, drawings, bunting, sinks, toilets, tree, bikeRack, piano, grandPiano, musicStand, speaker, INK
 } from './furniture.js';
 import { addLift, dressUp, drawMirrored, floorPiano, trampoline, seat } from './gadgets.js';
 import { classroom, hanging, lamps } from './lesson.js';
