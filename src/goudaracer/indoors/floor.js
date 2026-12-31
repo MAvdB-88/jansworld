@@ -114,7 +114,7 @@ export class Floor {
    * Things that stand on this floor. A thing: { x, y (its middle), a (turned, radians), box: [w, h] or r: what you
    * cannot walk through, reach: how far around (x, y) it is drawn, layer: 'floor', 'wall', 'stuff' or 'top',
    * paint(ctx): the picture that stays the same, draw(ctx, building): what moves, over(ctx, building): the same, but
-   * above the people, update(dt, building), spot: { r, icon, label, run(building, thing), when(building) } }
+   * above the people, far(ctx): what more you see of it from a floor upstairs, update(dt, building), spot: { r, icon, label, run(building, thing), when(building) } }
    */
   add(...things) {
     for (const t of things.flat(3)) {

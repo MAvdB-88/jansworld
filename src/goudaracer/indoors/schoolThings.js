@@ -391,6 +391,31 @@ export const catOwner = {
 const BALLS = 4;
 
 /** The game in the attic: three pyramids of tins and a golden one. room: where it is; the tins stand on the right */
+/** A glass marble with a twist of colour in it; every one is another colour */
+export function marble(ctx, t, time) {
+  const hue = (t.x * 47 + t.y * 31) % 360;
+  ctx.fillStyle = 'rgba(30,15,30,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(0.08, 0.36, 0.34, 0.14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  disc(ctx, 0, 0, 0.38, `hsl(${hue} 85% 82%)`, 0.05);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, 0.35, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.rotate(time * 0.8);
+  ctx.lineWidth = 0.13;
+  for (const [d, turn] of [[-0.12, 0], [0.12, 60]]) {
+    ctx.strokeStyle = `hsl(${hue + turn} 90% 48%)`;
+    ctx.beginPath();
+    ctx.moveTo(d, -0.4);
+    ctx.bezierCurveTo(d + 0.36, -0.12, d - 0.36, 0.12, d, 0.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+  disc(ctx, -0.13, -0.15, 0.08, 'rgba(255,255,255,0.95)', 0);
+}
+
 export function canThrow(floor, room) {
   const x = room.right - 2.1; // the tins
   const top = room.y + 3.2;
@@ -477,6 +502,7 @@ export function canThrow(floor, room) {
         Object.assign(b.me, { x: from.x, y: from.y, angle: 0, speed: 0 });
         let time = 0;
         b.act = {
+          look: [(from.x + x) / 2, from.y],
           action: { icon: '🥎', label: 'GOOI!', run: () => {
             if (t.ball || t.balls <= 0 || time < 0.3) return;
             t.ball = { t: 0, y: t.aim(b) };

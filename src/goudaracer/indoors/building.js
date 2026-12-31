@@ -3,11 +3,12 @@
  * people, and things to do. What never moves is painted once (stills.js); the rest is drawn every frame.
  *
  * A plan is { emoji, name, floors: [Floor], start: { level, x, y, a }, exit: { level, x, y, w, h }, stairs, lifts, words,
- * treasure: { icon, one, many }, lesson(room) }:
+ * treasure: { icon, one, many, draw }, lesson(room) }:
  * - stairs: { x, y, w, h, up: 'n', 'e', 's' or 'w', low: the level it starts from }. You walk up them for real: halfway you
  *   are on the next floor, in the same place.
  * - lifts: { x, y (its middle), w, h, levels }: rooms made by addLift().
- * - treasure: small things hidden all over the building (floor.treasures: [x, y]); each is found once, for a dragon.
+ * - treasure: small things hidden all over the building (floor.treasures: [x, y]); each is found once, for a dragon. With
+ *   draw(ctx, t, time) you draw them yourself; otherwise you see the icon.
  */
 
 import { TERRAIN } from '../render.js';
@@ -23,7 +24,7 @@ import { stills } from './stills.js';
 
 const INK = '#2a2230';
 const CELL = 0.5; // metres per cell of the distance field
-const SHORT = 16.5; // metres you see along the short side of the screen
+const SHORT = 18.5; // metres you see along the short side of the screen
 const SAFE_TIME = 3; // seconds nobody comes after you, after you were caught
 const FADE = 0.28;
 const DOOR_REACH = 1.9; // metres from which doors open
@@ -87,7 +88,7 @@ export class Building {
     if (!this.plan) this.open();
     const { start } = this.plan;
     this.me = new Person(start.x, start.y, start.a ?? -Math.PI / 2);
-    this.act = null; // what you are busy with, such as sliding: { update(dt, building, ctrl): true when it is over, draw, action }
+    this.act = null; // what you are busy with, such as sliding: { update(dt, building, ctrl): true when it is over, draw, action, look: [x, y] for the camera }
     this.ride = null; // what you push or stand on: { speed, draw(ctx) }
     this.treat = null; // in your hand: { icon, left }
     this.outfit = {};
@@ -499,7 +500,9 @@ export class Building {
 
   /** The part of a floor that never changes; box in metres */
   paint(ctx, box, floor = this.floor) {
-    paintSurface(ctx, box, floor.ground, floor.groundColors);
+    const level = this.plan.floors.indexOf(floor);
+    if (floor.ground === 'below' && level > 0) this.paintBelow(ctx, box, this.plan.floors[level - 1]);
+    else paintSurface(ctx, box, floor.ground, floor.groundColors);
     const seen = (t) => t.x + t.reach > box.x && t.x - t.reach < box.x + box.w && t.y + t.reach > box.y && t.y - t.reach < box.y + box.h;
     const layer = (name) => {
       for (const t of floor.things) {
@@ -544,6 +547,64 @@ export class Building {
     this.paintSigns(ctx, floor, box);
   }
 
+  /** What you see around a floor upstairs: the storey below, with its yard and trees, and roofs where there are rooms */
+  paintBelow(ctx, box, floor) {
+    const level = this.plan.floors.indexOf(floor);
+    if (floor.ground === 'below' && level > 0) this.paintBelow(ctx, box, this.plan.floors[level - 1]);
+    else paintSurface(ctx, box, floor.ground, floor.groundColors);
+    const part = (r, more = 0) => {
+      const x = Math.max(r.x - more, box.x - 1);
+      const y = Math.max(r.y - more, box.y - 1);
+      return { x, y, w: Math.min(r.right + more, box.x + box.w + 1) - x, h: Math.min(r.bottom + more, box.y + box.h + 1) - y };
+    };
+    const here = (r, more) => {
+      const p = part(r, more);
+      return p.w > 0 && p.h > 0;
+    };
+    const shape = (r, more = 0) => {
+      ctx.beginPath();
+      if (r.poly) r.poly.forEach((q, i) => (i ? ctx.lineTo(...q) : ctx.moveTo(...q)));
+      else ctx.rect(r.x - more, r.y - more, r.w + more * 2, r.h + more * 2);
+      ctx.closePath();
+    };
+    for (const r of floor.rooms) {
+      if (!r.outdoor || !here(r)) continue;
+      ctx.save();
+      shape(r);
+      ctx.clip();
+      paintSurface(ctx, part(r), r.surface, r.colors);
+      ctx.restore();
+    }
+    for (const name of ['ground', 'floor', 'stuff', 'top']) {
+      for (const t of floor.things) {
+        if (t.layer !== name || !t.paint || t.x + t.reach < box.x || t.x - t.reach > box.x + box.w || t.y + t.reach < box.y || t.y - t.reach > box.y + box.h) continue;
+        const r = floor.roomAt(t.x, t.y);
+        if (r && !r.outdoor) continue;
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        if (t.a) ctx.rotate(t.a);
+        t.paint(ctx, t);
+        t.far?.(ctx);
+        ctx.restore();
+      }
+    }
+    const roofs = floor.rooms.filter((r) => !r.outdoor && !r.see && here(r, 1));
+    ctx.fillStyle = 'rgba(20,20,40,0.22)';
+    for (const r of roofs) ctx.fillRect(r.x + 0.5, r.y + 0.7, r.w + 0.7, r.h + 0.7);
+    ctx.fillStyle = ctx.strokeStyle = INK;
+    ctx.lineWidth = 0.9;
+    for (const r of roofs) shape(r, 0.42), ctx.fill(), r.poly && ctx.stroke();
+    for (const r of roofs) {
+      ctx.save();
+      shape(r, 0.34);
+      ctx.clip();
+      paintSurface(ctx, part(r, 0.34), 'roof', [r.roof || floor.roof || '#8d8f98']);
+      ctx.restore();
+    }
+    ctx.fillStyle = 'rgba(196,222,240,0.42)'; // the air in between
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+  }
+
   /** The names of the rooms, next to their doors */
   paintSigns(ctx, floor, box) {
     for (const r of floor.rooms) {
@@ -554,7 +615,9 @@ export class Building {
       const d = floor.doors.find((o) => (o.dir === 'h' ? (Math.abs(o.y - r.y) < 0.1 || Math.abs(o.y - r.bottom) < 0.1) && o.x > r.x && o.x < r.right
         : (Math.abs(o.x - r.x) < 0.1 || Math.abs(o.x - r.right) < 0.1) && o.y > r.y && o.y < r.bottom) && o.sign !== false);
       if (!d) continue;
-      let x = d.x + (r.signLeft ? -1 : 1) * (d.w / 2 + 0.35 + wide / 2);
+      // On the side of the door where most of the room itself is, so it does not hang on the neighbour's wall
+      const left = r.signLeft ?? (d.dir === 'h' && d.x + d.w / 2 + wide + 0.5 > r.right && d.x > r.cx);
+      let x = d.x + (left ? -1 : 1) * (d.w / 2 + 0.35 + wide / 2);
       let y = d.dir === 'h' ? (Math.abs(d.y - r.bottom) < 0.1 ? d.y + 0.15 + FACE * 0.45 : d.y - 0.62) : d.y - d.w / 2 - 0.55;
       if (d.dir === 'v') x = d.x + (Math.abs(d.x - r.x) < 0.1 ? -1 : 1) * (wide / 2 + 0.35);
       if (r.signAt) [x, y] = [r.x + r.signAt[0], r.y + r.signAt[1]];
@@ -576,7 +639,8 @@ export class Building {
       const pad = 3;
       return size + pad * 2 <= half * 2 ? size / 2 : clamp(p, half - pad, size + pad - half);
     };
-    const want = { x: along(me.x, floor.width, W), y: along(me.y, floor.height, H) };
+    const [ex, ey] = this.act?.look || [me.x, me.y];
+    const want = { x: along(ex, floor.width, W), y: along(ey, floor.height, H) };
     this.cam ||= want;
     const k = Math.min(1, dt * 7);
     this.cam = { x: this.cam.x + (want.x - this.cam.x) * k, y: this.cam.y + (want.y - this.cam.y) * k };
@@ -624,7 +688,7 @@ export class Building {
     this.drawPuffs(ctx);
     for (const p of people) p.over(ctx, this);
     this.drawSpots(ctx, [...things, ...people]);
-    for (const p of people) if (p.talk > 0) this.bubble(ctx, p.words, p.x, p.y - 1.75, view);
+    for (const p of people) if (p.talk > 0) this.bubble(ctx, p.words, p, view);
   }
 
   /** Light that plays on the water */
@@ -693,7 +757,15 @@ export class Building {
     ctx.beginPath();
     ctx.arc(t.x, t.y, 0.62 + beat * 0.08, 0, Math.PI * 2);
     ctx.fill();
-    text(ctx, this.plan.treasure.icon, t.x, t.y - 0.08 - Math.abs(beat) * 0.1, 0.8);
+    const { icon, draw } = this.plan.treasure;
+    if (!draw) {
+      text(ctx, icon, t.x, t.y - 0.08 - Math.abs(beat) * 0.1, 0.8);
+      return;
+    }
+    ctx.save();
+    ctx.translate(t.x, t.y - 0.05 - Math.abs(beat) * 0.08);
+    draw(ctx, t, this.time);
+    ctx.restore();
   }
 
   /**
@@ -788,16 +860,20 @@ export class Building {
     if (chair && !this.seated) text(ctx, '👇', chair.x, chair.y - 1.5 - Math.abs(Math.sin(this.time * 3)) * 0.4, 1.1);
   }
 
-  /** What somebody says, always on the screen */
-  bubble(ctx, words, x, y, view) {
-    const size = 0.62;
+  /** What somebody says: above their head, or below their feet when you stand there. Always on the screen */
+  bubble(ctx, words, who, view) {
+    const size = 0.52;
     const half = plateWidth(ctx, words, size) / 2;
-    const at = clamp(x, view.x + half + 0.3, view.x + view.w - half - 0.3);
+    const at = clamp(who.x, view.x + half + 0.3, view.x + view.w - half - 0.3);
+    const { me } = this;
+    const covers = me.y < who.y - 0.3 && me.y > who.y - 2.9 && Math.abs(me.x - at) < half + 0.7;
+    const way = covers ? 1 : -1;
+    const y = who.y + way * 1.65;
     ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.moveTo(x - 0.3, y + 0.35);
-    ctx.lineTo(x + 0.3, y + 0.35);
-    ctx.lineTo(x, y + 0.9);
+    ctx.moveTo(who.x - 0.26, y - way * 0.3);
+    ctx.lineTo(who.x + 0.26, y - way * 0.3);
+    ctx.lineTo(who.x, y - way * 0.8);
     ctx.fill();
     plate(ctx, words, at, y, '#ffffff', size);
   }

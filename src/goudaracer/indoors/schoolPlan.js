@@ -14,7 +14,7 @@ import { block } from './walls.js';
 import { ADULT, CHILD, Stander, Wanderer, Sitter, someone } from './folk.js';
 import {
   disc, slab, shade, pic, words, rug, table, chair, tableSet, sofa, beanbag, plant, bookcase, bookrow, cupboard, lockers, counter, bench,
-  computerDesk, board, poster, painting, wallClock, coats, drawings, wallMap, bunting, sinks, toilets, tree, bush, bikeRack, piano, INK
+  computerDesk, board, poster, painting, wallClock, coats, drawings, wallMap, bunting, sinks, toilets, tree, bush, bikeRack, parkedCar, piano, INK
 } from './furniture.js';
 import { Ball, goal, match, dressUp, aquarium, hamster, floorPiano } from './gadgets.js';
 import { classroom, circleOf, hanging, lamps } from './lesson.js';
@@ -22,11 +22,11 @@ import {
   court, hopscotch, swings, climbingFrame, sandpit, tableTennis, skelter, spaceHopper, lavaGame, rope, wallBars, basket, blockTower,
   trainSet, easel, tableFootball, Tagger
 } from './play.js';
-import { canThrow, volcano, trafficRoad, pancakes, robotPal, microphone, bellButton, cat, catOwner } from './schoolThings.js';
+import { canThrow, volcano, trafficRoad, pancakes, robotPal, microphone, bellButton, cat, catOwner, marble } from './schoolThings.js';
 
 const UNIT = 48 / 7; // metres: how wide a classroom in the south wing is
 
-const LOOK = { scale: 1.3, origin: [5, 4], width: 62, height: 56, brick: '#a4553c', brickTop: '#b9674b', cut: '#d9c4ab', wallpaper: '#f6eed9', trim: '#ffffff' };
+const LOOK = { scale: 1.3, origin: [5, 4], width: 62, height: 56, brick: '#a4553c', brickTop: '#b9674b', cut: '#d9c4ab', wallpaper: '#f6eed9', trim: '#ffffff', roof: '#a5563f' };
 const HALLWAY = { surface: 'checker', colors: ['#f2e6cc', '#dcc79c'], wall: '#fbf3dc', panel: '#7fae8e', sign: false, plan: '#eadfc6' };
 
 /** Everybody in the corridors, walking from one place to another */
@@ -52,10 +52,10 @@ function groundFloor() {
   const yard = f.room('Schoolplein', -3, -2, 24, 36, { outdoor: true, surface: 'paving', colors: ['#cbb59c'], edges: { all: 'fence' }, sign: false, plan: '#d9cbb6' });
   const corner = f.room('Schoolplein', 24, 21.6, 29.1, 36, { outdoor: true, surface: 'paving', colors: ['#cbb59c'], edges: {}, sign: false, plan: '#d9cbb6' });
   f.passage(24, 28.9, 'v', 14.2 * 1.3);
-  const street = f.room('Straat', 47.7, 5, 53, 25, { outdoor: true, closed: true, surface: 'paving', colors: ['#b9aea4'], sign: false, plan: '#c4bbb2' });
+  const street = f.room('Straat', 47.7, -4, 51.9, 52, { outdoor: true, closed: true, surface: 'paving', colors: ['#c7bcb0'], sign: false, plan: '#c4bbb2' });
 
   // The gym of 1977
-  const gym = f.room('Gymzaal', 26.4, 0, 43.6, 13.4, { kind: 'gym', surface: 'planks', colors: ['#e2b06a'], wall: '#eaf0f4', panel: '#5b8fb8', hello: '🐒 De gymzaal!<small>De vloer is lava: haal jij alle bananen? Druk op START bij de rode mat.</small>' });
+  const gym = f.room('Gymzaal', 26.4, 0, 43.6, 13.4, { kind: 'gym', roof: '#6f7a84', surface: 'planks', colors: ['#e2b06a'], wall: '#eaf0f4', panel: '#5b8fb8', hello: '🐒 De gymzaal!<small>De vloer is lava: haal jij alle bananen? Druk op START bij de rode mat.</small>' });
   const store = f.room('Toestelberging', 24, 1.4, 26.4, 11.8, { surface: 'concrete', colors: ['#c4beb4'], wall: '#d6d0c4', windows: false, signAt: [4.6, 2.4] });
   const boys = f.room('Kleedkamer', 25.2, 13.4, 31.3, 20.2, { surface: 'tiles', colors: ['#dbe9ee'], wall: '#cfe5ec', windows: false });
   const girls = f.room('Kleedkamer', 31.3, 13.4, 36.7, 21.3, { surface: 'tiles', colors: ['#f3e2ea'], wall: '#f6d6e2', windows: false, sign: false });
@@ -81,7 +81,7 @@ function groundFloor() {
   f.door(29.1, 32.55, 'v', 2, { kind: 'glass' });
   f.door(14.5, 36, 'h', 3, { kind: 'glass' });
   f.door(39.7, 25.4, 'v', 1.8, { color: '#6d4a2f' });
-  f.door(39.7, 32.4, 'v', 1.8, { color: '#6d4a2f' });
+  f.door(39.7, 30.4, 'v', 1.8, { color: '#6d4a2f' });
   f.door(43, 37.9, 'v', 1.7, { color: '#5fb8c9' });
 
   const unit = (i, name, look, door = 0.8) => {
@@ -153,10 +153,10 @@ function groundFloor() {
   );
 
   // Toilets
-  f.add(toilets(wc.x + 1.9, wc.y + 1.15, 3, { wide: 1.45, deep: 1.7 }), sinks(wc.x + 3.4, wc.bottom - 0.5, 3));
+  f.add(toilets(wc.x + 1.9, wc.y + 1.15, 3, { wide: 1.45, deep: 1.2 }), sinks(wc.x + 1.9, wc.bottom - 0.42, 2));
 
   // The after-school club: building, painting, playing
-  f.hang(build, 2.2, 2.6, board(['BOUWHOEK 🧱'], 2.6, 'white'));
+  f.hang(build, 3.2, 3.8, board(['BOUWHOEK 🧱'], 3.8, 'white'));
   f.add(
     rug(build.x + 2.6, build.y + 4.6, 4.2, 3.6, { color: '#3f8fd0', edge: '#ffd23f', pattern: 'dots', second: '#5aa8e6' }), blockTower(build.x + 2.6, build.y + 4.7),
     pic(build.x + 1.1, build.y + 3.5, '🟥', 0.4), pic(build.x + 4, build.y + 5.6, '🟦', 0.4), pic(build.x + 1.3, build.y + 5.9, '🟨', 0.4),
@@ -209,7 +209,7 @@ function groundFloor() {
   });
   f.add(
     counter(caretaker.x + 5.6, caretaker.y + 1.8, 4.2, 1, { top: '#c98f52', front: '#7a4a2a', on: [['🔩', -1.4], ['🪣', 0.2], ['🧴', 1.2]] }),
-    dressUp(caretaker.x + 2, caretaker.y + 5), words(caretaker.x + 2, caretaker.y + 6.4, 'Gevonden voorwerpen', 0.42, INK),
+    dressUp(caretaker.x + 2, caretaker.y + 5), words(caretaker.x + 2.4, caretaker.y + 6.4, 'Gevonden voorwerpen', 0.36, INK),
     pic(caretaker.right - 1.2, caretaker.bottom - 1.3, '⚽', 0.7), pic(caretaker.right - 1.9, caretaker.bottom - 1, '🏀', 0.75), pic(caretaker.right - 0.8, caretaker.bottom - 2, '🎾', 0.5),
     pic(caretaker.right - 2.5, caretaker.bottom - 1.6, '🏐', 0.65), pic(caretaker.x + 1.2, caretaker.bottom - 1.2, '🪜', 1.4), pic(caretaker.x + 2.7, caretaker.bottom - 1, '🧹', 1.2),
     table(caretaker.x + 5.8, caretaker.y + 6.2, 2, 1.2, { on: [['📻', -0.5, -0.1, 0.6], ['☕', 0.4, 0]] }), chair(caretaker.x + 5.8, caretaker.y + 7.2)
@@ -281,6 +281,7 @@ function furnishYard(f, yard, corner) {
       }
     }, tree(u, v, s, c));
   }
+  f.add(numberSnake(...at(12.4, 24)), compass(...at(20.6, 24.2)));
   f.add(bikeRack(corner.x + 3.2, corner.y + 2.2, 7), ...[0, 1, 2].map((i) => bush(yard.x + 3 + i * 9, yard.y - 0.7, 7, 1.1)));
   f.greet(
     new Tagger({ x: at(16.6, 22.8)[0] + 2, y: at(16.6, 22.8)[1], round: at(16.6, 22.8), far: 2.4, speed: 1.6, size: CHILD, look: someone(301), phase: 0 }),
@@ -294,15 +295,77 @@ function furnishYard(f, yard, corner) {
   }
 }
 
+/** Numbers in a snake across the playground, to jump along */
+const numberSnake = (x, y) => ({
+  x, y, reach: 7, layer: 'floor',
+  paint(ctx) {
+    const at = (i) => [-5.6 + i * 1.25, Math.sin(i * 0.9) * 1.1];
+    for (let i = 9; i >= 0; i--) {
+      disc(ctx, ...at(i), 0.72, ['#ff8a3d', '#ffd23f', '#46b84f', '#3586e8', '#b05ce8'][i % 5], 0.05);
+      text(ctx, i ? String(i) : '', ...at(i), 0.75, '#ffffff');
+    }
+    const [u, v] = at(0);
+    for (const d of [-0.25, 0.25]) disc(ctx, u - 0.2, v + d, 0.15, '#ffffff', 0.03), disc(ctx, u - 0.25, v + d, 0.07, INK, 0);
+    ctx.strokeStyle = '#e8252a';
+    ctx.lineWidth = 0.1;
+    ctx.beginPath();
+    ctx.moveTo(u - 0.7, v);
+    ctx.lineTo(u - 1.15, v);
+    ctx.lineTo(u - 1.4, v - 0.2);
+    ctx.moveTo(u - 1.15, v);
+    ctx.lineTo(u - 1.4, v + 0.2);
+    ctx.stroke();
+  }
+});
+
+/** A compass on the ground, as wide as two children */
+const compass = (x, y) => ({
+  x, y, reach: 3, layer: 'floor',
+  paint(ctx) {
+    disc(ctx, 0, 0, 2.1, 'rgba(255,255,255,0.35)', 0.07);
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.rotate((i * Math.PI) / 4);
+      const long = i % 2 ? 1.2 : 1.85;
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = s < 0 ? (i ? '#3586e8' : '#e8252a') : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -long);
+        ctx.lineTo(s * 0.34, -0.34);
+        ctx.lineTo(0, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ['N', 'O', 'Z', 'W'].forEach((s, i) => text(ctx, s, Math.sin((i * Math.PI) / 2) * 2.45, -Math.cos((i * Math.PI) / 2) * 2.45, 0.6, '#ffffff'));
+  }
+});
+
 function furnishStreet(f, street) {
+  const [left, top] = f.at(48.4, -4);
+  const [right, bottom] = f.at(57, 52);
+  const kerb = left + 4.6;
+  f.add({
+    x: left, y: (top + bottom) / 2, reach: 50, layer: 'ground',
+    paint(ctx) {
+      const half = (bottom - top) / 2;
+      ctx.fillStyle = '#77747c';
+      ctx.fillRect(kerb - left, -half, right - kerb, half * 2);
+      ctx.fillStyle = '#ece6da';
+      ctx.fillRect(kerb - left, -half, 0.22, half * 2);
+    }
+  }, {
+    // The crossing in front of the door
+    x: kerb + 3, y: f.at(0, 14.3)[1], reach: 5, layer: 'floor',
+    paint(ctx) {
+      ctx.fillStyle = '#f7f4ec';
+      for (let v = -2; v < 2; v += 0.95) ctx.fillRect(-2.6, v, 6.2, 0.5);
+    }
+  });
+  [[6, '#e8443a'], [21.5, '#46b84f'], [26.5, '#f2f2f2'], [31.5, '#3586e8'], [40, '#ffb52e']].forEach(([y, c]) => f.add(parkedCar(kerb + 1.6, f.at(0, y)[1], c)));
+  [1, 35.6, 45].forEach((y) => f.add(tree(left + 2.8, f.at(0, y)[1], 1.9, '#5aa352')));
   f.add(
-    { x: street.x + 5.2, y: street.cy, reach: 14, layer: 'floor', paint(ctx) {
-      ctx.fillStyle = '#6d6a70';
-      ctx.fillRect(-1.6, -13, 5, 26);
-      ctx.fillStyle = '#e9e4da';
-      ctx.fillRect(-1.8, -13, 0.2, 26);
-    } },
-    words(street.x + 1.9, f.at(0, 14.3)[1], '🚪 ➡️', 0.8), bush(street.x + 1.2, f.at(0, 8)[1], 1.2, 5), bush(street.x + 1.2, f.at(0, 21)[1], 1.2, 5)
+    words(street.x + 1.9, f.at(0, 14.3)[1], '🚪 ➡️', 0.8), ...[8.6, 10.6, 18, 20].map((y) => plant(street.x + 1.2, f.at(0, y)[1], 1.2, 'flower'))
   );
 }
 
@@ -405,7 +468,7 @@ function furnishHall(f, hall, lobby) {
     pic(lobby.x + 1, lobby.y + 5.8, '🛴', 1.1), pic(lobby.x + 1.2, lobby.y + 7, '🛹', 0.8), lamps(lobby, 2), lamps(hall, 1), bellButton(hall.x + 0.9, hall.y + 13.9)
   );
   f.greet(
-    new Stander({ x: hall.x + 1.9, y: hall.y + 11, a: 0, look: { shirt: '#ff6fae', hair: '#e8b04a', longHair: true }, icon: '👋', says: ['Goedemorgen! Welkom op school!', 'Groep 6 is boven. Neem de trap!', 'De gymzaal is hierachter.', 'Zoek de knikkers! Er zijn er tien.'] }),
+    new Stander({ x: hall.x + 1.7, y: hall.y + 5.6, a: 0.6, look: { shirt: '#ff6fae', hair: '#e8b04a', longHair: true }, icon: '👋', says: ['Goedemorgen! Welkom op school!', 'Groep 6 is boven. Neem de trap!', 'De gymzaal is hierachter.', 'Zoek de knikkers! Er zijn er tien.'] }),
     new Sitter({ x: hall.right - 0.75, y: hall.y + 4.6, a: Math.PI, size: ADULT, look: { shirt: '#46b84f', hair: '#3b2414', longHair: true }, icon: '📱' })
   );
 }
@@ -505,7 +568,7 @@ function firstFloor() {
 
   // Groep 7B: a volcano
   classroom(f, g7b, {
-    say: 'VULKANEN 🌋', seed: 41, teacher: { shirt: '#16a085', hair: '#3b2414' }, extras: false, at: 5.6, boardWidth: 4, plain: true,
+    say: 'VULKANEN 🌋', seed: 41, teacher: { shirt: '#16a085', hair: '#3b2414' }, extras: false, at: 3.4, boardWidth: 4.4, plain: true,
     seats: [[1.6, 5.2, 0.6], [1.3, 7, 0], [1.8, 8.8, -0.6], [7.3, 5.2, 2.5], [7.6, 7, Math.PI], [7.1, 8.8, -2.5], [4.4, 9.7, -1.57]]
   });
   f.add(volcano(g7b.x + 4.45, g7b.y + 6.6));
@@ -538,7 +601,7 @@ function firstFloor() {
   f.greet(robotPal(lab.x + 2.2, lab.y + 4.2), new Sitter({ x: lab.x + 4.2, y: lab.y + 5.3, a: Math.PI / 2, look: someone(81) }), new Sitter({ x: lab.x + 5.8, y: lab.y + 7.6, a: -Math.PI / 2, look: someone(83) }),
     new Stander({ x: lab.x + 6.8, y: lab.y + 2.8, a: 2, look: { shirt: '#ffb52e', hair: '#1d1d1d' }, says: ['Deze robot loopt achter je aan!', 'Tik op de robot, dan gaat hij mee.', 'Wat zal ik nu eens uitvinden?'] }));
 
-  f.add(toilets(wc.x + 1.9, wc.y + 1.15, 3, { wide: 1.45, deep: 1.7, color: '#e58a5a' }), sinks(wc.x + 3.4, wc.bottom - 0.5, 3));
+  f.add(toilets(wc.x + 1.9, wc.y + 1.15, 3, { wide: 1.45, deep: 1.2, color: '#e58a5a' }), sinks(wc.x + 1.9, wc.bottom - 0.42, 2));
   for (let i = 0; i < 6; i++) {
     const u = 3.6 + i * 8.9;
     if (Math.abs(south.x + u - f.at(38.2, 0)[0]) < 4.6 || u > south.w - 3) continue;
@@ -670,6 +733,6 @@ export function schoolPlan() {
       shouts: ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'],
       welcome: 'Hoi! Ga maar lekker zitten!', safe: 'O, je zit in groep 6!', giveUp: 'Pff… niet meer doen, hè!', sign: 'jouw klas'
     },
-    treasure: { icon: '🔮', one: 'Knikker', many: 'knikkers' }
+    treasure: { icon: '🔮', one: 'Knikker', many: 'knikkers', draw: marble }
   };
 }

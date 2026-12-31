@@ -143,12 +143,12 @@ const inBox = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + 
 
 /** A child in a football match (or water polo): runs to the ball when it is the nearest of its team, and shoots at the goal */
 export class Player extends Walker {
-  /** ball; target: the goal it shoots at; mates: its team, itself too; spot: where it waits, { x, y } */
+  /** ball; target: the goal it shoots at; mates: its team, itself too; post: where it waits, { x, y } */
   live(dt, b) {
     const { ball, target } = this;
     if (ball.wait > 0) {
       if (ball.cheer === this.team) this.a += dt * 9;
-      else this.step(this.spot.x, this.spot.y, 2, dt);
+      else this.step(this.post.x, this.post.y, 2, dt);
       return;
     }
     const far = (p) => Math.hypot(p.x - ball.x, p.y - ball.y);
@@ -156,7 +156,7 @@ export class Player extends Walker {
     const gx = target.x + target.w / 2;
     const gy = target.y + target.h / 2;
     if (!chaser) {
-      this.step(this.spot.x + (ball.x - this.spot.x) * 0.35, this.spot.y + (ball.y - this.spot.y) * 0.35, 2.2, dt);
+      this.step(this.post.x + (ball.x - this.post.x) * 0.35, this.post.y + (ball.y - this.post.y) * 0.35, 2.2, dt);
       return;
     }
     // Behind the ball, as seen from the goal, and then through it
@@ -178,7 +178,7 @@ export function match(ball, spots, looks, { size = CHILD, make = (who) => new Pl
   spots.forEach((team, t) => {
     const mates = [];
     team.forEach(([x, y], i) => {
-      const p = make({ x, y, size, spot: { x, y }, ball, team: t, target: ball.goals[1 - t], mates, look: { shirt: looks[t], hair: ['#3b2414', '#e8b04a', '#1d1d1d', '#a3522a'][(i + t * 2) % 4], longHair: (i + t) % 2 === 0 } });
+      const p = make({ x, y, size, post: { x, y }, ball, team: t, target: ball.goals[1 - t], mates, look: { shirt: looks[t], hair: ['#3b2414', '#e8b04a', '#1d1d1d', '#a3522a'][(i + t * 2) % 4], longHair: (i + t) % 2 === 0 } });
       mates.push(p);
       all.push(p);
     });

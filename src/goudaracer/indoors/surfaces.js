@@ -198,6 +198,16 @@ export const SURFACES = {
       ctx.fill();
     });
     fill(ctx, p, 'rgba(200,225,240,0.35)');
+  },
+
+  /** A flat roof from above: strips of roofing felt with gravel on it */
+  roof(ctx, p, [a = '#8d8f98']) {
+    fill(ctx, p, a);
+    lines(ctx, p, 3, 'rgba(0,0,0,0.14)', 0.08, false);
+    squares(p, 1.1, (i, j, x, y) => {
+      ctx.fillStyle = chance(i, j) < 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.12)';
+      ctx.fillRect(x + chance(i, j, 1), y + chance(i, j, 2), 0.12, 0.1);
+    });
   }
 };
 

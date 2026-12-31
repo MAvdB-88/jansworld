@@ -536,6 +536,9 @@ export const tree = (x, y, size = 2, color = '#4c9a4a') => ({
     ctx.fill();
     disc(ctx, 0, 0, 0.34, '#7a4f2e');
   },
+  far(ctx) { // from a floor upstairs
+    this.over(ctx, { time: 0, me: { x: x + 99, y } });
+  },
   over(ctx, b) {
     const under = Math.hypot(b.me.x - x, b.me.y - y) < size + 0.3;
     ctx.globalAlpha = under ? 0.35 : 0.93;
@@ -564,6 +567,18 @@ export const bush = (x, y, w, h = 0.9, color = '#4c9a4a') => solid(x, y, w, h, (
     }
   }
 });
+
+/** A parked car from above, its nose to the north */
+export const parkedCar = (x, y, color = '#3586e8', a = 0) => solid(x, y, 2.3, 4.6, (ctx) => {
+  ctx.fillStyle = 'rgba(20,20,40,0.25)';
+  ctx.fillRect(-0.95, -2.05, 2.4, 4.6);
+  ctx.fillStyle = INK;
+  for (const [u, v] of [[-1.2, -1.6], [0.95, -1.6], [-1.2, 0.9], [0.95, 0.9]]) ctx.fillRect(u, v, 0.25, 0.8);
+  slab(ctx, -1.08, -2.25, 2.16, 4.5, 0.55, color, 0.08);
+  slab(ctx, -0.86, -1.1, 1.72, 2.6, 0.35, '#8fd0ee', 0.05);
+  slab(ctx, -0.8, -0.55, 1.6, 1.5, 0.2, color, 0.04);
+  for (const u of [-0.72, 0.72]) disc(ctx, u, -2.05, 0.17, '#fff3b0', 0.03), disc(ctx, u, 2.08, 0.14, '#e8252a', 0.03);
+}, { a });
 
 export const bikeRack = (x, y, n) => solid(x, y, n * 0.75, 1.5, (ctx) => {
   const w = n * 0.75;
