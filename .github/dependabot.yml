@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      dev-tooling:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+    ignore:
+      # Major upgrades (Phaser 4, Vite 7+) need manual migration
+      - dependency-name: "phaser"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+      # Pinned on purpose: newer versions send usage metrics to Google (see CLAUDE.md)
+      - dependency-name: "@mediapipe/tasks-vision"
