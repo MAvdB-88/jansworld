@@ -35,7 +35,7 @@ export const CHOCOLATE_PLAN = {
     welcome: 'Hoi toneelspeler! Ga maar op de ster staan!',
     safe: 'O, jij hoort bij Mirakel!',
     giveUp: 'Pff… zachtjes doen, hè!',
-    sign: 'jouw toneelclub'
+    sign: 'jouw club'
   },
   floors: [
     {
