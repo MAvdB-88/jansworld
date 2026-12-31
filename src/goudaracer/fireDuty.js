@@ -85,6 +85,8 @@ export class FireDuty extends Duty {
     const { map } = this.game;
     const { flames, near, far } = this.call;
     let spare = null;
+    let spareCost = Infinity;
+    let detours = 0;
     for (let i = 0; i < 6000; i++) {
       const building = map.buildings[Math.floor(Math.random() * map.buildings.length)];
       const { bbox } = building;
@@ -106,8 +108,13 @@ export class FireDuty extends Duty {
       const first = new Path(route.points).at(12);
       const ahead = !this.round || (first.x - x) * Math.cos(angle) + (first.y - y) * Math.sin(angle) > 0;
       if (ahead && route.length < d * 2.2) return found;
-      if (ahead || !spare) spare = found;
-      if (i > 3000) break;
+      // Else the shortest way of a number of them; turning round counts as a detour
+      const cost = route.length + (ahead ? 0 : 500);
+      if (cost < spareCost) {
+        spare = found;
+        spareCost = cost;
+      }
+      if (++detours >= 12) break;
     }
     return spare;
   }
