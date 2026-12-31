@@ -104,7 +104,8 @@ export class Walker {
 
   /** What floats above their head */
   over(ctx, b) {
-    if (this.icon && this.talk <= 0) text(ctx, this.icon, this.x, this.y - 1.25 - Math.abs(Math.sin(b.time * 2 + this.phase)) * 0.12, 0.75);
+    if (b.glad && b.time < b.glad.until) text(ctx, b.glad.icon, this.x, this.y - 1.1 - Math.abs(Math.sin(b.time * 7 + this.phase)) * 0.35, 0.8);
+    else if (this.icon && this.talk <= 0) text(ctx, this.icon, this.x, this.y - 1.25 - Math.abs(Math.sin(b.time * 2 + this.phase)) * 0.12, 0.75);
   }
 }
 
@@ -141,6 +142,77 @@ export class Wanderer extends Walker {
   }
 }
 
+/**
+ * Somebody or something that comes along with you once you have met: a robot, a cat. They have a home, where they are again
+ * when you leave the building.
+ */
+export class Pal extends Walker {
+  constructor(who) {
+    super(who);
+    this.home = { x: this.x, y: this.y };
+    this.state = 'wait';
+  }
+
+  live(dt, b) {
+    if (this.state !== 'along') {
+      this.idle?.(dt, b);
+      return;
+    }
+    const d = Math.hypot(b.me.x - this.x, b.me.y - this.y);
+    if (d < 1.9) this.lookAt(b.me, dt);
+    else if (d < 4 && b.clear(this.x, this.y, b.me.x, b.me.y)) this.step(b.me.x, b.me.y, Math.min(5.2, d * 1.9), dt);
+    else b.follow(this, b.wayToMe(), 5.4, dt);
+  }
+
+  /** Come along! */
+  join(b) {
+    this.state = 'along';
+    this.floor = b.floor;
+    b.pals.push(this);
+  }
+
+  part(b) {
+    this.state = 'wait';
+    b.pals = b.pals.filter((p) => p !== this);
+    b.floor.people = b.floor.people.filter((p) => p !== this);
+    this.floor.people.push(this);
+    Object.assign(this, this.home);
+  }
+}
+
+/** Somebody who hops from one place to the next and never touches the floor: places are [x, y] in a circle */
+export class Hopper extends Walker {
+  live(dt, b) {
+    if (this.wait > 0) {
+      this.wait -= dt;
+      return;
+    }
+    const [x, y] = this.places[this.next || 0];
+    this.from ||= { x: this.x, y: this.y, t: 0 };
+    const f = this.from;
+    const far = Math.hypot(x - f.x, y - f.y);
+    f.t = Math.min(1, f.t + (dt * 4.2) / Math.max(1, far));
+    this.x = f.x + (x - f.x) * f.t;
+    this.y = f.y + (y - f.y) * f.t;
+    this.up = Math.sin(f.t * Math.PI);
+    this.turn(Math.atan2(y - f.y, x - f.x), dt * 12);
+    if (f.t < 1) return;
+    this.from = null;
+    this.next = ((this.next || 0) + 1) % this.places.length;
+    this.wait = 0.25 + chance(this.phase, Math.floor(b.time)) * 0.7;
+  }
+
+  draw(ctx) {
+    const up = this.up || 0;
+    ctx.save();
+    ctx.translate(this.x, this.y - up * 0.5);
+    ctx.rotate(this.a);
+    ctx.scale(this.size * (1 + up * 0.25), this.size * (1 + up * 0.25));
+    drawWalker(ctx, this.look, up > 0.05 ? 1.5 : null);
+    ctx.restore();
+  }
+}
+
 /** Somebody on a chair: behind a desk, in the audience */
 export class Sitter extends Walker {
   constructor(who) {
@@ -158,7 +230,7 @@ export class Sitter extends Walker {
     const above = this.y - 0.95;
     if (upset) {
       if (this.phase > 5) text(ctx, this.phase > 7.5 ? '😂' : '😮', this.x, above, 0.8);
-    } else if (this.icon) super.over(ctx, b);
+    } else if (this.icon || (b.glad && b.time < b.glad.until)) super.over(ctx, b);
     else if (this.teacher && beat < 0.5) text(ctx, '✋', this.x + 0.5, this.y - 0.45, 0.65);
   }
 }

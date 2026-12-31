@@ -34,11 +34,13 @@ const distanceToLine = (x, y, x0, y0, x1, y1) => {
 
 export class Floor {
   /**
-   * look: { name: 'Begane grond', short: 'BG' (in the lift), scale, width and height (real metres), wallpaper, brick,
-   * trim (window frames), ground: the surface around the building, groundColors }
+   * look: { name: 'begane grond', short: 'BG' (in the lift), scale, width and height (real metres), origin: how far the
+   * corner of the picture is from the (0, 0) of your plan, wallpaper, brick, trim (window frames), ground: the surface
+   * around the building, groundColors }
    */
   constructor(look) {
     this.scale = 1;
+    this.origin = [0, 0];
     this.wallpaper = '#f4ead8';
     this.brick = '#a8583f';
     this.trim = '#ffffff';
@@ -54,19 +56,24 @@ export class Floor {
     this.walls = null; // made by finish()
   }
 
+  /** From real metres on the plan to metres of the game */
+  at(x, y) {
+    return [(x + this.origin[0]) * this.scale, (y + this.origin[1]) * this.scale];
+  }
+
   /**
    * A room from corner (x0, y0) to (x1, y1). look: { surface, colors (surfaces.js), wall: colour of the wallpaper,
    * outdoor, edges: { n, e, s, w, all }: a kind of wall (THICK) or false for none, sign: false for no name at the
    * door, windows: false, dark: 0 to 1, water, and anything else that a building wants to remember }
    */
   room(name, x0, y0, x1, y1, look = {}) {
-    const s = this.scale;
-    return this.keepRoom({ name, x: x0 * s, y: y0 * s, w: (x1 - x0) * s, h: (y1 - y0) * s, surface: 'lino', ...look });
+    const [x, y] = this.at(x0, y0);
+    return this.keepRoom({ name, x, y, w: (x1 - x0) * this.scale, h: (y1 - y0) * this.scale, surface: 'lino', ...look });
   }
 
   /** A room of any shape: corners [x, y] in real metres. It has no walls of its own; see wall() */
   shape(name, corners, look = {}) {
-    const poly = corners.map(([x, y]) => [x * this.scale, y * this.scale]);
+    const poly = corners.map(([x, y]) => this.at(x, y));
     const xs = poly.map((p) => p[0]);
     const ys = poly.map((p) => p[1]);
     const x = Math.min(...xs);
@@ -86,7 +93,8 @@ export class Floor {
    * door in it), color, locked }
    */
   door(x, y, dir, width = 1.8, look = {}) {
-    const d = { x: x * this.scale, y: y * this.scale, dir, w: width, kind: 'door', color: '#c98a4b', open: 0, ...look };
+    const [u, v] = this.at(x, y);
+    const d = { x: u, y: v, dir, w: width, kind: 'door', color: '#c98a4b', open: 0, ...look };
     this.doors.push(d);
     return d;
   }
@@ -97,8 +105,9 @@ export class Floor {
 
   /** A wall of its own, in real metres; slanted ones too */
   wall(x0, y0, x1, y1, look = 'wall') {
-    const s = this.scale;
-    this.loose.push({ x0: x0 * s, y0: y0 * s, x1: x1 * s, y1: y1 * s, look });
+    const [a, b] = this.at(x0, y0);
+    const [c, d] = this.at(x1, y1);
+    this.loose.push({ x0: a, y0: b, x1: c, y1: d, look });
   }
 
   /**

@@ -276,6 +276,18 @@
     #hud.inside #garage-btn, #hud.inside #robot-btn, #hud.inside #roar-btn, #hud.inside #buttons, #hud.inside #timer, #hud.inside #song, #hud.inside #view-btn,
     #hud.inside #wanted { display: none; }
     #hud.inside #toast { top: auto; bottom: 7%; }
+    /* Inside a building: something to choose, such as a floor in the lift */
+    #choices {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: calc(10px * var(--u));
+      max-width: calc(3 * max(50px, 86px * var(--u)) + 20px);
+      pointer-events: auto;
+    }
+    #choices .round-btn { background: rgba(31, 95, 214, 0.9); }
+    #choices .round-btn.on { border-color: #ffd600; background: rgba(214, 120, 0, 0.95); }
+    #hud:not(.inside) #choices { display: none; }
     /* The words of the fatbike song, above the name of the street */
     #song {
       position: absolute;
@@ -568,6 +580,7 @@
     <div id="street" class="pill hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="button-stack">
+      <div id="choices" class="hidden"></div>
       <div id="folder-panel" class="hidden">
         <button id="nav-btn" class="round-btn hidden">📍<span>ADRES</span></button>
         <button id="bell-btn" class="round-btn"><div id="bell-icon">🔔</div><span id="bell-label">BEL</span></button>

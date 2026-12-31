@@ -11,6 +11,7 @@
  */
 
 import { TERRAIN } from '../render.js';
+import { treasureId } from '../tally.js';
 import { Person } from '../person.js';
 import { drawWalker, drawSwimmer, YOU } from '../figures.js';
 import { text, plate } from '../interior.js';
@@ -63,7 +64,8 @@ export class Building {
   get action() {
     if (this.fade) return null;
     if (this.act) return this.act.action || null;
-    return this.near ? { icon: this.near.spot.icon, label: this.near.spot.label, run: () => this.near?.spot.run(this, this.near) } : null;
+    if (this.near) return { icon: this.near.spot.icon, label: this.near.spot.label, run: () => this.near?.spot.run(this, this.near) };
+    return this.ride?.off ? { icon: this.ride.icon, label: 'AFSTAPPEN', run: () => this.ride.off(this) } : null;
   }
 
   open() {
@@ -72,7 +74,7 @@ export class Building {
     for (const s of stairs) for (const level of [s.low, s.low + 1]) floors[level].add(stairsThing(s, level > s.low));
     floors.forEach((floor, level) => {
       floor.finish();
-      floor.treasures = (floor.treasures || []).map(([x, y], i) => ({ x, y, id: `${this.plan.id}-${level}${i}` }));
+      floor.treasures = (floor.treasures || []).map(([x, y], i) => ({ x, y, id: treasureId(this.plan.id, level, i) }));
       floor.moving = floor.things.filter((t) => t.draw || t.over || t.spot);
       floor.busy = floor.things.filter((t) => t.update);
     });
@@ -89,6 +91,8 @@ export class Building {
     this.ride = null; // what you push or stand on: { speed, draw(ctx) }
     this.treat = null; // in your hand: { icon, left }
     this.outfit = {};
+    this.pals = []; // who comes along with you, on the stairs and in the lift too
+    this.glad = null; // everybody cheers: { icon, until }
     this.air = null; // a jump: { t, time, high }
     this.puffs = [];
     this.safe = 0;
@@ -102,6 +106,7 @@ export class Building {
   /** To another floor, at once */
   go(level, x = this.me.x, y = this.me.y) {
     this.sendHome();
+    if (level !== this.level) this.bringPals(this.floor, this.plan.floors[level], x, y);
     this.level = level;
     this.field = null;
     this.me.x = x;
@@ -112,7 +117,29 @@ export class Building {
     this.choices = null;
   }
 
+  /** Those who come along, and what you ride on, to another floor */
+  bringPals(from, to, x, y) {
+    const { thing } = this.ride || {};
+    if (thing) {
+      for (const list of ['things', 'moving', 'busy']) {
+        from[list] = from[list].filter((t) => t !== thing);
+        to[list].push(thing);
+      }
+    }
+    for (const p of this.pals) {
+      from.people = from.people.filter((o) => o !== p);
+      to.people.push(p);
+      Object.assign(p, { x, y });
+    }
+  }
+
+  /** Everybody on this floor cheers for a while */
+  cheer(icon = '🎉', seconds = 5) {
+    this.glad = { icon, until: this.time + seconds };
+  }
+
   leave() {
+    for (const p of [...this.pals]) p.part(this);
     this.offer(null);
     this.showChoices();
     stills.clear();
@@ -351,15 +378,18 @@ export class Building {
     let best = Infinity;
     this.near = null;
     if (this.act) return;
-    for (const t of this.floor.moving) {
+    const look = (t) => {
       const s = t.spot;
-      if (!s || (s.when && !s.when(this, t))) continue;
+      if (!s || (s.when && !s.when(this, t))) return;
       const d = Math.hypot(t.x + (s.dx || 0) - me.x, t.y + (s.dy || 0) - me.y);
-      if (d < (s.r || 1.7) && d < best) {
-        best = d;
+      const rank = d + (s.last ? 10 : 0); // whoever comes along with you is always near: other things first
+      if (d < (s.r || 1.7) && rank < best) {
+        best = rank;
         this.near = t;
       }
-    }
+    };
+    this.floor.moving.forEach(look);
+    this.floor.people.forEach(look);
   }
 
   findTreasure() {
@@ -593,7 +623,7 @@ export class Building {
     this.drawDark(ctx, view);
     this.drawPuffs(ctx);
     for (const p of people) p.over(ctx, this);
-    this.drawSpots(ctx, things);
+    this.drawSpots(ctx, [...things, ...people]);
     for (const p of people) if (p.talk > 0) this.bubble(ctx, p.words, p.x, p.y - 1.75, view);
   }
 
@@ -666,27 +696,53 @@ export class Building {
     text(ctx, this.plan.treasure.icon, t.x, t.y - 0.08 - Math.abs(beat) * 0.1, 0.8);
   }
 
-  /** Dark rooms, such as the theatre, with pools of light: room.lights(building) gives [x, y, radius, colour] */
+  /**
+   * Dark rooms, such as the attic and the theatre. room.dark: from 0 to 1, or a function that gives it; room.lights(building):
+   * where there is light, as [x, y, radius, colour]. The dark is painted on a very small canvas, because it is blurred anyway.
+   */
   drawDark(ctx, view) {
+    const rooms = [];
     for (const r of this.floor.rooms) {
       const dark = typeof r.dark === 'function' ? r.dark(this) : r.dark;
-      if (!dark || r.x > view.x + view.w || r.right < view.x || r.y > view.y + view.h || r.bottom < view.y) continue;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(r.x + 0.15, r.y + 0.15, r.w - 0.3, r.h - 0.3);
-      ctx.clip();
-      ctx.fillStyle = `rgba(14,8,34,${dark})`;
-      ctx.fillRect(r.x, r.y, r.w, r.h);
-      ctx.globalCompositeOperation = 'lighter';
-      for (const [x, y, radius, color] of r.lights?.(this) || []) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-        g.addColorStop(0, color);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-      }
-      ctx.restore();
+      if (dark && r.x < view.x + view.w && r.right > view.x && r.y < view.y + view.h && r.bottom > view.y) rooms.push([r, dark]);
     }
+    if (!rooms.length) return;
+    this.shadow ||= document.createElement('canvas');
+    const canvas = this.shadow;
+    const k = 10; // pixels per metre
+    const w = Math.ceil(view.w * k);
+    const h = Math.ceil(view.h * k);
+    if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+    const c = canvas.getContext('2d');
+    c.setTransform(k, 0, 0, k, -view.x * k, -view.y * k);
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(view.x, view.y, view.w, view.h);
+    const lights = [];
+    for (const [r, dark] of rooms) {
+      c.fillStyle = `rgba(14,8,34,${dark})`;
+      c.fillRect(r.x, r.y, r.w, r.h);
+      lights.push(...(r.lights?.(this) || []));
+    }
+    c.globalCompositeOperation = 'destination-out';
+    for (const [x, y, radius] of lights) {
+      const g = c.createRadialGradient(x, y, radius * 0.25, x, y, radius);
+      g.addColorStop(0, 'rgba(0,0,0,0.95)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    ctx.drawImage(canvas, view.x, view.y, w / k, h / k);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [x, y, radius, color] of lights) {
+      if (!color) continue;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      g.addColorStop(0, color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    ctx.restore();
   }
 
   drawPuffs(ctx) {

@@ -8,19 +8,20 @@ import { CARS, EARNED, WINGS, BUDDY, WALK, ownsCar, walletText } from '../goudar
 import { EVENTS } from '../goudaracer/athletics.js';
 import { SONGS } from '../goudaracer/drums.js';
 import { EMOTIONS } from '../goudaracer/emotions.js';
-import { SCHOOL, SCHOOL_PLAN } from '../goudaracer/school.js';
+import { SCHOOL } from '../goudaracer/school.js';
+import { schoolPlan } from '../goudaracer/indoors/schoolPlan.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from '../goudaracer/spinnerij.js';
 import { CHOCOLATE, CHOCOLATE_PLAN } from '../goudaracer/chocolate.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
-import { slug } from '../goudaracer/tally.js';
+import { slug, treasureId } from '../goudaracer/tally.js';
 import { CELL, COLS, ROWS, LEFT, TOP, countCells, hasCell } from '../goudaracer/explored.js';
 import catalog from '../goudaracer/catalog.json';
 
 /** What the statistics screen shows of GoudaRacer. All of it is in the progress: see tally.js for the names */
 
-// Buildings you can go into; plan: the rooms there are to see
+// Buildings you can go into; plan: the rooms there are to see, and small things to find (indoors/building.js)
 const BUILDINGS = [
-  { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: SCHOOL_PLAN },
+  { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: schoolPlan() },
   { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: SPINNERIJ_PLAN },
   { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: CHOCOLATE_PLAN },
   { id: 'pool', emoji: '🏊', name: 'Groenhovenbad' },
@@ -59,7 +60,12 @@ export function goudaracerSections(p, map) {
     if (seen.has(id)) byName.get(key).found = true;
   }
   const places = [...byName.values()];
-  const roomsOf = ({ id, plan }) => plan.floors.flatMap((floor) => floor.rooms).map(({ name }) => ({ found: seen.has(`room_${id}_${slug(name)}`), text: name }));
+  const roomsOf = ({ id, plan }) => [...new Set(plan.floors.flatMap((floor) => floor.rooms).filter((r) => r.sign !== false).map((r) => r.name))]
+    .map((name) => ({ found: seen.has(`room_${id}_${slug(name)}`), text: name }));
+  const smallThings = BUILDINGS.filter((b) => b.plan?.treasure).map(({ id, emoji, name, plan }) => {
+    const ids = plan.floors.flatMap((floor, level) => floor.treasures.map((_, i) => treasureId(id, level, i)));
+    return meter(plan.treasure.icon, `${plan.treasure.many[0].toUpperCase()}${plan.treasure.many.slice(1)}: ${emoji} ${name}`, ids.filter((x) => seen.has(x)).length, ids.length);
+  });
   const books = catalog.books.map(([id, title]) => ({ found: seen.has(`book_${id}`), text: title }));
   const roles = EMOTIONS.map((e) => ({ found: seen.has(`role_${e.id}`), text: `${e.emoji} ${e.name.toLowerCase()}` }));
   const buildings = BUILDINGS.map((b) => ({ found: seen.has(`in_${b.id}`), text: `${b.emoji} ${b.name}` }));
@@ -211,7 +217,8 @@ export function goudaracerSections(p, map) {
         note(map ? 'Donkere stukken heb je nog niet gezien. Rij erheen, dan worden ze licht!' : 'Open dit scherm in GoudaRacer om je kaart te zien.')),
       group('Van binnen gezien',
         finds(buildings),
-        BUILDINGS.filter((b) => b.plan).map((b) => folding(b.emoji, `Kamers: ${b.name}`, roomsOf(b)))),
+        BUILDINGS.filter((b) => b.plan).map((b) => folding(b.emoji, `Kamers: ${b.name}`, roomsOf(b))),
+        smallThings),
       group('Bijzondere plekken',
         note('Tik op een soort om te zien welke je al hebt gevonden.'),
         Object.entries(PLACE_KINDS).map(([kind, [emoji, label]]) => {
