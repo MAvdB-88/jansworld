@@ -1,5 +1,5 @@
 /**
- * The ride to your vault in the molkar, a scene on the stage: it goes by itself, deep under Gouda. Tap on the right to jump over a
+ * The ride to your vault in the molkar, a scene on the stage: it goes by itself, deep under Gouda, and faster and faster. Tap on the right to jump over a
  * hole in the rails, hold the left to duck under what hangs too low, and take the copper cents along. Nothing can really go
  * wrong: there is always a mole with balloons, though you lose a few cents.
  */
@@ -11,13 +11,17 @@ import { layTrack } from './track.js';
 import { bubble } from './ui.js';
 import { coin } from './wares.js';
 
-const FROM_LEFT = 0.27; // where the cart is on the screen
+const FROM_LEFT = 0.22; // where the cart is on the screen
 const JUMP = 7.4;
 const GRAVITY = 15.5;
 const WALLS = 84; // pixels in a unit of the painted walls, at most
 const DUCK = 0.75; // seconds a short tap on the left lasts
 const START = 2.4; // seconds before it goes
-const size = (width, height) => (height > width ? Math.min(width / 12.5, height / 10) : Math.min(width / 15, height / 10));
+const SPEED = [8.6, 11.4]; // on level rails, at the beginning and at the end
+const FASTEST = 13.4;
+const LOSE = { bang: 4, fall: 6 }; // cents
+const ROLLS = 0.6; // how fast a cheese comes towards you, compared to the cart
+const size = (width, height) => (height > width ? Math.min(width / 13.5, height / 10) : Math.min(width / 16, height / 10));
 
 export class Ride extends Scene {
   /** game: see scene.js, and hero(), arrive(cents). fast: you have been here before */
@@ -98,7 +102,7 @@ export class Ride extends Scene {
     const here = track.at(this.at);
     const round = track.loops.some((l) => this.at > l.s - 0.5 && this.at < l.end + 0.5);
     // How fast: down is fast, up is slow, and it stops at the vault
-    let want = (this.fast ? 9.6 : 8.4) + Math.sin(here.a) * (Math.sin(here.a) > 0 ? 5.5 : 2.6);
+    let want = Math.min(FASTEST, lerp(...SPEED, clamp(this.at / track.stop)) + (this.fast ? 0.8 : 0) + Math.sin(here.a) * (Math.sin(here.a) > 0 ? 5 : 2.6));
     if (round) want = Math.max(want, 10);
     if (this.dizzy > 0.9) want *= 0.5;
     const left = track.stop - this.at;
@@ -183,11 +187,11 @@ export class Ride extends Scene {
         continue;
       }
       if (o.hit || this.dizzy > 0) continue;
-      if (o.look === 'gap') {
+      if (o.hole) {
         if (this.at > o.s + 0.25 && this.at < o.end - 0.25 && this.h < 0.1) this.fall(o);
       } else if (o.kind === 'jump') {
-        if (Math.abs(this.at - mid) < 1.1 && this.h < 0.7) this.bang(o);
-      } else if (Math.abs(this.at - mid) < 0.95 && (this.duck < 0.5 || this.h > 0.4)) this.bang(o);
+        if (Math.abs(this.at - mid) * (o.rolls ? 1 + ROLLS : 1) < 1.1 && this.h < 0.7) this.bang(o);
+      } else if (this.at > o.s - 0.35 && this.at < o.end + 0.35 && (o.kind === 'bats' ? this.h > 0.8 : this.duck < 0.5 || this.h > 0.4)) this.bang(o);
     }
   }
 
@@ -204,16 +208,16 @@ export class Ride extends Scene {
     this.v *= 0.5;
     this.shaking = 1;
     this.row = 0;
-    this.spill(2);
+    this.spill(LOSE.bang);
     this.sound.bonk();
-    this.talk = { text: { crate: 'Au! Sokken! Overal sokken!', cheese: 'Boink! Rechts ziet u een kaas.' }[o.look] || 'BUKKEN, zei ik! Of dacht ik dat alleen?', t: 0 };
+    this.talk = { text: { crate: 'Au! Sokken! Overal sokken!', cheese: 'Boink! Rechts ziet u een kaas.', bat: 'Au! Dat was tante Fladder!' }[o.look] || 'BUKKEN, zei ik! Of dacht ik dat alleen?', t: 0 };
   }
 
   fall(o) {
     o.hit = this.clock;
     this.row = 0;
     this.fallen = { t: 0, long: 1.7, v: (o.end + 1.8 - this.at) / 1.7 };
-    this.spill(2);
+    this.spill(LOSE.fall);
     this.sound.fall();
   }
 
@@ -280,7 +284,7 @@ export class Ride extends Scene {
       const p = track.at(o.s);
       at(ctx, p.x, p.y - 0.15, () => drawSign(ctx, o.up, this.time));
     }
-    for (const o of track.things) if (o.look !== 'gap' && o.s > from - 3 && o.s < to + 3) this.drawThing(ctx, o);
+    for (const o of track.things) if (!o.hole && o.s > from - 9 && o.s < to + 3) this.drawThing(ctx, o);
     this.drawCoins(ctx, from, to);
     this.drawCart(ctx, here);
     this.drawRock(ctx, v);
@@ -414,7 +418,7 @@ export class Ride extends Scene {
       ctx.stroke();
     }
     // Pieces of rail between the holes
-    const holes = track.things.filter((o) => o.look === 'gap' && o.end > from && o.s < to);
+    const holes = track.things.filter((o) => o.hole && o.end > from && o.s < to);
     let s0 = from;
     const pieces = [];
     for (const o of holes) {
@@ -468,9 +472,19 @@ export class Ride extends Scene {
   }
 
   drawThing(ctx, o) {
-    const p = this.track.at((o.s + o.end) / 2);
+    const mid = (o.s + o.end) / 2;
+    if (o.kind !== 'jump') {
+      // A long one is several in a row
+      const n = Math.max(1, Math.round((o.end - o.s) / 2.3));
+      for (let i = 0; i < n; i++) {
+        const q = this.track.at(lerp(o.s, o.end, (i + 0.5) / n));
+        at(ctx, q.x, q.y, () => THINGS[o.look](ctx, this.time + i * 0.4));
+      }
+      return;
+    }
+    const p = this.track.at(mid + (o.rolls && !o.hit ? (mid - this.at) * ROLLS : 0));
     const t = o.hit ? this.clock - o.hit : 0;
-    if (o.kind === 'jump' && o.hit) {
+    if (o.hit) {
       // Off it goes
       if (t < 1.6) at(ctx, p.x + t * 7, p.y - t * 7 + t * t * 9, () => THINGS[o.look](ctx, this.time), t * 9);
       return;
@@ -577,7 +591,8 @@ export class Ride extends Scene {
     const right = (this.game.inset?.() || 0) / this.s;
     const r = Math.max(0.98, 48 / this.s);
     const next = track.things.find((o) => !o.done && o.s > this.at - 0.2);
-    const far = next ? (next.s - this.at) / Math.max(this.v, 5) : 9;
+    // Only in the first cave the buttons tell you when
+    const far = next && next.s < track.zones[1].s ? (next.s - this.at) / Math.max(this.v, 5) : 9;
     this.knob(ctx, r + 0.35, H - r - 0.35, r, 'duck', next?.kind === 'duck' && far < 1 ? 1 - far : 0);
     this.knob(ctx, W - r - 0.35 - right, H - r - 0.35, r, 'jump', next?.kind === 'jump' && far < 1 ? 1 - far : 0);
     // How far it still is
