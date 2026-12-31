@@ -1048,7 +1048,7 @@ let yachtTold = false;
 function tellAboutYacht() {
   if (yachtTold || player.type !== 'yacht') return;
   yachtTold = true;
-  toast('🛥️ Je superjacht ligt in de haven!<small>Vaar maar overal onderdoor: het jacht is zo zacht als een waterballon. Druk op BINNEN om rond te kijken. Met de helikopter op het dek kom je weer bij een garage.</small>', 8);
+  toast('🛥️ Je superjacht ligt in de haven!<small>Vaar maar overal onderdoor: waar het smal is, wordt het jacht zo zacht als een waterballon. Druk op BINNEN om rond te kijken. Met de helikopter op het dek kom je weer bij een garage.</small>', 8);
 }
 
 /** The shark truck */

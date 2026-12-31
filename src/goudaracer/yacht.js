@@ -1,17 +1,21 @@
 /**
  * The superyacht from the garage: only for show, and the most expensive thing there is. It lies in the nearest of its
- * harbours (HARBOURS) and sails over all the water of Gouda, because its hull is as soft as a water balloon (yachtHull.js):
- * through narrow canals and under every bridge. Inside it is in yachtInside.js.
+ * harbours (HARBOURS) and sails over all the water of Gouda, because its hull gets as soft as a water balloon where it does
+ * not fit (yachtHull.js): through narrow canals and under every bridge. Inside it is in yachtInside.js.
  */
 
 import { Boat, JetSki } from './boats.js';
-import { Hull } from './yachtHull.js';
+import { DRIFT, Hull } from './yachtHull.js';
+import { wrapAngle } from './vehicle.js';
 import { drawYacht, PAD } from './yachtLook.js';
 import { canFloat } from './water.js';
 
 // Wide water in every part of town, all of it connected
 const HARBOURS = [[1508, 1017], [-1014, 1498], [1309, -1388], [-2208, -493], [314, 1283], [-1345, 363], [-3340, -2100]];
 const BOARD = 11; // metres from its side to get on board again
+const AROUND = 1.3; // steering this far away from where it points is turning around (radians)
+const HOLD = 2.5; // and with the keys: seconds of steering to one side
+const STUCK = 0.7; // seconds against the bank before it gets soft to get away
 
 /** How far the water goes from a point in this direction */
 function room(world, x, y, a, max) {
@@ -68,6 +72,8 @@ export class Yacht extends Boat {
     super('yacht', x, y, angle);
     this.world = world;
     this.hull = new Hull(wayBack(world, x, y, angle), world);
+    this.steering = 0; // seconds that the keys steer to one side
+    this.stuck = 0; // seconds that it wants to sail but hardly moves
     this.jetski = true; // is the jet ski on board
     this.helicopter = true; // and the helicopter
   }
@@ -85,13 +91,35 @@ export class Yacht extends Boat {
   }
 
   update(dt, ctrl, world) {
+    const { x, y } = this;
     super.update(dt, ctrl, world);
-    this.settle(dt);
+    const sails = ctrl.gas || ctrl.back || ctrl.reverse || ctrl.throttle > 0.3;
+    this.stuck = sails && !ctrl.brake && Math.hypot(this.x - x, this.y - y) < 1.2 * dt ? this.stuck + dt : 0;
+    const around = this.turnsAround(dt, ctrl);
+    this.settle(dt, around || this.stuck > STUCK);
   }
 
-  /** The soft hull goes on wobbling, also when nobody steers */
-  settle(dt) {
-    this.hull.update(dt, this, this.world);
+  /** Does the one who steers want to go (almost) back? */
+  turnsAround(dt, ctrl) {
+    if (ctrl.targetAngle !== undefined && ctrl.throttle > 0.05) {
+      this.steering = 0;
+      return Math.abs(wrapAngle(ctrl.targetAngle - this.hull.heading)) > AROUND;
+    }
+    this.steering = ctrl.steer && (ctrl.gas || ctrl.back || ctrl.reverse) ? this.steering + dt : 0;
+    return this.steering > HOLD;
+  }
+
+  /** The hull goes on moving, also when nobody steers */
+  settle(dt, around = false) {
+    const { hull, world } = this;
+    hull.update(dt, this, world, around);
+    if (!hull.rigid) return;
+    // A stiff ship turns slowly, and the bow cannot go ahead of it
+    const drift = wrapAngle(this.angle - hull.heading);
+    if (Math.abs(drift) > DRIFT) this.angle = wrapAngle(hull.heading + Math.sign(drift) * DRIFT);
+    const x = this.x - Math.sin(hull.heading) * hull.push;
+    const y = this.y + Math.cos(hull.heading) * hull.push;
+    if (hull.push && !this.blocked(world, x, y, this.angle)) [this.x, this.y] = [x, y];
   }
 
   distanceTo({ x, y }) {
