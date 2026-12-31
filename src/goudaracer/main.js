@@ -361,10 +361,17 @@ function dragonBook() {
 
 const canSprint = (sp) => (sp.vehicle === 'bike' ? ownsBike(progress) : progress.license);
 
+/**
+ * The menu. Opened from a paused game, that game waits behind it, so you can go back to it; also after a look at a
+ * mission or at "Samen racen". A race against a friend does not wait: you stop with it
+ */
 function showMenu() {
-  mode = 'menu';
-  inside = null;
-  together.leave();
+  const waiting = mode === 'paused' && !duo;
+  if (!waiting) {
+    mode = 'menu';
+    inside = null;
+    together.leave();
+  }
   sound.setSiren(false);
   $('hud').classList.add('hidden');
   const missionButton = (m) => {
@@ -405,13 +412,21 @@ function showMenu() {
     document.querySelector('.license').textContent = '🔒 Eerst je rijbewijs halen: doe alle missies tot en met scouting!';
   };
   const handlers = {
+    resume: () => {
+      $('hud').classList.remove('hidden');
+      rideOn();
+    },
     together: () => together.open(),
-    free: () => freeRide(),
+    free: () => {
+      together.leave();
+      freeRide();
+    },
     garage: () => {
       if (!progress.license) {
         needLicense();
         return;
       }
+      together.leave();
       freeRide();
       guideToGarage();
     }
@@ -430,6 +445,7 @@ function showMenu() {
   });
   showDialog(`
     <h1>🧀 GoudaRacer</h1>
+    ${waiting ? '<button class="btn primary" id="resume">Verder spelen ▶</button>' : ''}
     <div class="license">${license}</div>
     ${dragonBook()}
     ${cloud.playerName
@@ -1039,9 +1055,12 @@ function tellAboutYacht() {
 const biteEvents = {
   eaten: (n) => {
     sound.chomp();
-    if (n === 1) toast('🦈 Hap! Die auto is op!<small>De bestuurder sprong er net op tijd uit. Rij maar op de volgende af!</small>', 4);
+    progress.quizDragons = (progress.quizDragons || 0) + 1; // every car is worth a dragon
+    keeper.keep();
+    if (n === 1) toast('🦈 Hap! Die auto is op! +1 🐉<small>De bestuurder sprong er net op tijd uit. Voor elke auto die je opeet krijg je een draak!</small>', 4);
   },
   burp: (n) => {
+    storeProgress(); // in the cloud only now and then, not for every car
     setTimeout(sound.burp, 700);
     toast(`😋 Boeeer! Al ${n} auto's opgegeten!`, 2.5);
   }
@@ -1463,7 +1482,13 @@ function briefing(m) {
     <p>${tip}</p>
     <button class="btn primary" id="go">Start! ${vehicleEmoji}</button>
     <button class="btn small" id="back">Terug</button>
-  `, { go: () => start(m, m.vehicle), back: showMenu });
+  `, {
+    go: () => {
+      together.leave();
+      start(m, m.vehicle);
+    },
+    back: showMenu
+  });
 }
 
 function sprintBriefing(sp) {
@@ -1477,7 +1502,13 @@ function sprintBriefing(sp) {
     ${RIVAL_NAME} stopt voor rood licht${sp.vehicle === 'car' ? ' en houdt zich aan de maximumsnelheid' : ''}. Doe jij dat ook, anders komt de politie!</p>
     <button class="btn primary" id="go">Start! ${sp.vehicle === 'car' ? landCar(progress).emoji : '🚲'}</button>
     <button class="btn small" id="back">Terug</button>
-  `, { go: () => startSprint(sp), back: showMenu });
+  `, {
+    go: () => {
+      together.leave();
+      startSprint(sp);
+    },
+    back: showMenu
+  });
 }
 
 // ---------- Playing ----------
