@@ -279,6 +279,16 @@ export function splash() {
   rush(0, 0.7, { from: 1800, to: 350, volume: 0.35 });
 }
 
+/** The water cannon of the fire engine, for a moment */
+export function waterJet() {
+  rush(0, 0.55, { from: 1500, to: 1000, volume: 0.13 });
+}
+
+/** A flame goes out: tsss */
+export function sizzle() {
+  rush(0, 0.9, { from: 5200, to: 2600, volume: 0.2 });
+}
+
 /** A sparkly run of notes: you found a dragon */
 export function chime() {
   [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * 0.06, 0.3, { type: 'triangle', volume: 0.1 }));

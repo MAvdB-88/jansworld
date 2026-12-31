@@ -264,6 +264,13 @@
     #robot-btn.boat, #roar-btn.boat { background: rgba(15, 105, 178, 0.92); }
     #step-btn.laser { background: rgba(216, 35, 42, 0.92); }
     #garage-btn { background: rgba(214, 120, 0, 0.9); pointer-events: auto; }
+    /* The water cannon of the fire engine: larger, because you hold it */
+    #spray-btn {
+      width: max(72px, calc(120px * var(--u)));
+      height: max(72px, calc(120px * var(--u)));
+      background: rgba(20, 120, 220, 0.92);
+      pointer-events: auto;
+    }
     #step-btn span { font-size: max(7px, calc(11px * var(--u))); }
     #hud.inside #speedo, #hud.inside #street, #hud.inside #folder-panel, #hud.inside #drone-box, #hud.inside #fly-box,
     #hud.inside #garage-btn, #hud.inside #robot-btn, #hud.inside #roar-btn, #hud.inside #buttons, #hud.inside #timer, #hud.inside #song, #hud.inside #view-btn,
@@ -479,6 +486,7 @@
         </div>
         <button id="robot-btn" class="round-btn hidden"><div id="robot-icon">🤖</div><span id="robot-label">ROBOT</span></button>
         <button id="roar-btn" class="round-btn hidden"><div id="roar-icon">🦁</div><span id="roar-label">BRUL</span></button>
+        <button id="spray-btn" class="round-btn hidden">💦<span>SPUIT</span></button>
         <button id="garage-btn" class="round-btn hidden">🔧<span>GARAGE</span></button>
         <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>
