@@ -5,7 +5,7 @@
  * Whoever walks finds the way with a distance field (building.js): how many steps every bit of floor is from the goal.
  */
 
-import { drawWalker } from '../figures.js';
+import { drawWalker, drawSwimmer } from '../figures.js';
 import { text } from '../interior.js';
 import { chance } from './surfaces.js';
 
@@ -93,7 +93,12 @@ export class Walker {
     return true;
   }
 
-  draw(ctx) {
+  draw(ctx, b) {
+    if (b?.floor.roomAt(this.x, this.y)?.water) {
+      const { hair, skin = '#f3c9a5' } = this.look;
+      drawSwimmer(ctx, this.x, this.y, this.a, this.walking > 0 ? this.stride * 1.6 : b.time * 2 + this.phase, { cap: this.look.cap || hair, skin, size: this.size / 1.9, float: this.float });
+      return;
+    }
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.a);
@@ -134,7 +139,7 @@ export class Wanderer extends Walker {
       this.arrived = false;
       this.icon = null;
     }
-    this.goal.way ||= b.distances(this.goal.x, this.goal.y);
+    this.goal.way ||= b.distances(this.goal.x, this.goal.y, true);
     if (b.follow(this, this.goal.way, this.speed, dt) <= 0) {
       this.arrived = true;
       this.wait = (this.goal.wait ?? 3) + Math.random() * 3;

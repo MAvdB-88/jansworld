@@ -44,7 +44,8 @@ import { Magic, ZONNETJE } from './alley/index.js';
 import { CHOCOLATE } from './chocolate.js';
 import { chocolatePlan } from './indoors/chocolatePlan.js';
 import { spinnerijPlan } from './indoors/spinnerijPlan.js';
-import { POOL, SwimmingPool, poolEvents } from './pool.js';
+import { poolPlan } from './indoors/poolPlan.js';
+import { POOL } from './pool.js';
 import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
 import { Jetty } from './lelievlet.js';
@@ -1305,7 +1306,7 @@ function tellAboutShop() {
 /** What happens inside a building with lessons; startLesson(room): when you sit down in your own class, or at a reading table */
 const insideEvents = (place, startLesson) => ({
   chased: (room) => {
-    sound.angry();
+    sound[place.alarm || 'angry']();
     toast(place.chased(room), 2.5);
   },
   caught: (room) => {
@@ -1347,19 +1348,6 @@ const buildingEvents = (place, startLesson) => ({
     tally.see(id);
     keeper.keep();
   }
-});
-
-const swimEvents = poolEvents({
-  toast,
-  sound,
-  tally,
-  lose: () => {
-    tally.count('teachercaught');
-    const lost = loseDragons(progress, TEACHER_FINE);
-    storeProgress();
-    return lost;
-  },
-  exit: goOutside
 });
 
 const athletics = new Athletics({
@@ -3213,8 +3201,8 @@ async function init() {
       hello: 'Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!'
     },
     {
-      place: POOL, door: new FrontDoor(map, POOL), interior: new SwimmingPool(swimEvents), bell: sound.door,
-      hello: 'Jouw badje is rechts, met de glijbaan. In de andere baden is zwemles: daar mag je niet in!'
+      place: POOL, door: new FrontDoor(map, POOL), interior: new Building(poolPlan, buildingEvents(POOL, () => rideOn())), bell: sound.door,
+      hello: 'Jouw badje is de Trefkuil. Buiten is een glijbaan, en binnen een duikplank! Maar zwem niet door de zwemles…'
     },
     {
       place: SPINNERIJ, door: new FrontDoor(map, SPINNERIJ), bell: sound.door,
