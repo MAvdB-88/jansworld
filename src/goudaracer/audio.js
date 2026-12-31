@@ -251,6 +251,11 @@ export function swish() {
   rush(0, 0.4, { from: 500, to: 2400, volume: 0.16 });
 }
 
+/** A page of a book turns over */
+export function page() {
+  rush(0, 0.32, { from: 1800, to: 4200, volume: 0.05 });
+}
+
 /** A part of the rocket clicks into place */
 export function snap() {
   tone(520, 0, 0.06, { type: 'square', volume: 0.07, endFreq: 760 });

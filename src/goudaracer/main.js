@@ -1187,7 +1187,7 @@ const lessonDeps = {
 const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
 const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
 const theatre = new DramaClub($('theatre'), { ...lessonDeps, hideDialog });
-const reading = new Reading({ ...lessonDeps, turn: () => sound.swish() });
+const reading = new Reading($('reading'), { ...lessonDeps, turn: sound.page });
 
 /** In the supermarket: the mission ends when you have paid */
 const shopEvents = {
@@ -2493,7 +2493,7 @@ function draw(dt) {
     gamma.stage.draw(dt);
     return;
   }
-  if (drums.open || theatre.open) return; // it fills the screen
+  if (drums.open || theatre.open || reading.open) return; // it fills the screen
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2813,7 +2813,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
   }
 };
 
