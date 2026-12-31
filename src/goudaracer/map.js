@@ -218,7 +218,8 @@ export class GoudaMap {
     });
     const edge = {
       id: this.edges.length, road, nodes, pts, cum, len: cum[cum.length - 1],
-      a: nodes[0], b: nodes[nodes.length - 1], stops: []
+      a: nodes[0], b: nodes[nodes.length - 1], stops: [],
+      leaves: nodes.some((ni) => !this.inBounds(this.nx[ni], this.ny[ni])) // over the edge of the map, where nobody can go
     };
     if (edge.len < 0.01) return;
     this.edges.push(edge);

@@ -11,6 +11,7 @@ const CAR_OK = 1;
 const BIKE_OK = 2;
 const ONEWAY = 4;
 const CONTRAFLOW = 8;
+const LEAVES = 16; // goes over the edge of the map: only for whoever starts or ends on it
 
 /** Copies the road graph of a GoudaMap into typed arrays (structured-clone friendly) */
 export function buildGraph(map, F) {
@@ -39,7 +40,7 @@ export function buildGraph(map, F) {
     edgeLen[i] = edge.len;
     const r = edge.road;
     edgeFlags[i] = (r.carOK ? CAR_OK : 0) | (r.bikeOK ? BIKE_OK : 0) | (r.flags & F.ONEWAY ? ONEWAY : 0) |
-      (r.flags & F.BIKE_CONTRAFLOW ? CONTRAFLOW : 0);
+      (r.flags & F.BIKE_CONTRAFLOW ? CONTRAFLOW : 0) | (edge.leaves ? LEAVES : 0);
     ptsStart[i] = offset;
     pts.set(edge.pts, offset);
     offset += edge.pts.length;
@@ -199,7 +200,7 @@ export function createRouter(g) {
       for (let k = g.adjStart[node]; k < g.adjStart[node + 1]; k++) {
         const edge = g.adjEdge[k];
         const fwd = g.adjFwd[k] === 1;
-        if (!canTravel(g.edgeFlags[edge], fwd, mode)) continue;
+        if (g.edgeFlags[edge] & LEAVES || !canTravel(g.edgeFlags[edge], fwd, mode)) continue;
         const next = fwd ? g.edgeB[edge] : g.edgeA[edge];
         const cost = d + g.edgeLen[edge];
         if (seen[next] !== search || cost < dist[next]) {

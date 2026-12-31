@@ -97,7 +97,9 @@ export class Police {
       let tx = player.x;
       let ty = player.y;
       if ((dist > 22 || apart) && u.path) {
-        while (u.wp < u.path.length / 2 - 1 && Math.hypot(u.path[u.wp * 2] - u.x, u.path[u.wp * 2 + 1] - u.y) < 7) u.wp++;
+        // (Not past the entrance of the bridge that you are on)
+        const near = apart && dist < 40 ? 3.5 : 7;
+        while (u.wp < u.path.length / 2 - 1 && Math.hypot(u.path[u.wp * 2] - u.x, u.path[u.wp * 2 + 1] - u.y) < near) u.wp++;
         tx = u.path[u.wp * 2];
         ty = u.path[u.wp * 2 + 1];
       }
@@ -113,7 +115,7 @@ export class Police {
       // Unstick: back up a little when hardly getting anywhere for a while (bumping into a wall)
       u.stuck += dt;
       if (u.stuck > 2) {
-        if (Math.hypot(u.x - u.checkX, u.y - u.checkY) < 3 && dist > 6 && u.backUp <= 0) {
+        if (Math.hypot(u.x - u.checkX, u.y - u.checkY) < 3 && u.catch <= 0 && u.backUp <= 0) {
           u.backUp = 1.2;
           u.repath = 0;
         }

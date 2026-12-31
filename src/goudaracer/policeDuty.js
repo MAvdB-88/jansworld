@@ -81,12 +81,13 @@ class Crook extends Rival {
       v.update(dt, { brake: true }, this.world);
       return;
     }
-    this.progress = this.path.project(v.x, v.y, this.progress);
+    this.follow();
     if (this.remaining < NEW_ROUTE && !this.next && !this.asking) this.plan(player);
     if (this.remaining < 9 && this.next) {
       this.path = new Path(this.next);
       this.next = null;
       this.progress = this.path.project(v.x, v.y, 0);
+      this.known = null;
       this.checkProgress = this.progress;
     }
     const c = Math.cos(v.angle);
@@ -131,7 +132,7 @@ class Crook extends Rival {
     if (this.stuck < 2.5) return;
     if (this.progress - this.checkProgress < 3 && speed > 1 && dist > 9) {
       this.unstuckTries++;
-      if (this.unstuckTries >= 3 && dist > 25) this.skipAhead(12);
+      if (this.unstuckTries >= 3 && dist > 25) this.skipAhead();
       else this.backUp = 1;
     } else this.unstuckTries = 0;
     this.stuck = 0;

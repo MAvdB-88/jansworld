@@ -39,7 +39,7 @@ function reachableEdges(map, vehicle) {
   const nodes = new Set([edge.a, edge.b]);
   for (const node of nodes) { // the set grows while going through it
     for (const next of map.adj.get(node)) {
-      if (!map.canTravel(next.edge, next.fwd, vehicle)) continue;
+      if (next.edge.leaves || !map.canTravel(next.edge, next.fwd, vehicle)) continue;
       edges.add(next.edge);
       nodes.add(next.fwd ? next.edge.b : next.edge.a);
     }
