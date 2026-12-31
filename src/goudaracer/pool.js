@@ -8,7 +8,7 @@
  */
 
 import { Interior, text, plate } from './interior.js';
-import { drawWalker, YOU } from './figures.js';
+import { drawWalker, drawSwimmer, YOU } from './figures.js';
 import { roundRect } from './vehicle.js';
 
 /** Where the front door is on the map: in the east wall, at the end of the footpath */
@@ -385,51 +385,4 @@ export class SwimmingPool extends Interior {
     ctx.strokeRect(x - 0.7, y - 0.2, 1.4, 1.2);
     if (this.sliding === null) text(ctx, '👇', x, y - 1.1 - Math.abs(Math.sin(this.time * 3)) * 0.4, 1.1);
   }
-}
-
-/** Someone in the water, facing angle: arms going round, a head, and the rest under water */
-export function drawSwimmer(ctx, x, y, angle, stroke, { cap, skin, size = 1, float = null }) {
-  const blob = (px, py, rx, ry) => {
-    ctx.beginPath();
-    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(size, size);
-  // Rings in the water
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-  ctx.lineWidth = 0.08;
-  ctx.beginPath();
-  ctx.ellipse(-0.2, 0, 1.05 + Math.sin(stroke) * 0.1, 0.72, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  // Body and legs under water
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = skin;
-  blob(-0.45, 0, 0.55, 0.28);
-  blob(-1.05, -0.14 + Math.sin(stroke * 2) * 0.05, 0.32, 0.09);
-  blob(-1.05, 0.14 - Math.sin(stroke * 2) * 0.05, 0.32, 0.09);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = '#ffffff';
-  blob(-1.35, Math.sin(stroke * 2) * 0.12, 0.16, 0.12);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 0.07;
-  if (float) {
-    // Holding a float with both hands
-    roundRect(ctx, 0.35, -0.38, 0.5, 0.76, 0.15);
-    ctx.fillStyle = float;
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = skin;
-    for (const side of [-1, 1]) {
-      const reach = Math.sin(stroke + (side > 0 ? Math.PI : 0));
-      blob(0.1 + reach * 0.5, side * (0.42 - Math.abs(reach) * 0.1), 0.3, 0.11);
-    }
-  }
-  ctx.fillStyle = cap;
-  blob(0.12, 0, 0.32, 0.3);
-  ctx.stroke();
-  ctx.restore();
 }

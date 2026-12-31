@@ -37,8 +37,10 @@ import { GarageHall } from './garageHall.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
 import { Interior } from './interior.js';
+import { SCHOOL } from './school.js';
+import { schoolPlan } from './indoors/schoolPlan.js';
+import { Building } from './indoors/building.js';
 import { Magic, ZONNETJE } from './alley/index.js';
-import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
 import { CHOCOLATE, CHOCOLATE_PLAN } from './chocolate.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
@@ -1305,13 +1307,13 @@ const insideEvents = (place, startLesson) => ({
     sound.angry();
     toast(place.chased(room), 2.5);
   },
-  caught: () => {
+  caught: (room) => {
     tally.count('teachercaught');
     const lost = loseDragons(progress, TEACHER_FINE);
     storeProgress();
     sound.sad();
     const fine = lost ? ` −${lost} ${lost === 1 ? 'draak' : 'draken'}` : '';
-    toast(`😡 ${place.teacher} heeft je te pakken!${fine}<small>${lost ? '' : 'Je hebt geen draken om af te pakken. '}${place.way}</small>`, 4, 'police');
+    toast(`😡 ${room?.staff || place.teacher} heeft je te pakken!${fine}<small>${lost ? '' : 'Je hebt geen draken om af te pakken. '}${place.way}</small>`, 4, 'police');
   },
   escaped: () => {
     tally.count('teacherescaped');
@@ -1329,6 +1331,21 @@ const insideEvents = (place, startLesson) => ({
   stairs: () => sound.door(),
   kick: () => sound.boing(),
   exit: goOutside
+});
+
+/** The same, for the buildings with a real floor plan (indoors/building.js) */
+const buildingEvents = (place, startLesson) => ({
+  ...insideEvents(place, startLesson),
+  ...lessonDeps,
+  toast,
+  sound,
+  hold: () => (mode = 'paused'),
+  play: rideOn,
+  has: (id) => progress.seen.includes(id),
+  keep: (id) => {
+    tally.see(id);
+    keeper.keep();
+  }
 });
 
 const swimEvents = poolEvents({
@@ -3191,7 +3208,7 @@ async function init() {
   magic = new Magic(magicGame());
   buildings = [
     {
-      place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, insideEvents(SCHOOL, () => quiz.start())), bell: sound.schoolBell,
+      place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Building(schoolPlan, buildingEvents(SCHOOL, () => quiz.start())), bell: sound.schoolBell,
       hello: 'Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!'
     },
     {

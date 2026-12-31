@@ -4,7 +4,8 @@
  * explored; see progressMerge.js), so it is saved on this device and in the cloud with the rest.
  *
  * Names in stats: m_<vehicle type> are metres, n_<mission or sprint> is how often you finished it, won_<sprint> how often
- * you won it. In seen: places on the map (placeId), in_<building>, room_<building>_<room>, book_<id> and role_<id>.
+ * you won it. In seen: places on the map (placeId), in_<building>, room_<building>_<room>, find_<building>_<number>, book_<id>
+ * and role_<id>.
  */
 
 import { addCell, cellAt } from './explored.js';
@@ -20,6 +21,9 @@ export const placeId = ({ kind, x, y }) => `${kind}_${Math.round(x / 10)}_${Math
 
 /** A name as part of an id */
 export const slug = (name) => name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** The id of something small you find inside a building (indoors/building.js) */
+export const treasureId = (building, level, i) => `find_${building}_${level}${i}`;
 
 export class Tally {
   /** progress: the game's live copy; keep() saves it on this device, store() in the cloud too */

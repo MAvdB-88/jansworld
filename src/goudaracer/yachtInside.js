@@ -7,8 +7,7 @@
  */
 
 import { Interior, text, plate } from './interior.js';
-import { drawSwimmer } from './pool.js';
-import { drawWalker, YOU } from './figures.js';
+import { drawWalker, drawSwimmer, YOU } from './figures.js';
 import { roundRect } from './vehicle.js';
 import { drawJetSki } from './jetskiLook.js';
 import { drawHelicopter } from './helicopterLook.js';
