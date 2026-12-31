@@ -53,7 +53,7 @@ const SPELLS = [
 
 export class Alley {
   /**
-   * game: progress, canvas, sound (tunes.js), wear() what you have on: { robe }, save(); and what a door does: enter(house),
+   * game: progress, canvas, sound (tunes.js), wear() what you have with you: { robe, owl, broom }, save(); and what a door does: enter(house),
    * leave() back to the garden, letter() to read it again, sail() in the barge, stars() when you caught them all
    */
   constructor(game) {
@@ -253,8 +253,7 @@ export class Alley {
   }
 
   get broom() {
-    const kinds = ['wild', 'school'];
-    return kinds.find((k) => this.p.magic.includes(`broom-${k}`)) || null;
+    return this.game.wear().broom;
   }
 
   /** On the broom, or down again */
@@ -596,7 +595,7 @@ export class Alley {
   }
 
   drawOwl(ctx) {
-    const kind = which(this.p, 'owl');
+    const kind = this.game.wear().owl;
     if (!kind || this.arrive > 0) return;
     const { owl, time } = this;
     at(ctx, owl.x, owl.y, () => drawOwl(ctx, kind, { time, fly: !owl.sits, blink: 2 }), 0, owl.dir * 0.5, 0.5);

@@ -10,7 +10,7 @@ import { liveRoom, paintRoom } from './rooms.js';
 import { drawCritter } from './folk.js';
 import { drawHero } from './hero.js';
 import { Scene, cornerSize } from './scene.js';
-import { PURSE, goodsOf, listCost, listDone, listLeft, nameOwl, owlName, pay, purse, remember, vaultOpened, whyNot } from './goods.js';
+import { OWL_NAMES, PURSE, goodsOf, listCost, listDone, listLeft, nameOwl, owlName, pay, purse, remember, vaultOpened, whyNot } from './goods.js';
 import { bubble, hit, paragraph, parchment } from './ui.js';
 import { coin, drawWare } from './wares.js';
 
