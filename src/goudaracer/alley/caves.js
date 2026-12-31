@@ -80,6 +80,56 @@ function cheese(ctx, r, turn = 0) {
 }
 
 export const CAVES = {
+  vleermuis: {
+    rail: '#c8a0e8', deep: '#150b28', light: '#c8a0ff',
+    paint(ctx, r) {
+      const { w, h } = CAVE;
+      earth(ctx, r, ['#3a2a66', '#4a2f70', '#2a1a4a'], ['#6a5a9a', '#5a4a8a', '#7a5a9a', '#4a3f7a']);
+      // A hole in the roof, with the moon in it
+      around(ctx, 5.2, 2.7, 3, () => {
+        glow(ctx, 0, 0, 3.6, '#cfd8ff', 0.55);
+        oval(ctx, 0, 0, 1.75, 1.35, gradient(ctx, 0, -1.3, 0, 1.3, '#1a2560', '#4a5ab0'), 0.1);
+        disc(ctx, 0.35, -0.15, 0.62, '#fff3c4', 0.04);
+        disc(ctx, 0.62, -0.28, 0.5, '#2a3880', 0);
+        for (const [x, y] of [[-0.9, -0.5], [-0.6, 0.55], [-1.1, 0.2]]) twinkle(ctx, x, y, 0.16, '#ffffff');
+      });
+      spikes(ctx, r, 0, 2.6, '#54408a', false, 15);
+      spikes(ctx, r, h, 1.8, '#41306e', true, 13);
+      // Who sleeps upside down: small and far away, not like the ones that fly over the rails
+      for (let i = 0; i < 9; i++) around(ctx, 0.9 + i * 2 + r() * 0.7, (i % 2 ? 1.9 : 3) + r() * 0.8, 1.4, () => {
+        ctx.globalAlpha = 0.5;
+        const c = ['#8f6ad0', '#6a78c8', '#a86ab0'][i % 3];
+        stroke(ctx, [0, -2.4, 0, -0.62], INK, 0.05);
+        for (const d of [-1, 1]) stroke(ctx, [d * 0.1, -0.7, d * 0.08, -0.4], INK, 0.07);
+        shape(ctx, () => {
+          ctx.moveTo(-0.26, -0.45);
+          ctx.quadraticCurveTo(-0.5, 0.2, -0.05, 0.42);
+          ctx.lineTo(0.05, 0.42);
+          ctx.quadraticCurveTo(0.5, 0.2, 0.26, -0.45);
+          ctx.closePath();
+        }, gradient(ctx, 0, -0.5, 0, 0.5, light(c, 0.2), dark(c, 0.25)), 0.05);
+        stroke(ctx, [0, -0.4, 0, 0.36], alpha('#1c1230', 0.5), 0.03);
+        disc(ctx, 0, 0.55, 0.25, light(c, 0.15), 0.045);
+        for (const d of [-1, 1]) {
+          poly(ctx, [d * 0.08, 0.76, d * 0.22, 1, d * 0.24, 0.66], c, 0.035);
+          stroke(ctx, [d * 0.15, 0.53, d * 0.06, 0.53], INK, 0.03);
+        }
+        if (i % 3 === 0) letters(ctx, 'z', 0.42, 0.1, 0.36, { fill: '#d8c8ff' });
+      }, 0, 0.7);
+      // Toadstools that give light
+      for (let i = 0; i < 8; i++) around(ctx, r() * w, 9.6 + r() * 2.3, 1.4, () => {
+        const c = ['#7ae8d8', '#ff9ad8', '#b8f07a'][i % 3];
+        glow(ctx, 0, -0.3, 1.1, c, 0.5);
+        box(ctx, -0.07, -0.3, 0.14, 0.4, 0.05, '#efe6ff', 0.03);
+        shape(ctx, () => {
+          ctx.moveTo(-0.36, -0.26);
+          ctx.quadraticCurveTo(0, -0.88, 0.36, -0.26);
+          ctx.closePath();
+        }, c, 0.045);
+        for (const x of [-0.13, 0.1]) disc(ctx, x, -0.4, 0.05, '#ffffff', 0);
+      }, 0, 0.8 + r() * 0.6);
+    }
+  },
   klei: {
     rail: '#c9a06a', deep: '#1c1018', light: '#ffb45a',
     paint(ctx, r) {
@@ -378,6 +428,27 @@ const chains = (ctx, xs, y0, y1) => {
 const LOW = -1.42; // how low something hangs that you have to duck for
 
 export const THINGS = {
+  bat(ctx, time) {
+    const flap = Math.sin(time * 14);
+    at(ctx, 0, -3.1 + Math.sin(time * 3) * 0.12, () => {
+      glow(ctx, 0, 0, 1.5, '#ff7a6a', 0.6);
+      for (const d of [-1, 1]) at(ctx, d * 0.16, 0, () => shape(ctx, () => {
+        ctx.moveTo(0, -0.12);
+        ctx.quadraticCurveTo(0.45, -0.5 - flap * 0.35, 0.95, -0.2 - flap * 0.45);
+        ctx.quadraticCurveTo(0.8, 0.02 - flap * 0.2, 0.62, 0.14 - flap * 0.22);
+        ctx.quadraticCurveTo(0.48, 0, 0.36, 0.2 - flap * 0.1);
+        ctx.quadraticCurveTo(0.2, 0.06, 0, 0.2);
+        ctx.closePath();
+      }, '#d9405a', 0.05), 0, d, 1);
+      for (const d of [-1, 1]) poly(ctx, [d * 0.06, -0.24, d * 0.26, -0.52, d * 0.28, -0.12], '#f0647a', 0.045);
+      oval(ctx, 0, 0, 0.31, 0.33, gradient(ctx, 0, -0.3, 0, 0.3, '#ff8a92', '#c4304e'), 0.05);
+      for (const d of [-1, 1]) {
+        disc(ctx, d * 0.12, -0.06, 0.095, '#fff', 0.025);
+        disc(ctx, d * 0.1, -0.04, 0.045, INK, 0);
+        poly(ctx, [d * 0.04, 0.12, d * 0.11, 0.12, d * 0.075, 0.21], '#fff', 0.015);
+      }
+    });
+  },
   crate(ctx) {
     clipped(ctx, () => ctx.rect(-0.45, -0.86, 0.9, 0.86), () => planks(ctx, -0.45, -0.86, 0.9, 0.86, '#c98a4c', rng(5), 0.24, false));
     shape(ctx, () => ctx.rect(-0.45, -0.86, 0.9, 0.86), null, 0.06);
@@ -432,14 +503,16 @@ export const THINGS = {
   }
 };
 
-/** A sign beside the rails: an arrow up (jump) or down (duck) */
+/** A sign beside the rails: an arrow up (jump) or down (duck); up is null: do not jump here */
 export function drawSign(ctx, up, time) {
   stroke(ctx, [0, 0.4, 0, -1.5], INK, 0.16);
   stroke(ctx, [0, 0.4, 0, -1.5], '#c98a4c', 0.09);
   at(ctx, 0, -1.95, () => {
     glow(ctx, 0, 0, 1.3, up ? '#7aff9a' : '#ffb45a', 0.4 + Math.sin(time * 6) * 0.15);
-    box(ctx, -0.52, -0.52, 1.04, 1.04, 0.16, up ? '#3fae5a' : '#e8803a', 0.06);
-    at(ctx, 0, 0, () => poly(ctx, [0, -0.36, 0.36, 0.04, 0.14, 0.04, 0.14, 0.34, -0.14, 0.34, -0.14, 0.04, -0.36, 0.04], '#ffffff', 0.04), up ? 0 : Math.PI);
+    if (up === null) disc(ctx, 0, 0, 0.6, '#d8303a', 0.06);
+    else box(ctx, -0.52, -0.52, 1.04, 1.04, 0.16, up ? '#3fae5a' : '#e8803a', 0.06);
+    at(ctx, 0, 0, () => poly(ctx, [0, -0.36, 0.36, 0.04, 0.14, 0.04, 0.14, 0.34, -0.14, 0.34, -0.14, 0.04, -0.36, 0.04], '#ffffff', 0.04), up === false ? Math.PI : 0, up === null ? 0.85 : 1);
+    if (up === null) for (const [w, c] of [[0.24, INK], [0.14, '#ffd23f']]) stroke(ctx, [-0.4, 0.4, 0.4, -0.4], c, w);
   }, 0.05);
 }
 
