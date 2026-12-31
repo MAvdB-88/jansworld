@@ -37,6 +37,7 @@ import { GarageHall } from './garageHall.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
 import { Interior } from './interior.js';
+import { Magic, ZONNETJE } from './alley/index.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
 import { CHOCOLATE, CHOCOLATE_PLAN } from './chocolate.js';
@@ -168,6 +169,7 @@ let navigating = null; // the place the drone shows the way to, or null
 let garages; // the garages on the map
 let garage = null; // the one you are at, or null
 let garageHall; // the inside, the same for every garage
+let magic; // café Het Zonnetje and the secret street behind it
 let toGarage = null; // the one the yellow line shows the way to, or null
 let mode = 'loading'; // loading, menu, play, paused, done
 let mission = null; // current mission, or null when riding freely
@@ -1415,6 +1417,27 @@ const gammaGame = {
   }
 };
 
+/** Café Het Zonnetje and the Kaarslichtsteeg */
+const magicGame = () => ({
+  progress,
+  canvas,
+  tally,
+  stage: gamma.stage,
+  playing: () => mode === 'play' && inside === magic,
+  pause: gammaGame.pause,
+  play: rideOn,
+  save: storeProgress,
+  exit: goOutside
+});
+
+/** The buttons for your wand and your broom there */
+function magicButton(which) {
+  sound.unlockAudio();
+  if (mode === 'play' && inside === magic) magic[which]?.run();
+}
+input.bindHoldButton($('spell-btn'), () => magicButton('wandButton'));
+input.bindHoldButton($('broom-btn'), () => magicButton('broomButton'));
+
 /** What stands along the street: your parked vehicle, and the car you can rent */
 const standing = () => [parked, carShare.car].filter((v) => v && !v.spec.boat);
 
@@ -2312,6 +2335,8 @@ window.addEventListener('keydown', (e) => {
   else if (key === 'b') roarButton();
   else if (key === 'g') garageButton();
   else if (key === 'l') liftButton();
+  else if (key === 't') magicButton('wandButton');
+  else if (key === 'v') magicButton('broomButton');
   else if (key === 'n') {
     e.preventDefault(); // no "n" in the address
     askAddress();
@@ -2887,6 +2912,13 @@ function updateStepButton() {
   for (const id of ['robot-btn', 'roar-btn']) $(id).classList.toggle('boat', yacht);
   setText($('roar-icon'), yacht ? '🌊' : '🦁');
   setText($('roar-label'), yacht ? 'JETSKI' : 'BRUL');
+  const [wand, broom] = inside === magic ? [magic.wandButton, magic.broomButton] : [];
+  $('spell-btn').classList.toggle('hidden', !wand);
+  $('broom-btn').classList.toggle('hidden', !broom);
+  if (broom) {
+    setText($('broom-icon'), broom.icon);
+    setText($('broom-label'), broom.label);
+  }
   $('garage-btn').classList.toggle('hidden', !garage);
   $('spray-btn').classList.toggle('hidden', !duty?.canSpray);
   $('hud').classList.toggle('on-foot', player.onFoot);
@@ -2932,6 +2964,8 @@ let bellRung = false;
 function updateHud() {
   showDragonCount(); // also behind the screen that says how many dragons your stars earned
   $('hud').classList.toggle('inside', !!inside);
+  $('hud').classList.toggle('alley', inside === magic && magic.inAlley);
+  $('hud').classList.toggle('cafe', inside === magic && !magic.inAlley);
   if (inside) {
     setText($('mission-label'), inside.label);
     updateStepButton();
@@ -2994,6 +3028,7 @@ function frame(now) {
   updateHud();
   updateSong(dt);
   updateRock(dt);
+  magic.music(inside === magic);
   sound.setRotor(mode === 'play' && !inside && !!player?.spec.hovers);
   requestAnimationFrame(frame);
 }
@@ -3094,6 +3129,7 @@ function goBackInside(name) {
   if (!name || (name === 'yacht' && player.type !== 'yacht')) return;
   inside = insides()[name] || null;
   if (name === 'gamma') gamma.enter(parked);
+  else if (inside === magic) magic.comeBack();
   else inside?.enter();
 }
 
@@ -3152,6 +3188,7 @@ async function init() {
     place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents), bell: sound.door,
     hello: 'Zoek alles van je lijstje in de schappen. Betaal daarna bij de kassa.'
   };
+  magic = new Magic(magicGame());
   buildings = [
     {
       place: SCHOOL, door: new FrontDoor(map, SCHOOL), interior: new Interior(SCHOOL_PLAN, insideEvents(SCHOOL, () => quiz.start())), bell: sound.schoolBell,
@@ -3170,6 +3207,10 @@ async function init() {
       place: CHOCOLATE, door: new FrontDoor(map, CHOCOLATE), bell: sound.door,
       interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
       hello: 'Lees een boek aan een leestafel 📖, of neem de trap naar toneelclub Mirakel!'
+    },
+    {
+      place: ZONNETJE, door: new FrontDoor(map, ZONNETJE), interior: magic, bell: sound.door,
+      hello: 'Wat ruikt het hier lekker! Kijk gerust rond. Achter is ook een tuin.'
     },
     {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,
@@ -3231,7 +3272,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, carShare, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, carShare, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, magic, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
   }
 };
 
