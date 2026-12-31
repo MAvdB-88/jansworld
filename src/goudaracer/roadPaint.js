@@ -14,7 +14,7 @@ import { islandsAt, stripsOf } from './roadGaps.js';
 export const ROAD_ORDER = ['steps', 'path', 'footway', 'bridleway', 'track', 'pedestrian', 'cycleway', 'service', 'busway',
   'living_street', 'residential', 'unclassified', 'tertiary_link', 'tertiary', 'secondary_link', 'secondary',
   'primary_link', 'primary', 'trunk_link', 'trunk', 'motorway_link', 'motorway'];
-export const CAR_ROAD_MIN = ROAD_ORDER.indexOf('service');
+const CAR_ROAD_MIN = ROAD_ORDER.indexOf('service');
 /** A cycle path goes on over the exits of car parks and yards that it crosses */
 export const paintOrder = ({ kind }) => (kind === 'cycleway' ? CAR_ROAD_MIN + 0.5 : ROAD_ORDER.indexOf(kind));
 

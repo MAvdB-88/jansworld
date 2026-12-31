@@ -5,9 +5,9 @@
  */
 
 import { F } from './map.js';
-import { INK, pointInRings, tracePath, traceRings } from './style.js';
+import { INK, pointInRings, tracePath } from './style.js';
 import { offsetLine } from './roadShape.js';
-import { PARAPET, RAMP_WALL_WIDTH, edgesOf, halfWidth, isSlim, rampWalls, strip } from './levels.js';
+import { RAMP_WALL_WIDTH, edgesOf, halfWidth, isSlim, rampWalls, strip } from './levels.js';
 
 const SHADOW = 0.9; // metres that the shadow of a bridge falls beside it
 const LOW = 1.5; // metres at the start of a bridge that are too low for a shadow

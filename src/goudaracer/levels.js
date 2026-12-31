@@ -22,7 +22,7 @@ export const CELL = {
 };
 
 /** Bridges, tunnels and passages narrower than this (m) are only for bikes and people. (None is just a bit wider) */
-export const SLIM_ROAD = 2.6;
+const SLIM_ROAD = 2.6;
 /** ... which are vehicles narrower than this */
 export const SLIM_VEHICLE = 1.4;
 export const isSlim = (road) => road.width < SLIM_ROAD;
