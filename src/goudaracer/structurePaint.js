@@ -243,7 +243,7 @@ function paintPlanks(ctx, road) {
 export function paintPosts(ctx, mouths, onRoad) {
   for (const mouth of mouths) {
     const { x, y, dx, dy, left, right, road, side, level } = mouth;
-    if (side || level < 0 || !isSlim(road)) continue;
+    if (side || level < 0 || !isSlim(road) || onRoad(x - dx * 0.35, y - dy * 0.35, mouth)) continue;
     for (const v of [-left - 0.1, right + 0.1]) {
       const [px, py] = [x - dx * 0.35 - dy * v, y - dy * 0.35 + dx * v];
       if (onRoad(px, py, mouth)) continue;

@@ -257,7 +257,9 @@ export class Levels {
     for (const list of ends.values()) {
       for (const level of [-1, 1]) {
         const arms = list.filter((o) => o.road.level === level);
-        if (arms.length < 2) continue;
+        // (Bridges that start beside each other do not leave one)
+        const ways = arms.map(({ road, end }) => directionFrom(road.pts, end));
+        if (!ways.some((a, i) => ways.slice(i + 1).some((b) => a.dx * b.dx + a.dy * b.dy < 0.3))) continue;
         const corners = (less) => {
           const points = arms.flatMap(({ road, end }) => {
             const mouth = directionFrom(road.pts, end);

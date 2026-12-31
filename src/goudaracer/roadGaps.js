@@ -14,12 +14,16 @@ const STRIP_ON = 2.2; // ... also where it is a bit wider for a while:
 const WIDER = 12;
 const SHORTEST = 2;
 const SHORTEST_IN_GRASS = 4;
+const SHORTEST_CORNER = 8; // ... between two roads that leave a junction beside each other
+const SHORTEST_ON = 0.4; // where the edge of the road ends, but the strip goes on along the next road
 const PARALLEL = 0.87; // dot product of the directions of the two roads
 const STEP = 1; // metres between the points where we look
 const LOOK = 10; // ... for roads that could be beside this one
 const NEAR = 14;
 const KEPT = 0.3; // narrower than this it is only a line
 const SEEN = 0.5; // the end of a strip that is wider than this has an edge
+const BEYOND = 0.8; // metres after its end where we look
+const TO_CORNER = 1.6;
 
 // Islands
 const AROUND = 90; // metres around them, at most
@@ -61,21 +65,28 @@ function isInside(pts, x, y) {
 
 /**
  * The narrow strips beside a road: [{ polygon, roads: along it, ends: lines [x0, y0, x1, y1] where grass starts }].
- * plain(road): has this road no edges, as in a car park?
+ * plain(road): has this road no edges, as in a car park? isLot(x, y): is there a car park?
  */
-export function stripsOf(look, road, plain) {
+export function stripsOf(look, road, plain, isLot) {
   const entry = look.entry(road);
   if (entry.strips) return entry.strips;
   entry.strips = [];
   if (plain(road)) return entry.strips;
-  const near = [...roadsBeside(look, road)].map((other) => {
+  const outline = (other) => {
     const { polygon } = look.band(other, LAYER.OUTER);
     return { road: other, polygon, box: bounds(polygon, STRIP_ON), way: Math.sign(areaOf(polygon)) };
-  });
+  };
+  const near = [...roadsBeside(look, road)].filter((other) => !plain(other)).map(outline);
   if (!near.length) return entry.strips;
   const { left, right } = look.band(road, LAYER.OUTER);
+  const { nodes } = road;
+  const corners = [nodes[0], nodes[nodes.length - 1]].flatMap((node) => look.cornersAt(node)).flatMap((c) => [c.surface, c.pavement]).filter(Boolean);
+  const around = [outline(road), ...near, ...corners.map((polygon) => ({ polygon }))];
   for (const [line, side] of [[left, -1], [right, 1]]) {
-    for (const run of runsAlong(line, side, near)) entry.strips.push(stripFrom(run, road));
+    for (const part of runsAlong(line, side, near)) {
+      const { x, y } = part.run[part.run.length >> 1];
+      if (!isLot(x, y)) entry.strips.push(stripFrom(part, road, around));
+    }
   }
   return entry.strips;
 }
@@ -96,7 +107,7 @@ function roadsBeside({ map }, road) {
   return found;
 }
 
-/** The parts of an edge of a road that have another road close beside them, as lists of points */
+/** The parts of an edge of a road that have another road close beside them: [{ run: points, before, after }] */
 function runsAlong(line, side, near) {
   const runs = [];
   let run = [];
@@ -114,6 +125,7 @@ function runsAlong(line, side, near) {
     for (let k = 0; k < n; k++) {
       const at = ((k + 0.5) * l) / n;
       const p = { x: line[i] + dx * at, y: line[i + 1] + dy * at, dx, dy, nx: -dy * side, ny: dx * side, step: l / n, gap: Infinity, road: null };
+      p.last = (!i && !k) || (i === line.length - 4 && k === n - 1);
       beside(p, near);
       if (p.gap > 0 && p.gap < STRIP_ON) run.push(p);
       else end(p.gap > 0);
@@ -138,22 +150,22 @@ function narrowIn(run, openBefore, openAfter) {
   });
   const found = [];
   let strip = [];
-  const end = (inGrass) => {
+  let before = openBefore; // is there grass before it?
+  const end = (after) => {
     const length = strip.reduce((sum, p) => sum + p.step, 0);
-    if (length >= (inGrass ? SHORTEST_IN_GRASS : SHORTEST) && strip.some((p) => p.gap > KEPT)) found.push(strip);
+    const last = strip.find((p) => p.last);
+    const inGrass = before || after;
+    const shortest = last?.gap > KEPT ? SHORTEST_ON : last && inGrass ? SHORTEST_CORNER : inGrass ? SHORTEST_IN_GRASS : SHORTEST;
+    if (length >= shortest && strip.some((p) => p.gap > KEPT)) found.push({ run: strip, before, after });
     strip = [];
+    before = true;
   };
-  let grassBefore = openBefore;
   parts.forEach(({ from, to, wide, length }, i) => {
     const grass = (!i && openBefore) || (i === parts.length - 1 && openAfter);
-    if (wide && (length > WIDER || grass || parts.length === 1)) {
-      end(true);
-      grassBefore = true;
-    } else {
-      strip.push(...run.slice(from, to));
-    }
+    if (wide && (length > WIDER || grass || parts.length === 1)) end(true);
+    else strip.push(...run.slice(from, to));
   });
-  end(grassBefore || openAfter);
+  end(openAfter);
   return found;
 }
 
@@ -181,13 +193,22 @@ function beside(p, near) {
   else if (!p.road) p.gap = Infinity;
 }
 
-function stripFrom(run, road) {
+/** before, after: is there grass where it starts and ends? around: the outlines of the roads and corners there */
+function stripFrom({ run, before, after }, road, around) {
   const [first, last] = [run[0], run[run.length - 1]];
-  const points = [{ ...first, far: -first.step / 2 }, ...run, { ...last, far: last.step / 2 }];
   const here = ({ x, y, dx, dy, far = 0 }) => [x + dx * far, y + dy * far];
   const there = ({ x, y, dx, dy, nx, ny, gap, far = 0 }) => [x + dx * far + nx * gap, y + dy * far + ny * gap];
-  const ends = [points[0], points[points.length - 1]].filter((p) => p.gap > SEEN).map((p) => {
-    const out = { ...p, far: p.far + Math.sign(p.far) * 0.15 };
+  // Where the edge of the road ends too: is there a corner a bit further on? Then it goes on up to there
+  const isOpen = (p, way) => {
+    const far = way * (p.step / 2 + BEYOND);
+    const [x, y] = [0, 1].map((k) => (here({ ...p, far })[k] + there({ ...p, far })[k]) / 2);
+    return !around.some(({ polygon }) => isInside(polygon, x, y));
+  };
+  const [open0, open1] = [before || (first.last && isOpen(first, -1)), after || (last.last && isOpen(last, 1))];
+  const more = (p, open) => p.step / 2 + (p.last && !open ? TO_CORNER : 0);
+  const points = [{ ...first, far: -more(first, open0) }, ...run, { ...last, far: more(last, open1) }];
+  const ends = [open0 && points[0], open1 && points[points.length - 1]].filter((p) => p && p.gap > SEEN).map((p) => {
+    const out = { ...p, far: p.far + Math.sign(p.far) * 0.3 };
     return [...here(out), ...there(out)];
   });
   return { polygon: [...points.flatMap(here), ...points.reverse().flatMap(there)], roads: [...new Set([road, ...run.map((p) => p.road)])], ends };

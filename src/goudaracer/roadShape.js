@@ -1,13 +1,15 @@
 /**
- * The drawn shape of car roads, worked out once for the whole map:
- * - where two roads meet end to end with different widths (a road widened for turn lanes at traffic lights),
- *   the wider one narrows gradually to the width of the other instead of starting with a step;
- * - where a road splits into two one-way carriageways or lanes, each of those starts flush with the edge of that
- *   road and moves to its own centre line, over as many metres as it takes to get beside the other;
+ * The drawn shape of streets, worked out once for the whole map:
+ * - where two of them go on in each other with different widths (a road widened for turn lanes at traffic lights),
+ *   the wider one narrows gradually to the width of the other instead of starting with a step. Before a junction
+ *   it keeps its width, and the other one gets wider;
+ * - where a road splits into two one-way carriageways, or into its lanes, each of those starts flush with the edge
+ *   of that road and moves to its own centre line, over as many metres as it takes to get beside the other;
  * - road markings stop at junctions, so edge lines do not run across the junction.
  *
  * A shape holds the road's centre line (with extra points where a taper ends) and per point the half width
- * (hw) and the sideways shift of the centre (sh, positive = right of the road's node order).
+ * (hw) and the sideways shift of the centre (sh, positive = right of the road's node order). whole: the roads of
+ * which it is a lane, at its start and its end.
  */
 
 import { F } from './map.js';
@@ -15,6 +17,8 @@ import { F } from './map.js';
 const CONTINUES = -0.75; // dot product of the outward directions of two road ends that continue each other
 const SPLIT_TAPER = 14; // metres at least over which a carriageway leaves the edge of the road it split from ...
 const LONGEST_SPLIT = 110; // ... and at most
+const BESIDE = 0.5; // radians at most between two lanes of a road that splits
+const MINOR = new Set(['service', 'track', 'pedestrian']); // these can be beside the street that goes on
 
 /** Polyline shifted sideways by off metres (a number, or one per point; positive = right of the direction) */
 export function offsetLine(pts, off) {
@@ -118,21 +122,41 @@ function withPointsAt(pts, cum, distances) {
   return { pts: p, cum: cumulative(p) };
 }
 
-/** Works out road.shape for every road where isCar(road) */
-export function buildRoadShapes(map, isCar) {
+/** Works out road.shape for every road where isStreet(road); orderOf(road): how important it is */
+export function buildRoadShapes(map, isStreet, orderOf) {
   const ends = new Map(); // node -> road ends there
   for (const road of map.roads) {
-    if (!isCar(road) || road.nodes.length < 2) continue;
+    if (!isStreet(road) || road.nodes.length < 2) continue;
     for (const atStart of [true, false]) {
       const node = road.nodes[atStart ? 0 : road.nodes.length - 1];
       if (!ends.has(node)) ends.set(node, []);
       ends.get(node).push({ road, atStart, node, dir: outward(road, atStart), conts: [], hw: road.width / 2, sh: 0, taper: 0, trim: 0 });
     }
   }
-  const counts = (road) => isCar(road) && !(road.flags & F.SERVICE_MINOR);
-  for (const list of ends.values()) {
+  const counts = (road) => isStreet(road) && !(road.flags & F.SERVICE_MINOR);
+  // Streets that do not end at a node, but bend there: { road, dir } for both directions
+  const through = new Map();
+  for (const road of map.roads) {
+    if (!isStreet(road)) continue;
+    for (let i = 1; i < road.nodes.length - 1; i++) {
+      const node = road.nodes[i];
+      if (!ends.has(node)) continue;
+      if (!through.has(node)) through.set(node, []);
+      for (const j of [i - 1, i + 1]) through.get(node).push({ road, dir: direction(map, node, road.nodes[j]) });
+    }
+  }
+  const dot = (e, o) => e.dir[0] * o.dir[0] + e.dir[1] * o.dir[1];
+  const isMinor = ({ road }) => MINOR.has(road.kind);
+  for (const [node, list] of ends) {
     for (const e of list) {
-      e.conts = list.filter((o) => o.road !== e.road && e.dir[0] * o.dir[0] + e.dir[1] * o.dir[1] < CONTINUES);
+      const conts = list.filter((o) => o.road !== e.road && dot(e, o) < CONTINUES);
+      // An exit beside the street that goes on does not count
+      const streets = isMinor(e) ? [] : conts.filter((o) => !isMinor(o));
+      e.conts = streets.length ? streets : conts;
+      // Where it goes on (as in RoadLook.mainOf)
+      const score = (o) => Math.min(orderOf(e.road), orderOf(o.road)) + (e.road.name && e.road.name === o.road.name ? 1 : 0) - dot(e, o) * 2 + Math.min(e.road.width, o.road.width) / 5;
+      const bends = (through.get(node) || []).filter((o) => dot(e, o) < CONTINUES);
+      e.next = [...e.conts, ...bends].reduce((best, o) => (!best || score(o) > score(best) ? o : best), null);
     }
   }
 
@@ -146,6 +170,7 @@ export function buildRoadShapes(map, isCar) {
         const part = partAfter(...e.conts, (e.conts[0].road.width + e.conts[1].road.width) / 2);
         for (const b of e.conts) {
           b.split = true;
+          b.whole = road;
           // Traffic keeps right, so each carriageway starts in the half of the two-way road on the right of
           // its own direction of travel, flush with its edge; a carriageway wider than that half starts
           // narrower and widens further on
@@ -164,15 +189,20 @@ export function buildRoadShapes(map, isCar) {
   }
   for (const [node, list] of ends) {
     for (const e of list) {
-      if (e.split || e.conts.length !== 1) continue;
-      const o = e.conts[0];
-      if (o.split || o.conts.length !== 1) continue;
+      const o = e.next;
+      // (Only this road can change when it goes on in the bend of another one)
+      const bend = o && !list.includes(o);
+      if (!o || e.split || o.split || (o.next !== e && !bend)) continue;
       const diff = e.road.width - o.road.width;
-      // The wider road narrows to the width of the narrower one
-      if (diff > 0.25) {
-        e.hw = o.road.width / 2;
-        e.taper = Math.max(8, Math.min(25, diff * 3));
-      }
+      if (bend ? Math.abs(diff) < 0.25 : diff < 0.25) continue;
+      const others = [...list, ...(through.get(node) || [])].filter((way) => way !== e && way !== o && counts(way.road));
+      const sides = new Set(others.map((way) => turnTo(e, way) < turnTo(e, o))).size;
+      if (sides === 2) continue; // side streets on both sides: no step can be seen there
+      // The wider road narrows to the width of the other one; with a side street there it is the other way round
+      const [a, b] = !bend && (sides || e.road.level) && !o.road.level ? [o, e] : [e, o];
+      if (a.road.level && a.road.level !== b.road.level) continue; // a bridge keeps its width
+      a.hw = b.road.width / 2;
+      a.taper = Math.max(8, Math.min(25, Math.abs(diff) * 3));
     }
     // Markings stop short of other roads that meet here
     for (const e of list) {
@@ -187,7 +217,7 @@ export function buildRoadShapes(map, isCar) {
   for (const list of ends.values()) for (const e of list) endOf.set(e.road.id * 2 + (e.atStart ? 0 : 1), e);
 
   for (const road of map.roads) {
-    if (!isCar(road) || road.nodes.length < 2) continue;
+    if (!isStreet(road) || road.nodes.length < 2) continue;
     const start = endOf.get(road.id * 2);
     const end = endOf.get(road.id * 2 + 1);
     const roadCum = cumulative(road.pts);
@@ -227,30 +257,54 @@ export function buildRoadShapes(map, isCar) {
     }
     road.shape = {
       pts, cum, len, hw, sh, tapered: !!(taper0 || taper1), taper0, taper1,
-      trim0: Math.min(start.trim, len / 2), trim1: Math.min(end.trim, len / 2), gaps
+      trim0: Math.min(start.trim, len / 2), trim1: Math.min(end.trim, len / 2), gaps, whole: [start.whole, end.whole]
     };
   }
 }
 
-/** The end of a one-way road that is wider than both of the one-way roads it splits into (or comes from) */
+/** The unit direction from one node to another */
+function direction(map, from, to) {
+  const [dx, dy] = [map.nx[to] - map.nx[from], map.ny[to] - map.ny[from]];
+  const l = Math.hypot(dx, dy) || 1;
+  return [dx / l, dy / l];
+}
+
+/** How far to the right you turn from the direction of e to that of o, in radians (0 to 2 pi) */
+function turnTo(e, o) {
+  const angle = Math.atan2(e.dir[0] * o.dir[1] - e.dir[1] * o.dir[0], e.dir[0] * o.dir[0] + e.dir[1] * o.dir[1]);
+  return (angle + Math.PI * 2) % (Math.PI * 2);
+}
+
+/**
+ * The end of a road that is wider than each of the roads it goes on in, when those leave right beside each other: its
+ * lanes, or a street and the lane that turns off it (or that joins it)
+ */
 function splitLanes(e) {
   const { road, conts } = e;
-  if (!(road.flags & F.ONEWAY) || conts.length !== 2) return;
-  if (!conts.every((o) => o.road.flags & F.ONEWAY && o.atStart !== e.atStart && o.conts.length === 1 && !o.split && o.road.width < road.width - 0.25)) return;
-  const [a, b] = conts;
-  // Seen from the node, e lies behind us: which one leaves on the left?
-  const [left, right] = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0] > 0 ? [a, b] : [b, a];
-  const total = left.road.width + right.road.width;
-  const part = partAfter(left, right, total / 2);
+  if (conts.length < 2 || !conts.every((o) => !o.split && o.next === e && o.road.width < road.width - 0.25)) return;
+  // From left to right, seen from the node with that road behind us
+  const turn = ({ dir }) => Math.atan2(e.dir[1] * dir[0] - e.dir[0] * dir[1], -e.dir[0] * dir[0] - e.dir[1] * dir[1]);
+  const lanes = [...conts].sort((a, b) => turn(a) - turn(b));
+  if (lanes.some((o, i) => i && turn(o) - turn(lanes[i - 1]) > BESIDE)) return;
+  // Traffic keeps right: on a one-way road all lanes go the same way, on another one those that go away are on the right
+  const oneway = road.flags & F.ONEWAY;
+  const way = ({ road: { flags }, atStart }) => (flags & F.ONEWAY ? (atStart ? 1 : -1) : 0);
+  if (oneway ? lanes.some((o) => way(o) !== (e.atStart ? -1 : 1)) : lanes.some((o, i) => i && way(o) <= way(lanes[i - 1]))) return;
+  const total = lanes.reduce((sum, o) => sum + o.road.width, 0);
+  if (total < road.width * 0.9) return;
   e.split = true;
-  for (const o of [left, right]) {
-    o.split = true;
+  let from = -road.width / 2;
+  lanes.forEach((o, i) => {
     const width = (road.width * o.road.width) / total;
+    const part = [lanes[i - 1], lanes[i + 1]].filter(Boolean).map((other) => partAfter(o, other, (o.road.width + other.road.width) / 2));
+    o.split = true;
+    o.whole = road;
     // To the right of the node order of that road is positive
-    o.sh = ((road.width - width) / 2) * (o === right ? 1 : -1) * (o.atStart ? 1 : -1);
+    o.sh = (from + width / 2) * (o.atStart ? 1 : -1);
     o.hw = width / 2;
-    o.taper = Math.max(SPLIT_TAPER, part);
-  }
+    o.taper = Math.max(SPLIT_TAPER, ...part);
+    from += width;
+  });
 }
 
 /** Point, direction and half width / shift at distance s along a shape */

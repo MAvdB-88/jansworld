@@ -2,10 +2,16 @@
 //
 // - Pieces of road of less than a metre. Two junctions can lie a few decimetres apart, or a road can make a tiny jump just
 //   before its end: that would be a kink or a hole in the road.
+// - Dead ends that hardly come out from the road that they are on: a bump in the edge of that road.
+// - The little hook with which a path or street often leaves a junction, before it goes in the direction that it has.
 // - A cycle lane or pavement on a few metres of a street only.
 // - The line of a canal that has a shape too: that would give it two banks beside each other.
 
 const SHORT = 10; // decimetres
+const STICKS_OUT = 18; // decimetres: dead ends that come out less than this from the road they are on are left out
+const HOOK = 60; // decimetres from a junction: there a hook can be ...
+const HOOK_OFF = 12; // ... that is no wider than this
+const HOOK_TURN = 0.35; // radians: smaller bends can stay
 const STUB = 120; // decimetres: a piece of street that is shorter has the same sides as the rest of the street
 const INTO = 30; // decimetres that the line of a canal goes on into the shape of a water
 const STEP = 10;
@@ -60,6 +66,73 @@ export function tidyPieces(roads, { at, hasTags, isFixed }) {
   const left = roads.filter((road) => road.ids.length > 1);
   console.log(`Pieces of road under a metre: ${dropped} points left out, ${into.size} junctions joined, ${roads.length - left.length} roads gone`);
   return left;
+}
+
+/** Leaves out dead ends that hardly come out from the road that they are on. (For the arguments see tidyPieces) */
+export function dropStubs(roads, { at, hasTags, isFixed }) {
+  const on = new Map(); // node -> the roads there
+  for (const road of roads) for (const id of new Set(road.ids)) (on.get(id) || on.set(id, []).get(id)).push(road);
+  const halfWidth = ({ width, sides }) => width / 2 + (sides & 3 ? 16 : 0) + (sides & 12 ? 18 : 0);
+  const left = roads.filter((road) => {
+    const last = road.ids[road.ids.length - 1];
+    const ends = on.get(last).length === 1 ? [last, road.ids[0]] : [road.ids[0], last];
+    if (isFixed(road) || on.get(ends[0]).length > 1 || hasTags(ends[0]) || road.ids.slice(1, -1).some((id) => on.get(id).length > 1)) return true;
+    const others = on.get(ends[1]).filter((o) => o !== road);
+    // (Not the last bit of road behind a bridge)
+    const through = others.length > 1 || others.some(({ ids }) => ids.indexOf(ends[1]) > 0 && ids.indexOf(ends[1]) < ids.length - 1);
+    if (!through || others.some(isFixed) || (road.name && others.every((o) => o.name !== road.name))) return true;
+    const [x, y] = at(ends[0]);
+    return !others.some((o) => o.ids.some((id, i) => {
+      if (!i) return false;
+      const [[ax, ay], [bx, by]] = [at(o.ids[i - 1]), at(id)];
+      const [dx, dy] = [bx - ax, by - ay];
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(x - ax - dx * t, y - ay - dy * t) < halfWidth(o) + STICKS_OUT;
+    }));
+  });
+  console.log(`Dead ends that hardly come out from a road: ${roads.length - left.length} left out`);
+  return left;
+}
+
+/** Roads leave a junction straight in the direction that they go on in. (For the arguments see tidyPieces) */
+export function unhook(roads, { at, hasTags, isFixed }) {
+  const arms = new Map(); // node -> how many roads leave it
+  const fixed = new Set();
+  for (const road of roads) {
+    road.ids.forEach((id, i) => arms.set(id, (arms.get(id) || 0) + (i > 0) + (i < road.ids.length - 1)));
+    if (isFixed(road)) road.ids.forEach((id) => fixed.add(id));
+  }
+  let count = 0;
+  for (const road of roads) {
+    if (isFixed(road)) continue;
+    for (const end of [0, 1]) {
+      const ids = end ? [...road.ids].reverse() : road.ids;
+      if (arms.get(ids[0]) < 3) continue;
+      const [x, y] = at(ids[0]);
+      const first = Math.atan2(at(ids[1])[1] - y, at(ids[1])[0] - x);
+      let out = 0; // points to leave out
+      let walked = 0;
+      for (let i = 1; i < ids.length - 1; i++) {
+        const [[px, py], [qx, qy]] = [at(ids[i - 1]), at(ids[i])];
+        walked += Math.hypot(qx - px, qy - py);
+        if (walked > HOOK || arms.get(ids[i]) !== 2 || hasTags(ids[i]) || fixed.has(ids[i])) break;
+        if (i === ids.length - 2 && fixed.has(ids[i + 1])) break; // (a bridge starts straight)
+        const [dx, dy] = [at(ids[i + 1])[0] - x, at(ids[i + 1])[1] - y];
+        const l2 = dx * dx + dy * dy || 1;
+        const off = Math.max(...ids.slice(1, i + 1).map((id) => {
+          const [wx, wy] = [at(id)[0] - x, at(id)[1] - y];
+          const t = Math.max(0, Math.min(1, (wx * dx + wy * dy) / l2));
+          return Math.hypot(wx - dx * t, wy - dy * t);
+        }));
+        const turn = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - first), Math.cos(Math.atan2(dy, dx) - first)));
+        if (off <= HOOK_OFF && turn > HOOK_TURN) out = i;
+      }
+      if (!out) continue;
+      road.ids.splice(end ? road.ids.length - 1 - out : 1, out);
+      count++;
+    }
+  }
+  console.log(`Hooks at junctions made straight: ${count}`);
 }
 
 /**

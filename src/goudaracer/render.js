@@ -13,7 +13,7 @@ import { noEntrySigns } from './oneway.js';
 import { buildRoadShapes, offsetLine, traceBand } from './roadShape.js';
 import { CELL, Levels, REACH, isSlim, rampWalls, strip } from './levels.js';
 import { isStreet } from './roadLook.js';
-import { CAR_ROAD_MIN, ROAD_ORDER, RoadPainter } from './roadPaint.js';
+import { ROAD_ORDER, RoadPainter, paintOrder } from './roadPaint.js';
 import { paintDecks, paintGates, paintPosts, paintRails, paintRamps, paintShade, paintTunnels } from './structurePaint.js';
 
 export const CHUNK = 80; // metres per chunk side
@@ -132,7 +132,7 @@ export class MapRenderer {
     map.lines.forEach((l) => add('lines', l, l.bbox));
     const roads = [...map.roads].sort((r1, r2) => ROAD_ORDER.indexOf(r1.kind) - ROAD_ORDER.indexOf(r2.kind));
     roads.forEach((r) => add('roads', r, r.bbox));
-    buildRoadShapes(map, (r) => ROAD_ORDER.indexOf(r.kind) >= CAR_ROAD_MIN);
+    buildRoadShapes(map, isStreet, paintOrder);
     this.roadPainter = new RoadPainter(map, (x, y) => this.areaTypeAt(x, y));
     map.buildings.forEach((bld) => add('buildings', bld, bld.bbox));
     map.crossings.forEach((c) => add('crossings', c, pointBox(c.x, c.y, c.width)));
@@ -181,7 +181,8 @@ export class MapRenderer {
     const paintRoads = (roads) => {
       if (!roads.length) return;
       const [{ level }] = roads;
-      roadPainter.paint(ctx, roads, box, pat);
+      const lots = level ? [] : areas.filter((a) => a.type === 'parking');
+      roadPainter.paint(ctx, roads, box, pat, { lots, repaint: () => this.paintAreas(ctx, areas, pat) });
       if (level === 0) paintRamps(ctx, ramps, mouths);
       roadPainter.paintCrossings(ctx, crossings, level);
       roadPainter.paintStopLines(ctx, stops, level);
@@ -206,7 +207,8 @@ export class MapRenderer {
     this.paintBuildings(ctx, houses);
     paintGates(ctx, passages, houses);
     for (const l of lines) if (l.type === 'slide') this.paintSlide(ctx, l);
-    for (const sign of signs) drawNoEntrySign(ctx, sign.x, sign.y, sign.dx, sign.dy);
+    const paintSigns = (level) => signs.forEach((s) => s.level === level && drawNoEntrySign(ctx, s.x, s.y, s.dx, s.dy));
+    paintSigns(0);
     rails(1);
     paintDecks(ctx, on(1), mouths, pat, paintRoads);
     roadPainter.paintSeams(ctx, mouths);
@@ -214,6 +216,7 @@ export class MapRenderer {
       const node = road.nodes[end ? road.nodes.length - 1 : 0];
       return this.map.edgesAt(x, y).some((e) => e.road !== road && (isStreet(e.road) || !e.road.nodes.includes(node)));
     });
+    paintSigns(1);
     rails(2);
     this.paintNature(ctx, o);
   }

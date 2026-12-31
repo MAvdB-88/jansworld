@@ -5,8 +5,8 @@
  */
 
 import { F, SIDE } from './map.js';
-import { INK, drawBikeSymbol, drawTurnArrow, tracePath } from './style.js';
-import { offsetLine, shapeAt, shapeLine, shapePieces } from './roadShape.js';
+import { INK, drawBikeSymbol, drawTurnArrow, tracePath, traceRings } from './style.js';
+import { shapeAt, shapeLine, shapePieces } from './roadShape.js';
 import { CYCLE_WIDTH, KERB, LAYER, RoadLook, WALK_WIDTH, inkPad, isStreet } from './roadLook.js';
 import { islandsAt, stripsOf } from './roadGaps.js';
 
@@ -24,6 +24,7 @@ const PAVEMENT = '#e4dccd';
 const WHITE = '#fbfbf5';
 const CYCLES = SIDE.CYCLE_LEFT | SIDE.CYCLE_RIGHT;
 const WALKS = SIDE.WALK_LEFT | SIDE.WALK_RIGHT;
+const OVER = 0.1;
 const BOX_MARGIN = 12; // metres outside a tile where a junction can still have a corner in it
 // Bays in a car park: metres wide, long, and from a junction
 const BAY = 2.5;
@@ -61,13 +62,19 @@ function strokeDashed(ctx, line, dash, gap) {
   ctx.setLineDash([]);
 }
 
+/** Do two lines [x0, y0, x1, y1] cross? */
+function isAcross([ax, ay, bx, by], [cx, cy, dx, dy]) {
+  const side = (px, py, qx, qy, x, y) => (qx - px) * (y - py) - (qy - py) * (x - px);
+  return side(ax, ay, bx, by, cx, cy) * side(ax, ay, bx, by, dx, dy) < 0 && side(cx, cy, dx, dy, ax, ay) * side(cx, cy, dx, dy, bx, by) < 0;
+}
+
 export class RoadPainter {
   /** areaTypeAt(x, y): the kind of area there (render.js) */
   constructor(map, areaTypeAt) {
     this.map = map;
     this.areaTypeAt = areaTypeAt;
-    this.look = new RoadLook(map, paintOrder, (x, y) => areaTypeAt(x, y) === 'water');
-    this.lots = new Map(); // road -> its bays in a car park, or null when it is not in one
+    this.look = new RoadLook(map, paintOrder, roadFill, (x, y) => areaTypeAt(x, y) === 'water');
+    this.lots = new Map(); // road -> its bays in a car park (rowsOf), or null when it is not in one
     // Where traffic stops on each road, as distances along the road, for the lane arrows
     this.stopsOn = new Map();
     for (const stop of map.stops) {
@@ -87,8 +94,11 @@ export class RoadPainter {
     }
   }
 
-  /** Paints roads that are all on the same level, sorted by ROAD_ORDER; box: the part of the map that is painted */
-  paint(ctx, roads, box, pat) {
+  /**
+   * Paints roads that are all on the same level, sorted by ROAD_ORDER; box: the part of the map that is painted; lots: the
+   * car parks there, and repaint(): paints the ground again
+   */
+  paint(ctx, roads, box, pat, { lots = [], repaint } = {}) {
     if (!roads.length) return;
     const { look } = this;
     look.tidy();
@@ -99,15 +109,15 @@ export class RoadPainter {
     // What is left over between roads on the ground (on a bridge that is air)
     const plain = (road) => !!this.baysOf(road);
     const islands = level ? [] : [...new Set(nodes.flatMap((node) => islandsAt(look, node)))];
-    const strips = level ? [] : roads.flatMap((road) => stripsOf(look, road, plain));
-    const fill = (shape, over = false) => {
+    const strips = level ? [] : roads.flatMap((road) => stripsOf(look, road, plain, (x, y) => this.isLot(x, y)));
+    // over: how wide a line goes round it, over what is next to it, so nothing is seen between them
+    const fill = (shape, over = 0) => {
       if (!shape) return;
       ctx.beginPath();
       tracePath(ctx, shape, true);
       ctx.fill();
       if (!over) return;
-      // A bit over what is next to it, so no line is seen between them
-      ctx.lineWidth = 0.1;
+      ctx.lineWidth = over;
       ctx.stroke();
     };
     const band = (road, edge, pad, twice = true) => {
@@ -122,18 +132,45 @@ export class RoadPainter {
     const use = (style) => (ctx.fillStyle = ctx.strokeStyle = style);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    // 1. Ink around everything paved, like a cartoon drawing. (The ways in a car park are part of it)
+    /** Paints the surface of a road, or something with that surface */
+    const paveIt = (road, shape) => {
+      [roadFill(road), texture(road, pat)].forEach((style, i) => {
+        if (!style) return;
+        use(style);
+        if (shape) fill(shape, i ? 0 : OVER);
+        else band(road, LAYER.CAR, 0, !i); // (a pattern gets darker when it is painted twice)
+      });
+      if (road.kind === 'steps' && !shape) this.paintTreads(ctx, road);
+    };
+    // 1. Ink around everything paved, like a cartoon drawing. The ways in a car park are part of it, and so is the end of
+    // its exits
+    const inked = roads.filter((r) => !plain(r));
+    const touches = (r) => lots.some(({ bbox }) => bbox.minX < r.bbox.maxX && bbox.maxX > r.bbox.minX && bbox.minY < r.bbox.maxY && bbox.maxY > r.bbox.minY);
+    const exits = inked.filter((r) => r.kind === 'service' && touches(r));
     use(INK);
-    for (const r of roads) if (!plain(r)) band(r, LAYER.OUTER, inkPad(r));
-    this.paintGaps(ctx, [...strips, ...islands.filter((island) => island.paved)], fill, band);
-    use(INK);
-    for (const c of corners) if (!this.baysOf(c.road)) fill(c.ink);
+    if (exits.length) {
+      for (const r of exits) band(r, LAYER.OUTER, inkPad(r));
+      ctx.save();
+      traceRings(ctx, lots.flatMap((lot) => lot.rings));
+      ctx.clip('evenodd');
+      traceRings(ctx, exits.map((r) => look.band(r, LAYER.OUTER, inkPad(r) + 0.15).polygon));
+      ctx.clip();
+      repaint();
+      ctx.restore();
+    }
+    for (const r of inked) if (!exits.includes(r)) band(r, LAYER.OUTER, inkPad(r));
+    const edged = corners.filter((c) => !c.roads.some(plain) && !(c.ink && c.roads.every((r) => exits.includes(r)) && this.isLot(c.ink[0], c.ink[1])));
+    for (const c of edged) fill(c.ink);
+    this.paintGaps(ctx, [...strips, ...islands.filter((island) => island.paved)], edged, fill, pat);
+    // (A path that is so short that it does not come out from under a road lies under its cycle lane and pavement too)
+    const hidden = (r) => !isStreet(r) && r.kind !== 'cycleway' && look.band(r, LAYER.CAR).under;
+    for (const r of roads) if (hidden(r)) paveIt(r);
     // 2. Pavements with tiles
     const walks = roads.filter((r) => r.sides & WALKS);
     for (const style of [PAVEMENT, pat.tiles]) {
       use(style);
       for (const r of walks) band(r, LAYER.OUTER, 0, style === PAVEMENT);
-      for (const c of [...corners, ...islands]) fill(c.pavement, style === PAVEMENT);
+      for (const c of [...corners, ...islands]) fill(c.pavement, style === PAVEMENT ? OVER : 0);
     }
     // 3. Kerbs between the pavement and the rest
     use(INK);
@@ -142,20 +179,12 @@ export class RoadPainter {
     // 4. Cycle lanes: red strips beside the carriageway
     use(CYCLE_RED);
     for (const r of roads) if (r.sides & CYCLES) band(r, LAYER.CYCLE, 0);
-    for (const c of corners) fill(c.cycle, true);
+    for (const c of corners) fill(c.cycle, OVER);
     // 5. Surfaces, the most important road on top; what lies between roads belongs under those
     const surfaces = [...islands, ...corners].filter((c) => c.surface).map(({ road, surface, under }) => ({ road, surface, order: under ?? paintOrder(road) }));
-    surfaces.push(...roads.map((road) => ({ road, order: paintOrder(road) })));
+    surfaces.push(...roads.filter((r) => !hidden(r)).map((road) => ({ road, order: look.band(road, LAYER.CAR).under ? -1 : paintOrder(road) })));
     surfaces.sort((a, b) => a.order - b.order);
-    for (const { road, surface } of surfaces) {
-      [roadFill(road), texture(road, pat)].forEach((style, i) => {
-        if (!style) return;
-        use(style);
-        if (surface) fill(surface, !i);
-        else band(road, LAYER.CAR, 0, !i); // (a pattern gets darker when it is painted twice)
-      });
-      if (road.kind === 'steps' && !surface) this.paintTreads(ctx, road);
-    }
+    for (const { road, surface } of surfaces) paveIt(road, surface);
     this.paintBays(ctx, roads);
     this.paintMarkings(ctx, roads);
   }
@@ -186,23 +215,30 @@ export class RoadPainter {
     }
   }
 
-  /** Narrow strips and small islands between roads: paved, with a thin line along those roads (roadGaps.js) */
-  paintGaps(ctx, gaps, fill, band) {
+  /**
+   * Narrow strips and small islands between roads: paved, with a thin line along those roads and round their corners, but
+   * not along a pavement (roadGaps.js)
+   */
+  paintGaps(ctx, gaps, corners, fill, pat) {
     if (!gaps.length) return;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 0.3;
-    ctx.beginPath();
-    for (const { ends = [] } of gaps) {
-      for (const [x0, y0, x1, y1] of ends) {
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-      }
-    }
-    ctx.stroke();
-    ctx.fillStyle = PAVEMENT;
+    const stroke = (lines) => {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2 * KERB;
+      ctx.beginPath();
+      for (const line of lines) tracePath(ctx, line, false);
+      ctx.stroke();
+    };
+    stroke(gaps.flatMap((gap) => gap.ends || []));
+    ctx.fillStyle = ctx.strokeStyle = PAVEMENT;
+    for (const { polygon } of gaps) fill(polygon, 2 * KERB);
+    ctx.fillStyle = pat.tiles;
     for (const { polygon } of gaps) fill(polygon);
-    ctx.fillStyle = ctx.strokeStyle = INK;
-    for (const road of new Set(gaps.flatMap((gap) => gap.roads))) band(road, LAYER.OUTER, KERB);
+    stroke([...new Set(gaps.flatMap((gap) => gap.roads))].flatMap((road) => {
+      const { left, right } = this.look.band(road, LAYER.OUTER);
+      return [road.sides & SIDE.WALK_LEFT ? [] : left, road.sides & SIDE.WALK_RIGHT ? [] : right].filter((line) => line.length);
+    }));
+    ctx.fillStyle = INK;
+    for (const c of corners) if (!c.pavement) fill(c.thin?.());
   }
 
   /** The steps of a staircase */
@@ -267,17 +303,19 @@ export class RoadPainter {
       if (r.lanes) this.paintLanes(ctx, r);
     }
     for (const r of roads) {
-      if (r.shape && r.flags & F.ONEWAY && isStreet(r)) this.paintOnewayArrows(ctx, r);
+      if (r.flags & F.ONEWAY && ROAD_ORDER.indexOf(r.kind) >= CAR_ROAD_MIN) this.paintOnewayArrows(ctx, r);
     }
     ctx.lineCap = 'butt';
     // Dashed line between carriageway and cycle lane
     ctx.lineWidth = 0.22;
     for (const r of roads) {
       if (!(r.sides & CYCLES)) continue;
-      const pieces = r.shape ? shapePieces(r.shape, r.shape.trim0, r.shape.len - r.shape.trim1) : null;
+      const s = r.shape;
+      const { stops } = this.look.entry(r);
       for (const side of [-1, 1]) {
         if (!(r.sides & (side < 0 ? SIDE.CYCLE_LEFT : SIDE.CYCLE_RIGHT))) continue;
-        for (const line of pieces ? pieces.map((piece) => shapeLine(piece, side)) : [offsetLine(r.pts, (side * r.width) / 2)]) strokeDashed(ctx, line, 1, 1);
+        const [from, to] = [0, 1].map((end) => Math.max(end ? s.trim1 : s.trim0, stops?.[`${side},${end}`] || 0));
+        for (const piece of shapePieces(s, from, s.len - to)) strokeDashed(ctx, shapeLine(piece, side), 1, 1);
       }
     }
     // Centre line on two-way cycle paths, and painted bike symbols
@@ -421,27 +459,51 @@ export class RoadPainter {
 
   // ---------- Car parks ----------
 
-  /** The lines between the bays along a way in a car park: lists of [x0, y0, x1, y1], or null when this is no such way */
+  isLot(x, y) {
+    return this.areaTypeAt(x, y) === 'parking';
+  }
+
+  /** The lines between the bays along a way in a car park: [x0, y0, x1, y1], or null when this is no such way */
   baysOf(road) {
+    const lot = this.rowsOf(road);
+    if (!lot || lot.bays) return lot && lot.bays;
+    // Where the bays of two ways would lie over each other, the way with the most of them has them
+    const count = ({ rows }) => rows.reduce((n, row) => n + row.length, 0);
+    const mine = count(lot);
+    const isTaken = (bay) => {
+      let taken = false;
+      this.map.forEdgesNear((bay[0] + bay[2]) / 2, (bay[1] + bay[3]) / 2, BAY_LENGTH * 2 + 3, ({ road: other }) => {
+        if (taken || other === road) return;
+        const theirs = this.rowsOf(other);
+        const more = theirs ? count(theirs) - mine || road.id - other.id : 0;
+        taken = more > 0 && theirs.rows.some((row) => row.some((b) => isAcross(bay, b)));
+      });
+      return taken;
+    };
+    return (lot.bays = lot.rows.map((row) => row.filter((bay) => !isTaken(bay))).filter((row) => row.length > 2).flat());
+  }
+
+  /** ... before we look at the ways beside it: { rows: lists of those lines } */
+  rowsOf(road) {
     if (!(road.flags & F.SERVICE_MINOR) || road.level) return null;
     const known = this.lots.get(road);
     if (known !== undefined) return known;
-    const inside = (x, y) => this.areaTypeAt(x, y) === 'parking';
+    const inside = (x, y) => this.isLot(x, y);
     let points = 0;
     let parked = 0;
     this.walk(road.pts, 3, 1.5, 0, (x, y) => {
       points++;
       if (inside(x, y)) parked++;
     });
-    const bays = points && parked / points > 0.6 ? this.findBays(road, inside) : null;
-    this.lots.set(road, bays);
-    return bays;
+    const lot = points && parked / points > 0.6 ? { rows: this.findRows(road, inside) } : null;
+    this.lots.set(road, lot);
+    return lot;
   }
 
-  findBays(road, inside) {
+  findRows(road, inside) {
     const { map } = this;
     const { nodes, pts } = road;
-    const found = [];
+    const rows = [];
     const free = (x, y) => inside(x, y) && !map.nearestEdge(x, y, 6, (e) => e.road !== road && e.road.level === 0 && isStreet(e.road))?.edge;
     let line = [pts[0], pts[1]];
     for (let i = 1; i < nodes.length; i++) {
@@ -450,21 +512,24 @@ export class RoadPainter {
       for (const side of [-1, 1]) {
         let row = [];
         const end = () => {
-          if (row.length > 2) found.push(...row);
+          if (row.length > 2) rows.push(row);
           row = [];
         };
+        // (On the inside of a bend they come close to each other)
+        const crowded = (bay) => row.some((b) => Math.hypot(b[2] - bay[2], b[3] - bay[3]) < BAY * 0.7) || [...rows, row].some((other) => other.some((b) => isAcross(b, bay)));
         this.walk(line, BAY, BAY_CLEAR, BAY_CLEAR, (x, y, dx, dy) => {
           const [nx, ny] = [-dy * side, dx * side];
           const w = road.width / 2;
           const ok = [0.6, BAY_LENGTH / 2, BAY_LENGTH].every((d) => inside(x + nx * (w + d), y + ny * (w + d))) && free(x + nx * (w + BAY_LENGTH), y + ny * (w + BAY_LENGTH));
-          if (ok) row.push([x + nx * (w + 0.1), y + ny * (w + 0.1), x + nx * (w + BAY_LENGTH), y + ny * (w + BAY_LENGTH)]);
+          const bay = [x + nx * (w + 0.1), y + ny * (w + 0.1), x + nx * (w + BAY_LENGTH), y + ny * (w + BAY_LENGTH)];
+          if (ok && !crowded(bay)) row.push(bay);
           else end();
         });
         end();
       }
       line = [pts[i * 2], pts[i * 2 + 1]];
     }
-    return found;
+    return rows;
   }
 
   paintBays(ctx, roads) {

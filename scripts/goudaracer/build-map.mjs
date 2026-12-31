@@ -22,7 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { PLACE_KINDS, placeKind, locatePlaces, pointInRing, ringArea } from './places.mjs';
 import { BUILDING_CORRECTIONS } from './corrections.mjs';
 import { F_BRIDGE, F_TUNNEL, F_PASSAGE, fitStructures, sortTunnels, waterMap, waterUnder } from './structures.mjs';
-import { evenSides, tidyPieces, tidyStreams } from './tidy.mjs';
+import { dropStubs, evenSides, tidyPieces, tidyStreams, unhook } from './tidy.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -532,18 +532,20 @@ let newNode = 0;
 const at = (id) => nodes.get(id).xy;
 const waterNear = waterMap(water, streams);
 sortTunnels(roadList, at, [...rails.map((r) => r.points), ...streams.map((s) => s.points), ...water.flat()]);
-const fitted = tidyPieces(fitStructures(roadList, {
+const rules = {
+  at,
+  hasTags: (id) => ['highway', 'crossing'].some((tag) => nodes.get(id).tags?.[tag]),
+  isFixed: (road) => !!road.deck || !!(road.flags & (F_BRIDGE | F_TUNNEL))
+};
+const fitted = dropStubs(tidyPieces(fitStructures(roadList, {
   at,
   addNode: (x, y) => {
     nodes.set(--newNode, { xy: [x, y] });
     return newNode;
   },
   rails, outlines: bridgeOutlines, waterNear
-}), {
-  at,
-  hasTags: (id) => ['highway', 'crossing'].some((tag) => nodes.get(id).tags?.[tag]),
-  isFixed: (road) => !!road.deck || !!(road.flags & (F_BRIDGE | F_TUNNEL))
-});
+}), rules), rules);
+unhook(fitted, rules);
 evenSides(fitted, { at, isStreet: (road) => ROAD_KINDS.indexOf(road.kind) <= ROAD_KINDS.indexOf('busway') });
 const roads = [];
 const decks = [];

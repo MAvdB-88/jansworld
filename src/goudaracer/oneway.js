@@ -13,7 +13,7 @@ const APART = 5; // metres between two signs
 /**
  * No-entry signs: at the exit end of every one-way edge where traffic could turn in the wrong way, that is
  * where another road brings cars to that end. The sign stands on the side a wrong-way driver would pass, if there is
- * room for it. Returns [{ x, y, dx, dy }], with (dx, dy) the allowed direction of travel.
+ * room for it. Returns [{ x, y, dx, dy, level }], with (dx, dy) the allowed direction of travel.
  */
 export function noEntrySigns(map) {
   const signs = [];
@@ -32,32 +32,33 @@ export function noEntrySigns(map) {
     }
     if (!entry) continue;
     const back = Math.min(edge.len / 2, crossWidth / 2 + 2.5);
-    // Left of the allowed direction = right of a wrong-way driver
+    // Left of the allowed direction = right of a wrong-way driver; on a bridge on the pavement
     let off = road.width / 2 + SIGN;
     if (road.sides & SIDE.CYCLE_LEFT) off += 1.6;
-    if (road.sides & SIDE.WALK_LEFT) off += 1.8;
+    if (road.sides & SIDE.WALK_LEFT && road.level < 1) off += 1.8;
     for (const further of FURTHER) {
       if (back + further > edge.len * 0.6) break;
       const p = map.travelPoint(edge, true, edge.len - back - further);
       const [x, y] = [p.x + p.dy * off, p.y - p.dx * off];
       if (!isRoom(map, x, y, road)) continue;
-      if (!signs.some((s) => Math.hypot(s.x - x, s.y - y) < APART)) signs.push({ x, y, dx: p.dx, dy: p.dy });
+      if (!signs.some((s) => Math.hypot(s.x - x, s.y - y) < APART)) signs.push({ x, y, dx: p.dx, dy: p.dy, level: road.level });
       break;
     }
   }
   return signs;
 }
 
-/** Is there room for a sign at (x, y), beside every other road and its cycle lanes? */
+/** Is there room for a sign at (x, y), beside every other road and its cycle lanes, and not under a bridge? */
 function isRoom(map, x, y, road) {
   let room = true;
   map.forEdgesNear(x, y, 10, ({ road: other, pts }, i) => {
-    if (!room || other === road || other.level !== road.level) return;
+    if (!room || other === road || other.level < road.level) return;
     const [ax, ay] = [pts[i * 2], pts[i * 2 + 1]];
     const [dx, dy] = [pts[i * 2 + 2] - ax, pts[i * 2 + 3] - ay];
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
     const lanes = other.sides & (SIDE.CYCLE_LEFT | SIDE.CYCLE_RIGHT) ? 1.6 : 0;
-    room = Math.hypot(x - ax - dx * t, y - ay - dy * t) > other.width / 2 + lanes + ROOM;
+    const deck = other.level > road.level && other.deck ? Math.max(other.deck.left, other.deck.right) : 0;
+    room = Math.hypot(x - ax - dx * t, y - ay - dy * t) > Math.max(deck, other.width / 2 + lanes) + ROOM;
   });
   return room;
 }
