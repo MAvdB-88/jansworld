@@ -97,7 +97,7 @@ export const CARS = [
   },
   {
     id: 'yacht', type: 'yacht', emoji: '🛥️', name: 'Superjacht', het: true, water: true, price: 2500, free: 'Vrij varen met het superjacht', together: 'Samen varen met het superjacht',
-    text: 'Zo lang als een echt superjacht, en zacht als een waterballon: hij past onder elke brug door! Aan boord: een zwembad, een disco, een jetski en nog veel meer.'
+    text: 'Zo lang als een echt superjacht. Is het water te smal? Dan wordt hij zo zacht als een waterballon, en past hij overal door! Aan boord: een zwembad, een disco, een jetski en nog veel meer.'
   }
 ];
 
