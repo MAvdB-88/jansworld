@@ -28,7 +28,13 @@ GoudaRacer. Ticked items are in the game.
 - [x] **On duty**: missions for the fire brigade (race to a burning house and put it out with the water cannon) and for the
   police (box in a getaway car and arrest the crook). (Ideas: an ambulance, rescuing a cat from a tree, a colleague who helps to box in, on duty with a friend.)
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
-  Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
+  Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan in `indoors/`, see CLAUDE.md.)
+- [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym). Next: Chocoladefabriek, Garenspinnerij,
+  Groenhovenbad, Gamma, Jumbo and the garage hall
+- [x] **A secret street**: through café Het Zonnetje in the Keizerstraat, with the right spell for the stone sun in its garden, to the
+  Kaarslichtsteeg: shops of wizards (all of them animals), a bank with a cart ride to your vault, and money of its own. (Ideas: lessons at
+  Toverschool Goudvonk when the holidays are over, brewing in your cauldron, letters by owl, a way to earn De Gierzwaluw.)
+- [x] **Share car**: on foot without a vehicle (and with a licence), a red Greenwheels car stands a short walk away, for 5 dragons.
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
   higher it goes, the more dragons; every launch leaves a scorch mark on the street.
 - [x] **Sail at the scouting**: a lelievlet at the jetty, with wind that turns: into the wind the scouts row.

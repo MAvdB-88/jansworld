@@ -18,7 +18,7 @@ export function unlockAudio() {
 /** For music of its own (fatbikeSong.js): null until the first touch */
 export const context = () => ctx;
 
-function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
+export function tone(freq, start, duration, { type = 'sine', volume = 0.2, endFreq } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;
   const osc = ctx.createOscillator();
@@ -125,7 +125,7 @@ export function boing() {
 }
 
 /** A burst of noise through a filter that slides from one pitch to another: wind and water */
-function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
+export function rush(start, duration, { from = 400, to = 1600, volume = 0.15 } = {}) {
   if (!ctx) return;
   const t = ctx.currentTime + start;
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
@@ -278,6 +278,39 @@ export function boost(step) {
 /** The rocket has no fire left */
 export function sputter() {
   for (let i = 0; i < 4; i++) tone(150 - i * 22, i * 0.17, 0.12, { type: 'square', volume: 0.06, endFreq: 70 });
+}
+
+/** A toilet: rush, and gurgle */
+export function flush() {
+  rush(0, 1.5, { from: 2200, to: 240, volume: 0.3 });
+  for (let i = 0; i < 4; i++) tone(170 - i * 22, 1.1 + i * 0.13, 0.12, { volume: 0.1, endFreq: 260 - i * 20 });
+}
+
+/** The lift is there */
+export function ding() {
+  tone(1319, 0, 0.7, { type: 'triangle', volume: 0.12 });
+  tone(1047, 0.16, 0.9, { type: 'triangle', volume: 0.1 });
+}
+
+/** Something small jumps out, or in */
+export function pop() {
+  tone(320, 0, 0.09, { volume: 0.22, endFreq: 900 });
+}
+
+export function meow() {
+  tone(560, 0, 0.22, { type: 'sawtooth', volume: 0.05, endFreq: 900 });
+  tone(900, 0.2, 0.4, { type: 'sawtooth', volume: 0.05, endFreq: 430 });
+}
+
+/** Beep-boop: a robot says something */
+export function robot() {
+  [880, 660, 990, 740, 1180].forEach((f, i) => tone(f, i * 0.09, 0.08, { type: 'square', volume: 0.04 }));
+}
+
+/** Boooom, and rumbling */
+export function rumble() {
+  tone(85, 0, 1.3, { type: 'sawtooth', volume: 0.2, endFreq: 38 });
+  rush(0, 1.4, { from: 260, to: 110, volume: 0.6 });
 }
 
 export function splash() {

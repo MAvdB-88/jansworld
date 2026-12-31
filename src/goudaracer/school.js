@@ -1,7 +1,6 @@
 /**
- * The inside of the Sint Aloysiusschool, as a floor plan for interior.js: two floors with a corridor in the
- * middle, classrooms on both sides and stairs at the end. Made up, not the real floor plan. Coordinates are
- * metres from the top left corner; the drawing is always the same way up.
+ * The Sint Aloysiusschool on the map. What it looks like inside is in indoors/schoolPlan.js. The helper room() is for the floor plans
+ * of the other buildings with a corridor (spinnerij.js, chocolate.js).
  */
 
 /** Where the front door is on the map: in the wall along the Adriaen Gerridsz de Vrijestraat */
@@ -9,10 +8,10 @@ export const SCHOOL = {
   id: 'school', name: 'Sint Aloysiusschool', emoji: '🏫', the: 'je school',
   lat: 52.0149264, lon: 4.7211953,
   angle: -0.163, // the way you walk out of the door
-  chased: (r) => `😡 Dit is ${r.name}, niet jouw klas!<small>Rennen! De juf komt achter je aan!</small>`,
+  chased: (r) => `😡 Dit is ${r.name}, niet jouw klas!<small>Rennen! ${r.staff || 'De juf'} komt achter je aan!</small>`,
   teacher: 'De juf',
   way: 'Jouw klas is groep 6, boven. Daar kun je draken verdienen!',
-  escaped: '😅 Ontsnapt aan de juf!',
+  escaped: '😅 Pfff, ontsnapt!',
   mine: '😊 Jouw klas!<small>Ga op je gele stoel zitten om mee te doen met de les.</small>'
 };
 
@@ -33,46 +32,3 @@ export function room(column, side, name, extra) {
     ...extra
   };
 }
-
-const lesson = (board, floor, dress, hair) => ({ kind: 'class', board, floor, dress, hair, longHair: true });
-
-export const SCHOOL_PLAN = {
-  width: 44,
-  height: 26,
-  corridor: { x: 0.5, y: 11, w: 36, h: 4 },
-  stairs: { x: 36.5, y: 11, w: 7, h: 4 },
-  exit: { x: 17.25, y: 25.5, w: 2, h: 0.5 }, // the front door, on the lowest floor
-  name: 'School', emoji: '🏫', // for the top of the screen
-  colors: { wall: '#8a5a44', floor: '#f1e7d3', tiles: '#e3d5ba' },
-  words: { // what the teachers say
-    shouts: ['HÉ! Jij hoort hier niet!', 'Wat doe jij hier?!', 'Eruit! Wij hebben les!', 'Naar je eigen klas!'],
-    welcome: 'Hoi! Ga maar lekker zitten!',
-    safe: 'O, je zit in groep 6!',
-    giveUp: 'Pff… niet meer doen, hè!',
-    sign: 'jouw klas'
-  },
-  floors: [
-    {
-      name: 'beneden',
-      rooms: [
-        room(0, 'top', 'Groep 1', lesson('A  B  C', '#ffe2b8', '#e0559a', '#5a3218')),
-        room(1, 'top', 'Groep 2', lesson('1  2  3  4  5', '#d5f0c9', '#7a4fd0', '#e8b04a')),
-        room(2, 'top', 'Groep 3', lesson('maan  roos  vis', '#cfe6fb', '#1f8a8a', '#2b2b2f')),
-        room(0, 'bottom', 'Groep 4', lesson('3 × 4 = 12', '#f7d3dc', '#d2691e', '#a3522a')),
-        room(1, 'bottom', 'Hal', { kind: 'hall', floor: '#efe3cc' }),
-        room(2, 'bottom', 'Speelzaal', { kind: 'gym', floor: '#f0c987' })
-      ]
-    },
-    {
-      name: 'boven',
-      rooms: [
-        room(0, 'top', 'Groep 5', lesson('6 × 7 = 42', '#d8d3f7', '#c0392b', '#e8b04a')),
-        room(1, 'top', 'Groep 6', { ...lesson('QUIZ!  ⭐', '#fff0a8', '#2f8f3a', '#6b4226'), own: true }),
-        room(2, 'top', 'Groep 7', lesson('½ + ¼ = ¾', '#cdeee6', '#34495e', '#d9d0c0')),
-        room(0, 'bottom', 'Groep 8', lesson('Hello! Goodbye!', '#fbd9bd', '#8e2f8e', '#1d1d1d')),
-        room(1, 'bottom', 'Bibliotheek', { kind: 'library', floor: '#e3cfae' }),
-        room(2, 'bottom', 'Muziek', lesson('♪  ♫  ♩  ♬', '#f9cfe9', '#2f6fd0', '#a3522a'))
-      ]
-    }
-  ]
-};
