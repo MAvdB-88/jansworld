@@ -76,6 +76,7 @@ export function emptyProgress() {
     quizDragons: 0, lostDragons: 0, // won in the quiz at school, in the drum lesson, at the drama club and by eating cars with the shark truck, and lost to an angry teacher
     runBest: 0, jumpBest: 0, putBest: 0, // records on the athletics track (athletics.js)
     sport: {}, // your level in each event there, kept on this device only
+    stats: {}, times: {}, seen: [], explored: '', // for the statistics screen (tally.js, progressMerge.js)
     rivalSkill: 0 // 0: not raced yet
   };
 }
@@ -106,6 +107,10 @@ export function readProgress(player = null) {
         runBest: Number.isFinite(p.runBest) ? p.runBest : 0,
         jumpBest: Number.isFinite(p.jumpBest) ? p.jumpBest : 0,
         putBest: Number.isFinite(p.putBest) ? p.putBest : 0,
+        stats: p.stats && typeof p.stats === 'object' ? p.stats : {},
+        times: p.times && typeof p.times === 'object' ? p.times : {},
+        seen: Array.isArray(p.seen) ? p.seen : [],
+        explored: typeof p.explored === 'string' ? p.explored : '',
         sport: p.sport && typeof p.sport === 'object' ? p.sport : {},
         rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0
       };

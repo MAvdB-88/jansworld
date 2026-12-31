@@ -66,7 +66,7 @@ export function pagesOf(book) {
 const escape = (s) => s.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export class Reading {
-  /** deps: showDialog(html, handlers), done() when you get up, turn() for the sound of a page */
+  /** deps: showDialog(html, handlers), tally, done() when you get up, turn() for the sound of a page */
   constructor(deps) {
     this.deps = deps;
     this.marks = new Map(); // book id -> the page where you were
@@ -110,9 +110,11 @@ export class Reading {
     const page = Math.max(0, Math.min(pages.length - 1, at));
     this.marks.set(book.id, page < pages.length - 1 ? page : 0); // a book you finished starts again
     const last = page === pages.length - 1;
+    if (last) this.deps.tally.see(`book_${book.id}`);
     const text = pages[page].map((p) => (p.startsWith('# ') ? `<h3>${escape(p.slice(2))}</h3>` : `<p>${escape(p).replace(/\n/g, '<br>')}</p>`)).join('');
     const go = (to) => () => {
       this.deps.turn();
+      this.deps.tally.count('pages');
       this.open(book, to);
     };
     this.deps.showDialog(`

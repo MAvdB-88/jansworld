@@ -90,6 +90,7 @@ The fixed projection around Gouda stays accurate enough for about 100 km.
 - [ ] **Paint and stickers**: colours, decals, horns, trails (sparkles, rainbows), wheel styles.
 - [ ] **Upgrades**: better grip, bigger boost, higher jumps. (Wings for the monster truck are in: bought with dragons, and so is
   the distance to fly.)
+- [x] **Statistics**: "Mijn voortgang" shows what you did, your records and what you discovered, with a map that lights up where you have been.
 - [x] **Star ratings per challenge**: 1 to 3 stars, which brings players back to try again.
 
 ## Movement and physics fun
