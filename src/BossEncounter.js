@@ -67,6 +67,18 @@ export class BossEncounter {
     }
   }
 
+  /**
+   * After a refresh (levelResume.js): the door as it was, without announcing it again.
+   * @param {{ beaten: boolean, fighting: boolean }} state - fighting: the player stands in the door, and the fight starts again
+   */
+  resume({ beaten, fighting }) {
+    if (!this.doorData || !this.scene.challengeDoors.every(cd => cd.challenge.isCompleted)) return;
+    this.door = new BossDoor(this.scene, this.doorData, this.scene.platforms).create(false);
+    this.door.playerWasOverlapping = !fighting;
+    if (beaten) this.door.markCompleted();
+    else this.door.setLocked(!this.otherChallengesDone());
+  }
+
   /** Every challenge of the level except the boss itself is completed (all quizzes and stars) */
   otherChallengesDone() {
     return this.scene.completedChallenges >= this.scene.totalChallenges - this.challengeCount();
