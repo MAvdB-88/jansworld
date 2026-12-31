@@ -325,17 +325,17 @@
     ["school_28_-140","school","Plaswijckschool"]
   ],
   "books": [
-    ["trom","👶","Dik Trom: hij wordt geboren"],
-    ["trom-varen","🛁","Dik Trom gaat uit varen"],
-    ["remi","🎒","Alleen op de Wereld: in het dorp"],
-    ["jantje","🫐","Jantje en de pruimen, en meer versjes"],
-    ["sneeuwwitje","🍎","Sneeuwwitje"],
-    ["doornroosje","🌹","Doornroosje"],
-    ["repelsteeltje","🧶","Repelsteeltje"],
-    ["duimpje","👍","Duimpje"],
-    ["keizer","👑","De nieuwe kleren van de keizer"],
-    ["erwt","🫛","De prinses op de erwt"],
-    ["eendje","🦢","Het lelijke jonge eendje"],
-    ["wolf","🦊","De wolf en de vos"]
+    ["trom","Dik Trom: hij wordt geboren"],
+    ["trom-varen","Dik Trom gaat uit varen"],
+    ["remi","Alleen op de Wereld: in het dorp"],
+    ["jantje","Jantje en de pruimen, en meer versjes"],
+    ["sneeuwwitje","Sneeuwwitje"],
+    ["doornroosje","Doornroosje"],
+    ["repelsteeltje","Repelsteeltje"],
+    ["duimpje","Duimpje"],
+    ["keizer","De nieuwe kleren van de keizer"],
+    ["erwt","De prinses op de erwt"],
+    ["eendje","Het lelijke jonge eendje"],
+    ["wolf","De wolf en de vos"]
   ]
 }

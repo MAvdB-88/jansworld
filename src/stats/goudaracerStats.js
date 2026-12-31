@@ -1,6 +1,7 @@
 import { h } from '../ui/dom.js';
 import { number, distance, duration, raceTime, times, stars, percent, group, tiles, meter, row, finds, folding, note } from './parts.js';
 import { MISSIONS } from '../goudaracer/missions.js';
+import { DUTIES, TEAMS } from '../goudaracer/duty.js';
 import { SPRINTS, RIVAL_NAME } from '../goudaracer/sprints.js';
 import { KINDS, HIDDEN, dragonCount } from '../goudaracer/dragons.js';
 import { CARS, EARNED, WINGS, BUDDY, WALK, ownsCar, walletText } from '../goudaracer/garage.js';
@@ -59,7 +60,7 @@ export function goudaracerSections(p, map) {
   }
   const places = [...byName.values()];
   const roomsOf = ({ id, plan }) => plan.floors.flatMap((floor) => floor.rooms).map(({ name }) => ({ found: seen.has(`room_${id}_${slug(name)}`), text: name }));
-  const books = catalog.books.map(([id, emoji, title]) => ({ found: seen.has(`book_${id}`), text: `${emoji} ${title}` }));
+  const books = catalog.books.map(([id, title]) => ({ found: seen.has(`book_${id}`), text: title }));
   const roles = EMOTIONS.map((e) => ({ found: seen.has(`role_${e.id}`), text: `${e.emoji} ${e.name.toLowerCase()}` }));
   const buildings = BUILDINGS.map((b) => ({ found: seen.has(`in_${b.id}`), text: `${b.emoji} ${b.name}` }));
   const things = [...EARNED, ...CARS, WINGS, BUDDY];
@@ -68,7 +69,7 @@ export function goudaracerSections(p, map) {
 
   // Everything there is to collect: [emoji, name, what you have, all]
   const parts = [
-    ['🎯', 'Sterren met missies', starsOf(MISSIONS), MISSIONS.length * 3],
+    ['🎯', 'Sterren met missies', starsOf([...MISSIONS, ...DUTIES]), (MISSIONS.length + DUTIES.length) * 3],
     ['🏁', 'Sterren met sprints', starsOf(SPRINTS), SPRINTS.length * 3],
     ['🐉', 'Draken gevonden', total(Object.keys(HIDDEN).map(dragonsFound)), total(Object.values(HIDDEN))],
     ['🚗', 'Voertuigen en extra\'s', things.filter((c) => ownsCar(p, c.id)).length, things.length],
@@ -82,12 +83,15 @@ export function goudaracerSections(p, map) {
 
   const travelled = [WALK, ...EARNED, ...CARS,
     { type: 'lelievlet', emoji: '⛵', name: 'Lelievlet' }, { type: 'jetski', emoji: '🌊', name: 'Jetski' },
-    { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }].map((v) => ({ ...v, metres: stat(`m_${v.type}`) }));
+    { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }, { type: 'firetruck', emoji: '🚒', name: 'Brandweerauto' },
+    { type: 'police-car', emoji: '🚓', name: 'Politieauto' }].map((v) => ({ ...v, metres: stat(`m_${v.type}`) }));
 
   const overview = () => {
     const done = Math.floor(total(parts.map(([, , a, b]) => percent(a, b))) / parts.length);
     const facts = [
       ['👋', 'Mensen gegroet', stat('greeted')],
+      ['🧯', 'Brand geblust', stat('fires')],
+      ['🦹', 'Een boef gearresteerd', stat('crooks')],
       ['🚨', 'Verkeersregels overtreden', stat('offences')],
       ['🚓', 'Aangehouden door de politie', stat('busted')],
       ['😅', 'Aan de politie ontsnapt', stat('shaken')],
@@ -128,16 +132,18 @@ export function goudaracerSections(p, map) {
       note: [best && `⏱️ ${raceTime(best)}`, n && `${times(n)} gedaan`, n && wins].filter(Boolean).join(' · ') || (got ? '' : 'Nog niet gedaan'), off: !got
     });
   };
+  const all = [...MISSIONS, ...DUTIES, ...SPRINTS];
   const missions = () => [
     tiles(
-      ['⭐', `${number(starsOf([...MISSIONS, ...SPRINTS]))}`, `van de ${(MISSIONS.length + SPRINTS.length) * 3} sterren`],
+      ['⭐', `${number(starsOf(all))}`, `van de ${all.length * 3} sterren`],
       ['🪪', p.license ? 'Ja!' : 'Nog niet', 'rijbewijs gehaald'],
       ['🏆', number(total(SPRINTS.map((s) => stat(`won_${s.id}`)))), `keer gewonnen van ${RIVAL_NAME}`]
     ),
     group('Missies', MISSIONS.map((m) => result(m, m.emoji))),
+    Object.entries(TEAMS).map(([team, { title }]) => group(title, DUTIES.filter((d) => d.team === team).map((d) => result(d, d.emoji)))),
     group(`Sprints tegen ${RIVAL_NAME}`, SPRINTS.map((s) => result(s, s.vehicle === 'car' ? '🚗' : '🚲', `${times(stat(`won_${s.id}`))} gewonnen`))),
     group('Samen racen', row('👫', 'Races tegen een vriend of vriendin', times(stat('duoraces'))), row('🥇', 'Daarvan als eerste binnen', times(stat('duowins'))))
-  ];
+  ].flat();
 
   const dragons = () => {
     const { fromStars, found } = dragonCount(p);
@@ -148,7 +154,7 @@ export function goudaracerSections(p, map) {
       group('Hoe je ze verdiende',
         row('🗺️', 'Gevangen op de kaart', number(found), { note: 'Een gouden draak telt voor 5, een regenboogdraak voor 10' }),
         row('⭐', 'Met sterren', number(fromStars)),
-        row('🎮', 'Met lessen, sport, raketten en happen', number(p.quizDragons)),
+        row('🎮', 'Met lessen, sport, raketten, alarm en happen', number(p.quizDragons)),
         p.lostDragons > 0 && row('😡', 'Kwijtgeraakt', number(p.lostDragons)),
         // A secret: say nothing about it to who has not found it
         p.endlessDragons && row('🥚', 'Het geheime drakenei', 'Gevonden!'))

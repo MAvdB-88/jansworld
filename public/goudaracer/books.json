@@ -2,19 +2,38 @@
  {
   "id": "trom",
   "shelf": "kinderboeken",
-  "emoji": "👶",
+  "color": "#8a6a3a",
   "title": "Dik Trom: hij wordt geboren",
   "author": "C. Joh. Kieviet",
+  "artist": "Johan Braakensiek",
   "year": 1891,
+  "cover": {
+   "src": "29712-front.webp",
+   "w": 457,
+   "h": 720,
+   "scan": true
+  },
   "text": [
    "Moeder was ziek; al sedert vier dagen had zij hevige koortsen, die haar dwongen het bed te houden. Doch hoe ziek zij ook was, toch klopte haar hart van blijdschap, want dezen morgen was haar liefste wensch vervuld; de goede God had haar een zoon geschonken.",
    "Haar man wist nog niet, welk groot geluk hem te beurt was gevallen, want hij werkte op grooten afstand van zijne woning, zoodat het gewoonlijk reeds laat in den avond was, als hij thuis kwam. Nu verwachtte Moeder hem evenwel vroeger, want zij had hem een bode gezonden, om hem het groote nieuws mede te deelen.",
    "Daar ging de deur open. Zou hij het wezen? Neen, 't was eene buurvrouw, die eens even naar den kleine kwam zien. De baker nam hem uit de wieg en hield hem de buurvrouw voor. Doch nauwelijks zag deze hem, of zij sloeg van verbazing hare handen in elkander, en riep uit:",
+   {
+    "src": "29712-p000.webp",
+    "w": 594,
+    "h": 720,
+    "alt": "De buurvrouw schrikt van de dikke baby"
+   },
    "\"Wel, wel, wat een driedubbeldikke jongen is dat! Zoo 'n dikzak heb ik nog nooit gezien! 't Is zoo waar een natuurwonder! Welke bolle wangen, en zie me die beenen eens aan! Als die jongen zoo moet blijven doorgroeien, kan hij later niet meer door de deur. Och, och, wat een jongen! Nu, moedertje, van harte gefeliciteerd, hoor; ik wed, dat je genoegen aan dien jongen zult beleven. Hij kan wel voor twee tellen, en wat ziet hij er lief uit. Ik vind hem een recht lieven jongen,—maar wat zal hij kunnen eten!\"",
    "\"Of hij, buurvrouw,\" viel de baker in, \"daar kun je op rekenen! Hij zal den hollebollen Gijs wel nadoen, die eene koe en een kalf en een dood paard half opat. Och, m'n lieve mensen, wil je wel gelooven, dat ik van hem geschrokken ben? Die jongen heeft wangen als oliebollen!\"",
    "\"Ik zou hem nu maar in de wieg leggen, baker,\" zei Moeder. \"Anders mocht hij eens kou vatten.\"",
    "Hij zelf zeide niets; praten kon hij nog niet en schreeuwen scheen hij niet te willen. Hij blikte voor zijn leeftijd buitengewoon verstandig in het rond, alsof hij zich aan de vreemde omgeving wilde gewennen, keek toen gedurende langen tijd zijne moeder aan, die hem, te oordeelen naar zijn tevreden gelaat, zeer goed scheen te bevallen, en richtte zijn blik daarna op de baker. Deze viel blijkbaar minder in zijn smaak, want hij trok een heel vies gezicht, draaide zijn hoofd met duidelijke teekenen van afkeer om en liet zijn oog op de wieg vallen, waarvan het gezicht hem, naar het scheen, veel aangenamer aandeed. De tevreden uitdrukking van straks gleed weer over zijn gelaat, en zijn mond plooide zich tot een welbehaaglijk glimlachje.",
    "De baker trok hem zijn nachtgoed aan, waarvan wel de helft te klein bleek te zijn, en legde hem in de wieg, waarin hij zich zeer op zijn gemak gevoelde. Met een vergenoegd gezicht sliep hij in.",
+   {
+    "src": "29712-p003.webp",
+    "w": 554,
+    "h": 669,
+    "alt": "Vader Trom loopt naar huis"
+   },
    "Een poosje later kwam zijn Vader thuis. Deze was timmermansknecht bij baas Meyer. Dadelijk na het ontvangen van de heuglijke tijding had hij zich op weg begeven. Vol blijdschap over de geboorte van zijn zoontje stapte hij de kamer binnen, gaf zijne vrouw een kus en spoedde zich toen naar de wieg, waarvan de baker het kleed al had opgeslagen. Hoe groot was ook zijne verbazing bij 't aanschouwen van zijn welgedanen zoon! Toch uitte hij die niet in een stortvloed van woorden en uitroepen. Hij spalkte zijne oogen wagenwijd open, streelde met zijne ruwe hand de dikke wangen van zijn spruitje, keek de baker eenige seconden wezenloos aan, en… ging zijn boterham eten.",
    "\"Nu, man, vind je het geen bijzonder lief kind?\" vroeg zijne vrouw. \"En wat is hij dik, niet waar?\"",
    "Vader had juist, onverstandig genoeg, een grooten hap brood genomen, nog vóór hij den vorigen, even grooten hap had doorgeslikt. Zijn mond was daardoor zóó vol, dat hij met den besten wil van de wereld geen woord kon uitbrengen. Het duurde dus eenigen tijd, eer hij in staat was te antwoorden:",
@@ -30,10 +49,16 @@
  {
   "id": "trom-varen",
   "shelf": "kinderboeken",
-  "emoji": "🛁",
+  "color": "#2f6f8f",
   "title": "Dik Trom gaat uit varen",
   "author": "C. Joh. Kieviet",
+  "artist": "Johan Braakensiek",
   "year": 1891,
+  "cover": {
+   "src": "29712-p047.webp",
+   "w": 640,
+   "h": 226
+  },
   "text": [
    "Dik werd met den dag ouder, dikker en ondeugender. Dat hij ouder werd, kon niemand helpen; dat hij dikker werd, was de schuld van zijne moeder, die hem altoos reusachtig groote boterhammen liet opeten, en dat hij ondeugender werd, was de schuld van zijn vader en moeder samen. De laatste hield dolveel van haar dikken jongen, zoo veel, dat zij hem in alles toegaf, hem nooit iets verbood, en, pakte een of ander verkeerd met hem uit, hem nog voorsprak en beklaagde op den koop toe. 't Was dus geen wonder, dat hij met den dag ondeugender werd en, zooals de menschen zeiden, opgroeide voor galg en rad. Zijn vader hield ook veel van hem, maar de man sprak geen tien woorden op een dag en vond alles, wat Dik deed, heel mooi. Waarschuwden de menschen hem er soms al eens voor, dat het nooit goed met Dik zou afloopen, dan haalde hij de schouders slechts op, en zeide:",
    "\"Och ja, wat zal ik er al aan doen; 't is een bijzonder kind,—dat is-ie.\"",
@@ -48,6 +73,12 @@
    "\"Zoo, ging het mooi! Ga maar gauw naar buiten; je komt vooreerst niet weer binnen, hoor je. Voort, gauw!\"",
    "Dik stapte naar buiten. De goede jongen begreep zeer goed, dat hij het verbruid had, en toch had hij het niet met eene kwade bedoeling gedaan. Daarvoor hield hij te veel van zijne moeder.",
    "Een beetje mistroostig ging hij naar Anneke, die een paar huizen verder woonde, en toen hij vijf minuten met haar gespeeld had, was hij het geval al weer vergeten. Hij bleef bij haar, tot zijne maag hem niet onduidelijk te kennen gaf, dat het tijd was, om zijn middagmaal te gaan gebruiken. Hij nam daarom op zijne gewone wijze afscheid, dat wil zeggen, zonder groeten, en begaf zich op weg naar huis. Toch duurde het nog een geruimen tijd, eer hij werkelijk thuis kwam. Langs den weg, dien hij volgde, liep een breed kanaal, dat evenwel niet zoo diep was als de breedte wel deed vermoeden. Vóór Diks huis was aan den oever eene houten stoep getimmerd, waarvan Moeder gebruik maakte, als zij wat te spoelen of te wasschen had. Dik zag nu, dat eene groote waschtobbe met een touwtje aan die stoep vastgemaakt was en in het water dreef. Waartoe dat diende, begreep hij niet, maar hij zag wel, dat het de tobbe van zijne moeder was. Hij besloot, de tobbe van naderbij te gaan bekijken, doch dat was gemakkelijker gezegd dan gedaan, want het water stond vrij laag en de kant was zeer steil. Nu was niets moeielijker voor onzen Dik, dan in een boom klimmen of van eene helling afklauteren, want bij het klimmen zat zijn dikke buik hem in den weg, en voor het dalen was hij te topzwaar. Hij deed dan ook nauwelijks een paar stappen naar beneden, of hij verloor zijn evenwicht en tuimelde hals over kop naar beneden, terwijl hij zich al vallende verdiepte in allerlei gissingen, waar hij nu toch wel terecht zou komen. Dat pakte echter beter uit, dan hij had kunnen denken. Drie vierde van zijn lichaam viel op de stoep, en de rest, zijn linkerbeen, in het water. Hij was dan ook uitermate tevreden over den afloop en haastte zich, het natte vierdepartje ook op de stoep te trekken. Toen rolde hij zich op zijn buik en begon zich met de tobbe te vermaken. Het touwtje, waaraan deze bevestigd was, was tamelijk lang, zoodat Dik haar beurtelings van den kant duwen en naar zich toehalen kon. Soms pakte hij haar bij het oor en drukte haar met kracht naar beneden, zoodat zij bijna water schepte. Eindelijk trok hij haar zoo dicht mogelijk naar de stoep, en liet zich er in glijden. De vracht was wel wat zwaar voor de tobbe, zoodat zij eerst een poos geweldig heen en weer schommelde, maar zij bleef toch drijven. Nu had Dik eerst recht veel pleizier. Wel twintigmaal stuurde hij het kanaal in, zoover het touwtje reikte, en dan trok hij zich bedaard naar de stoep terug, om een oogenblik later weer van wal te steken. Dat spelletje duurde zoo lang, tot het touwtje brak, en Dikje met zijne tobbe, zonder dralen, naar het midden van het kanaal dreef. De wind had juist dezelfde richting als het kanaal, zoodat hij ongeveer in het midden van het water bleef voortdrijven. Zijn breed bovenlijf en zijne dikke wangen deden dienst als zeilen. Vlug ging het wel niet, maar Dik vond het toch alleraardigst. Dit onverwachte zeiltochtje was een buitenkansje, waarop hij niet had durven hopen, en zijne oogen straalden dan ook van genot. Hij bleef gelukkig rustig zitten, want had hij dat niet gedaan, dan zou zijn vaartuig zeker omgeslagen en hijzelf, zoo dik als hij was, verdronken zijn.",
+   {
+    "src": "29712-p047.webp",
+    "w": 640,
+    "h": 226,
+    "alt": "Dik drijft weg in de wastobbe"
+   },
    "Intusschen zaten zijne ouders op hem te wachten met het middagmaal, want, hoe uithuizig hij anders ook was, met het eten zorgde hij altoos binnen te zijn. Hij begon gewoonlijk het eerst en hield het laatst op. Ditmaal liet hij zich, vreemd genoeg, wachten, zoodat zijne moeder ten laatste zei:",
    "\"Waar zou onze Dik toch zitten?\"",
    "\"Ik weet het niet, vrouw,—dat doe ik.\"",
@@ -77,10 +108,16 @@
  {
   "id": "remi",
   "shelf": "kinderboeken",
-  "emoji": "🎒",
+  "color": "#a35a1f",
   "title": "Alleen op de Wereld: in het dorp",
   "author": "Hector Malot",
+  "artist": "Johnny Gruelle",
   "year": 1878,
+  "cover": {
+   "src": "25102-scan0396.webp",
+   "w": 474,
+   "h": 700
+  },
   "text": [
    "Ik ben een vondeling.",
    "Maar tot mijn achtste jaar geloofde ik, evenals alle andere kinderen, ook eene moeder te hebben, want als ik weende, was er eene vrouw die mij in hare armen nam en mij tegen haar boezem drukte totdat mijne tranen ophielden te vloeien.",
@@ -166,13 +203,24 @@
  {
   "id": "jantje",
   "shelf": "kinderboeken",
-  "emoji": "🫐",
+  "color": "#6a3f86",
   "title": "Jantje en de pruimen, en meer versjes",
   "author": "Hieronymus van Alphen",
   "year": 1778,
   "verse": true,
+  "cover": {
+   "src": "pruimeboom.svg",
+   "w": 640,
+   "h": 520
+  },
   "text": [
    "# De pruimeboom",
+   {
+    "src": "pruimeboom.svg",
+    "w": 640,
+    "h": 520,
+    "alt": "Jantje onder de pruimenboom"
+   },
    "Jantje zag eens pruimen hangen,\no! als eieren zo groot,\n't Scheen, dat Jantje wou gaan plukken,\nschoon zijn vader 't hem verbood.\nHier is, zei hij, noch mijn vader,\nnoch de tuinman, die het ziet;\nAan een boom, zo vol geladen,\nmist men vijf zes pruimen niet.\nMaar ik wil gehoorzaam wezen,\nen niet plukken: ik loop heen.\nZou ik, om een hand vol pruimen,\nongehoorzaam wezen? Neen.\nVoord ging Jantje: maar zijn vader,\ndie hem stil beluisterd had,\nKwam hem in het loopen tegen\nvoor aan op het middelpad.\nKom mijn Jantje, zei de vader,\nkom mijn kleine hartedief!\nNu zal ik u pruimen plukken;\nnu heeft vader Jantje lief.\nDaar op ging Papa aan 't schudden,\nJantje raapte schielijk op;\nJantje kreeg zijn hoed vol pruimen,\nen liep heen op een galop.",
    "# Het hondjen",
    "Hoe dankbaar is mijn kleine hond\nVoor beentjes en wat brood!\nHij kwispelstaart, hij loopt in 't rond,\nEn springt op mijnen schoot.",
@@ -196,14 +244,26 @@
  {
   "id": "sneeuwwitje",
   "shelf": "sprookjes",
-  "emoji": "🍎",
+  "color": "#9c2230",
   "title": "Sneeuwwitje",
   "author": "De gebroeders Grimm",
+  "artist": "Walter Crane en Arthur Rackham",
   "year": 1812,
+  "cover": {
+   "src": "37381-ill02.webp",
+   "w": 208,
+   "h": 380
+  },
   "text": [
    "Het was eens midden in den winter, en de sneeuwvlokken daalden als donzen veêrtjes uit de lucht. Een koningin zat aan haar venster; zij naaide, en het venster was gevat in een raam van ebbenhout. En toen zij zoo naaide en ook naar het sneeuwen keek, stak de naald in haar vinger, en drie bloeddruppels drupten in de sneeuw. En toen nu dat rood zoo mooi kleurde in de witte sneeuw, dacht zij bij zichzelve: »Had ik toch een kindje, zoo wit als sneeuw, zoo rood als bloed en zoo zwart als het ebbenhouten raam!« Kort daarop werd haar een dochtertje geboren; het was zoo wit als sneeuw, zoo rood als bloed en haar haartjes waren zoo zwart als ebbenhout, daarom werd zij »Sneeuwwitje« genoemd; en toen het kind geboren was, stierf de moeder.",
    "Na een jaar nam de koning zich een andere koningin. Zij was een schoone vrouw, maar trotsch en ingebeeld en zij kon het niet lijden, dat een andere haar in schoonheid overtrof. Zij had een wonderspiegel; als zij daarvoor stond en sprak:",
    "»Spiegel, spiegel aan den wand, Wie is de schoonste in 't gansche land?«",
+   {
+    "src": "37381-ill02.webp",
+    "w": 208,
+    "h": 380,
+    "alt": "De koningin kijkt in haar spiegel"
+   },
    "Dan antwoordde de spiegel:",
    "»Vrouw koningin, gij zijt de schoonste in 't land.«",
    "En zij was tevreden; want zij wist, dat de spiegel waarheid sprak. Maar Sneeuwwitje groeide op en werd steeds mooier, en toen zij zeven jaar oud was, was zij zoo mooi als de klare dag, en mooier dan de koningin zelve. Toen deze eens haar spiegel vroeg:",
@@ -214,7 +274,14 @@
    "Nu was het arme kind in het groote bosch moederziel alléén, en zij werd zóó bang, dat zij alle boomblaadjes aankeek, in haar angst en radeloosheid. En zij ging hard loopen; zij liep over spitse steenen en door dichte doornen; de wilde dieren gingen haar voorbij, maar zij deden haar niets. Zij liep zoo lang haar voetjes nog gaan konden, tot het bijna avond was; toen zag zij een klein huisje, en ging er binnen om te rusten. In het huisje was alles klein, maar zoo allerliefst en zindelijk, dat het niet te gelooven is. Er stond een wit gedekt tafeltje, met zeven kleine bordjes, ieder bordje met zijn lepeltje; ook zeven mesjes, zeven vorkjes en zeven kleine bekertjes. Langs den wand stonden zeven bedjes, met sneeuwwitte lakentjes opgemaakt. Sneeuwwitje was zoo hongerig en dorstig; zij at van ieder bordje een beetje brood en moes, en dronk uit ieder bekertje een dropje wijn; want zij wilde niet van één alles wegnemen. Daarna legde zij zich in een bedje omdat zij zoo moè was, maar de bedjes pasten niet. Het eene was te lang, het andere te kort, maar het zevende was juist goed en daarin bleef zij liggen, zeide haar gebedje en sliep in.",
    "Toen het nu bijna heelemaal donker was, kwamen de eigenaars van het huisje: dat waren de zeven dwergen, die in de bergen groeven en erts hakten. Zij staken hun zeven lichtjes aan, en toen het nu licht was in het huisje, merkten zij, dat er iemand geweest was; want het stond niet alles heelemaal in dezelfde orde als toen zij weg gingen. De eerste zei: »Wie heeft er op mijn stoeltje gezeten?« De tweede: »Wie heeft er van mijn bordje gegeten?« De derde: »Wie heeft er van mijn broodje gebeten?« De vierde: »Wie heeft er van mijn moesje gehapt?» De vijfde: »Wie heeft er met mijn vorkje geprikt?« De zesde: »Wie heeft er met mijn mesje gesneden?» De zevende: »Wie heeft uit mijn bekertje gedronken?»",
    "Toen keek de eerste om en zag dat er in zijn bedje een klein verdiepinkje was en hij sprak: »Wie is er in mijn bedje gestapt?« De anderen kwamen kijken en ze riepen tegelijk: »In het mijne heeft ook iemand gelegen?« Maar de zevende zag in zijn bedje Sneeuwwitje liggen slapen. En hij riep de anderen er bij; zij kwamen en waren zéér verwonderd en zij haalden hun zeven lichtjes en verlichtten haar. »Ach, lieve Heer! ach, lieve Heer, hoe mooi is dat kind!» riepen zij; en zij hadden er zooveel pleizier in, dat zij haar niet wakker maakten, maar stil lieten doorslapen in het bedje. En de zevende dwerg sliep bij zijn makkers, bij ieder een uurtje; toen was juist de nacht om.",
-   "Toen het ochtend werd ontwaakte Sneeuwwitje, en toen zij de zeven dwergen zag schrikte zij. Maar zij waren vriendelijk, en vroegen: »Hoe heet je?« »Ik heet Sneeuwwitje.« »Hoe ben je in ons huisje gekomen?» vroegen verder de dwergen. Toen vertelde zij, dat haar stiefmoeder haar wilde laten dooden, maar de jager had haar het leven gelaten; toen had zij den heelen dag geloopen tot zij hun huisje had gevonden. Nu zeiden de dwergen: »Wil je ons huishouden doen, koken, bedden opmaken, wasschen, naaien en breien, dan kun je bij ons blijven en je zult aan niets gebrek hebben.« Dat beloofde Sneeuwwitje, en zij bleef. Zij deed goed het huishouden; 's morgens gingen de dwergjes in de bergen om erts en goud te vinden en 's avonds kwamen zij weêr terug, dan moest het eten klaar zijn. Den geheelen dag was het meisje alléén, en de goede dwergen waarschuwden haar en spraken: »Pas goed op, je stiefmoeder zal gauw weten, dat je hier zijt; laat niemand binnen.«",
+   "Toen het ochtend werd ontwaakte Sneeuwwitje, en toen zij de zeven dwergen zag schrikte zij.",
+   {
+    "src": "37381-ill01.webp",
+    "w": 400,
+    "h": 96,
+    "alt": "De zeven dwergen"
+   },
+   "Maar zij waren vriendelijk, en vroegen: »Hoe heet je?« »Ik heet Sneeuwwitje.« »Hoe ben je in ons huisje gekomen?» vroegen verder de dwergen. Toen vertelde zij, dat haar stiefmoeder haar wilde laten dooden, maar de jager had haar het leven gelaten; toen had zij den heelen dag geloopen tot zij hun huisje had gevonden. Nu zeiden de dwergen: »Wil je ons huishouden doen, koken, bedden opmaken, wasschen, naaien en breien, dan kun je bij ons blijven en je zult aan niets gebrek hebben.« Dat beloofde Sneeuwwitje, en zij bleef. Zij deed goed het huishouden; 's morgens gingen de dwergjes in de bergen om erts en goud te vinden en 's avonds kwamen zij weêr terug, dan moest het eten klaar zijn. Den geheelen dag was het meisje alléén, en de goede dwergen waarschuwden haar en spraken: »Pas goed op, je stiefmoeder zal gauw weten, dat je hier zijt; laat niemand binnen.«",
    "Maar de koningin meende Sneeuwwitje's longen en lever gegeten te hebben, en dacht, dat zij nu weêr de eerste, en van allen de mooiste was, en zij ging voor haar spiegel en zeide:",
    "»Spiegel, spiegel aan den wand, Wie is de schoonste in 't gansche land?«",
    "Toen antwoordde de spiegel:",
@@ -232,60 +299,150 @@
    "«Spiegel, spiegel, aan den wand, Wie is de schoonste in 't gansche land?«",
    "En weer antwoordde de spiegel:",
    "»Vrouw Koningin, de schoonste hier zijt gij, Maar Sneeuwwitje over de bergen, Bij de zeven dwergen, Is duizendmaal schooner dan gij.«",
-   "Toen zij den spiegel zoo hoorde spreken, trilde en beefde zij van toorn; «Sneeuwwitje zal sterven!« riep zij, »al kost het mijn eigen leven.« Zij ging toen in een geheim vertrek waar nooit iemand kwam en maakte daar een doodelijk vergiftige appel. Die was heel mooi om te zien met roode wangetjes, dat ieder er in zou bijten; maar wie er ook maar het kleinste stukje van at zou moeten sterven. Toen de appel klaar was, beschilderde zij haar gezicht, en verkleedde zich als een boerin en zoo ging zij over de zeven bergen naar de zeven dwergen. Zij klopte aan. Sneeuwwitje stak haar hoofdje uit het venster en riep: »ik mag niemand binnen laten, de zeven dwergen hebben het mij verboden!« »Ook goed,« zei de boerin, »van mijn appels zal ik toch wel af komen; dáár, die eene moog je van mij present hebben.« »Neen,« zei Sneeuwwitje, »ik mag niets aannemen.« »Ben je soms bang voor vergif?« zei de oude vrouw, »kijk, dan snijd ik hem in tweeën; dan eet ik de bleeke helft en jij moogt het roode wangetje.« Maar de appel was zoo kunstig gemaakt, dat alléén het roode wangetje vergiftig was. Sneeuwwitje had grooten zin in den mooien appel, en toen zij zag, dat de boerin er van at, kon zij zich niet langer bedwingen en strekte haar handje uit om de vergiftige helft. Maar toen zij het eerste stukje er van in den mond had, viel zij dood neêr. De koningin bezag haar met een gruwelijken blik, en lachte hardop: »wit als sneeuw, rood als bloed, zwart als ebbenhout!« deze keer kunnen de dwergen je niet weêr opwekken.",
+   "Toen zij den spiegel zoo hoorde spreken, trilde en beefde zij van toorn; «Sneeuwwitje zal sterven!« riep zij, »al kost het mijn eigen leven.« Zij ging toen in een geheim vertrek waar nooit iemand kwam en maakte daar een doodelijk vergiftige appel. Die was heel mooi om te zien met roode wangetjes, dat ieder er in zou bijten; maar wie er ook maar het kleinste stukje van at zou moeten sterven. Toen de appel klaar was, beschilderde zij haar gezicht, en verkleedde zich als een boerin en zoo ging zij over de zeven bergen naar de zeven dwergen. Zij klopte aan. Sneeuwwitje stak haar hoofdje uit het venster en riep: »ik mag niemand binnen laten, de zeven dwergen hebben het mij verboden!« »Ook goed,« zei de boerin, »van mijn appels zal ik toch wel af komen; dáár, die eene moog je van mij present hebben.« »Neen,« zei Sneeuwwitje, »ik mag niets aannemen.« »Ben je soms bang voor vergif?« zei de oude vrouw, »kijk, dan snijd ik hem in tweeën; dan eet ik de bleeke helft en jij moogt het roode wangetje.«",
+   {
+    "src": "19068-illus-239.webp",
+    "w": 570,
+    "h": 900,
+    "alt": "De boze koningin komt met een appel"
+   },
+   "Maar de appel was zoo kunstig gemaakt, dat alléén het roode wangetje vergiftig was. Sneeuwwitje had grooten zin in den mooien appel, en toen zij zag, dat de boerin er van at, kon zij zich niet langer bedwingen en strekte haar handje uit om de vergiftige helft. Maar toen zij het eerste stukje er van in den mond had, viel zij dood neêr. De koningin bezag haar met een gruwelijken blik, en lachte hardop: »wit als sneeuw, rood als bloed, zwart als ebbenhout!« deze keer kunnen de dwergen je niet weêr opwekken.",
    "En toen zij thuis haar spiegel vroeg:",
    "»Spiegel, spiegel aan den wand, Wie is de schoonste in 't gansche land,«",
    "toen antwoordde hij eindelijk:",
    "»Vrouw koningin, gij zijt de schoonste in 't land.«",
-   "Toen had haar nijdig hart rust,—als er rust is voor een nijdig hart. De dwergjes vonden, toen zij 's avonds thuis kwamen Sneeuwwitje op den grond liggen, geen ademhaling bewoog meer, zij was dood. Zij namen haar op, zochten naar iets, dat vergiftigd was, regen haar keursje los, kamden het haar, wieschen haar met water en wijn, maar het hielp niet, het lieve kind was dood en bleef dood. Zij legden haar op een baar, en alle zeven zetten zij zich er om heên, en zij schreiden over haar, schreiden drie dagen lang. Toen wilden zij haar begraven; maar zij zag nog zoo frisch, als eene die leeft, en zij had nog mooie roode wangen. Toen zeiden zij: »Dat kunnen wij niet in de zwarte aarde laten neerzakken!« en zij lieten een doorzichtige kist maken van glas, zoodat men haar van alle kanten zien kon, en legden haar daarin, en schreven met gouden letters haar naam er op, en dat zij een koningsdochter was. Toen droegen zij de kist naar buiten op den berg, en een van hen bleef en waakte. En de dieren kwamen ook om te treuren over Sneeuwwitje: eerst een uil, toen een raaf en eindelijk een duifje.",
+   "Toen had haar nijdig hart rust,—als er rust is voor een nijdig hart. De dwergjes vonden, toen zij 's avonds thuis kwamen Sneeuwwitje op den grond liggen, geen ademhaling bewoog meer, zij was dood. Zij namen haar op, zochten naar iets, dat vergiftigd was, regen haar keursje los, kamden het haar, wieschen haar met water en wijn, maar het hielp niet, het lieve kind was dood en bleef dood. Zij legden haar op een baar, en alle zeven zetten zij zich er om heên, en zij schreiden over haar, schreiden drie dagen lang. Toen wilden zij haar begraven; maar zij zag nog zoo frisch, als eene die leeft, en zij had nog mooie roode wangen. Toen zeiden zij: »Dat kunnen wij niet in de zwarte aarde laten neerzakken!« en zij lieten een doorzichtige kist maken van glas, zoodat men haar van alle kanten zien kon, en legden haar daarin, en schreven met gouden letters haar naam er op, en dat zij een koningsdochter was.",
+   {
+    "src": "19068-illus-240.webp",
+    "w": 640,
+    "h": 221,
+    "alt": "Sneeuwwitje in de glazen kist"
+   },
+   "Toen droegen zij de kist naar buiten op den berg, en een van hen bleef en waakte. En de dieren kwamen ook om te treuren over Sneeuwwitje: eerst een uil, toen een raaf en eindelijk een duifje.",
    "Sneeuwwitje lag langen, langen tijd in de glazen kist, en zij veranderde niet, maar leek te slapen, en zij bleef zoo wit als sneeuw, zoo rood als bloed, zoo zwart als ebbenhout. Toen gebeurde het eens, dat een koningszoon in het bosch verdwaalde, en bij het dwergenhuis kwam en daar den nacht zou blijven. Hij zag de kist op den berg en het mooie Sneeuwwitje daarin, en las wat er met gouden letters op geschreven stond. Toen sprak hij tot de dwergen: »laat mij die kist, ik zal er voor geven, wat ge vraagt.« Maar de dwergen antwoordden: »Wij geven haar niet; niet voor al het goud dat in de wereld is.« Toen sprak hij: »schenk haar mij dan, want ik kan niet leven zonder Sneeuwwitje te zien; ik zal haar eeren en hoogachten als wat mij het allerliefste is.« Toen hij zoo sprak, werden de goede dwergen bewogen en gaven hem de kist, en de koningszoon liet haar door zijn dienaren op de schouders wegdragen. Toen gebeurde het, dat zij struikelden over een tak, en door den schok schoot het stukje van den appel, dat nog in haar keel zat, uit haar mond. Kort daarop opende zij de oogen en richtte zich op en leefde weêr: »Ach, waar ben ik toch?« riep zij toen.",
    "»Ge zijt bij mij!« sprak de koningszoon in groote vreugde, en verhaalde haar, hoe alles gebeurd was, en hij zeide ook: »ge zijt mij liever dan alles op de wereld, kom meè naar mijn vader's slot, en word mijne vrouw!« Dat wilde Sneeuwwitje en ging met hem, en met groote pracht en heerlijkheid werd het trouwfeest aangericht.",
    "Op de bruiloft was ook de stiefmoeder genood. Toen zij zich nu getooid had in haar prachtig kleed, trad zij voor den spiegel en vroeg:",
    "«Spiegel, spiegel aan den wand, Wie is de schoonste in 't gansche land?«",
    "De spiegel antwoordde:",
    "»Vrouw koningin, de schoonste hier zijt gij, Maar de jonge koningin is duizendmaal schooner dan gij.«",
-   "Toen vloekte het booze wijf en zij werd zoo angstig, zoo angstig dat zij zich niet meer houden kon. Zij wilde eerst niet naar de bruiloft gaan, maar het liet haar toch geen rust, zij moest gaan en de jonge koningin zien. En toen zij binnentrad herkende zij Sneeuwwitje; toen stond zij roerloos van angst en schrik. Maar boven het vuur stonden ijzeren dansschoenen die werden gloeiend binnen gebracht. Nu moest zij de roodgloeiende schoenen aantrekken en dansen tot haar voeten jammerlijk verbrand waren. En zij mocht niet met dansen ophouden tot zij zich had doodgedanst."
+   "Toen vloekte het booze wijf en zij werd zoo angstig, zoo angstig dat zij zich niet meer houden kon. Zij wilde eerst niet naar de bruiloft gaan, maar het liet haar toch geen rust, zij moest gaan en de jonge koningin zien. En toen zij binnentrad herkende zij Sneeuwwitje; toen stond zij roerloos van angst en schrik. Maar boven het vuur stonden ijzeren dansschoenen die werden gloeiend binnen gebracht. Nu moest zij de roodgloeiende schoenen aantrekken en dansen tot haar voeten jammerlijk verbrand waren. En zij mocht niet met dansen ophouden tot zij zich had doodgedanst.",
+   {
+    "src": "19068-illus-248.webp",
+    "w": 640,
+    "h": 345,
+    "alt": "De prins en Sneeuwwitje"
+   }
   ]
  },
  {
   "id": "doornroosje",
   "shelf": "sprookjes",
-  "emoji": "🌹",
+  "color": "#2f6b45",
   "title": "Doornroosje",
   "author": "De gebroeders Grimm",
+  "artist": "Walter Crane en Arthur Rackham",
   "year": 1812,
+  "cover": {
+   "src": "37381-ill06.webp",
+   "w": 402,
+   "h": 340
+  },
   "text": [
-   "Voor lange, lange jaren, waren er eens een koning en koningin, die zeiden elken dag: »Ach als wij toch maar een kind hadden!« maar zij kregen geen kind. Toen gebeurde het eens, terwijl de koningin in het bad was, dat er een kikvorsch uit het water naar den kant zwom en tot haar zeide: »Uw wensch wordt vervuld, gij zult een dochter ter wereld brengen.« Wat de kikvorsch voorspeld had, gebeurde, de koningin werd een dochtertje geboren, en zóó schoon was het, dat de koning zich niet houden kon van vreugde en een groot feest liet aanrichten. En niet alleen vrienden en verwanten liet hij uitnoodigen, maar ook de wijze vrouwen, opdat zij het kind goed en gunstig gezind zouden zijn. Dertien waren er in zijn rijk; hij had echter maar twaalf gouden borden, waarvan zij zouden eten, daarom kon hij er ééne niet nooden. Die gevraagd waren, zijn gekomen; en toen de feestmaaltijd gehouden was, hebben zij aan het kind hare wondergaven geschonken: de eene gaf Deugd, de andere Schoonheid, de derde Rijkdom en zoo kreeg zij alles wat er heerlijks is in de wereld. Toen elf haar gave gegeven hadden, kwam plotseling de dertiende binnen. Zij kwam om zich te wreken, dat zij niet genoodigd was, en zonder iemand te groeten of aan te zien, riep zij met harde stem: »De koningsdochter zal zich op haar vijftiende jaar aan een spinnewiel verwonden, en dood neêrvallen!« Na deze woorden keerde zij zich om en verliet de zaal, en allen stonden verwezen. Daar trad de twaalfde naar voren, die nog een gave te geven had. Zij kon de booze voorzegging niet opheffen, wel verzachten, en sprak: »Het zal niet de dood zijn, maar een honderdjarige slaap, die 's konings dochter zal overvallen.«",
+   "Voor lange, lange jaren, waren er eens een koning en koningin, die zeiden elken dag: »Ach als wij toch maar een kind hadden!« maar zij kregen geen kind. Toen gebeurde het eens, terwijl de koningin in het bad was, dat er een kikvorsch uit het water naar den kant zwom en tot haar zeide: »Uw wensch wordt vervuld, gij zult een dochter ter wereld brengen.« Wat de kikvorsch voorspeld had, gebeurde, de koningin werd een dochtertje geboren, en zóó schoon was het, dat de koning zich niet houden kon van vreugde en een groot feest liet aanrichten. En niet alleen vrienden en verwanten liet hij uitnoodigen, maar ook de wijze vrouwen, opdat zij het kind goed en gunstig gezind zouden zijn. Dertien waren er in zijn rijk; hij had echter maar twaalf gouden borden, waarvan zij zouden eten, daarom kon hij er ééne niet nooden. Die gevraagd waren, zijn gekomen; en toen de feestmaaltijd gehouden was, hebben zij aan het kind hare wondergaven geschonken: de eene gaf Deugd, de andere Schoonheid, de derde Rijkdom en zoo kreeg zij alles wat er heerlijks is in de wereld. Toen elf haar gave gegeven hadden, kwam plotseling de dertiende binnen. Zij kwam om zich te wreken, dat zij niet genoodigd was, en zonder iemand te groeten of aan te zien, riep zij met harde stem: »De koningsdochter zal zich op haar vijftiende jaar aan een spinnewiel verwonden, en dood neêrvallen!«",
+   {
+    "src": "37381-ill05.webp",
+    "w": 303,
+    "h": 425,
+    "alt": "De dertiende vrouw spreekt haar toverspreuk uit"
+   },
+   "Na deze woorden keerde zij zich om en verliet de zaal, en allen stonden verwezen. Daar trad de twaalfde naar voren, die nog een gave te geven had. Zij kon de booze voorzegging niet opheffen, wel verzachten, en sprak: »Het zal niet de dood zijn, maar een honderdjarige slaap, die 's konings dochter zal overvallen.«",
    "De koning wilde zijn lieve dochter voor dat ongeluk bewaren en hij liet in zijn rijk afkondigen, dat alle spinnewielen moesten worden afgeschaft. Aan het meisje werden alle voorzeggingen van de wijze vrouwen vervuld: zij werd schoon, zedig, liefelijk en verstandig, en ieder, die haar kende kreeg haar hartelijk lief. Nu gebeurde het juist op den dag, dat haar vijftiende jaar moest aanvangen, dat de koning en de koningin waren uitgegaan, en het meisje alléén bleef in het slot. Zij dwaalde het geheele slot rond, bekeek zalen en kamers, hoeken en gaten, zooals het haar in den zin kwam, en zoo kwam zij ook bij een ouden toren. Zij steeg een nauwe trap op en kwam toen voor een kleine deur. In het slot stak een roestige sleutel en toen zij die omdraaide sprong het slot open. In het kamertje zat een oude vrouw, die ijverig haar vlas spon. »Ei, moedertje!« zei het prinsesje, »wat doet ge daar?« »Ik spin,« zei het oudje en knikte met het hoofd. »Wat springt dat dingetje aardig rond!« zei het meisje en greep naar het spinnewiel en wilde zelf ook spinnen. Maar nauwelijks had zij het aangeraakt of de tooverspreuk vervulde zich en zij stak zich er aan.",
    "En op het oogenblik, dat zij den steek voelde, viel zij in diepen slaap en de slaap verbreidde zich over het geheele slot: de koning en de koningin, die juist waren thuis gekomen, sliepen in, en met hen de geheele hofstoet. En ook de paarden in de stallen sliepen, de honden in den hof, de duiven op het dak, de vliegen aan den wand; ja, ook het vuur, dat flikkerde in den haard werd stil en sliep, het gebraad hield op te prutsen, en de kok moest den keukenjongen loslaten, die hij juist een flink pak wilde geven voor een verzuim, en hij sliep ook. Toen legde zich ook de wind, en aan den boom voor het slot bewoog geen blaadje meer.",
-   "Maar rondom het slot groeide een doornhaag, die ieder jaar hooger werd, en het gansche slot omgaf en er overheen groeide zoodat er niets meer van te zien was, zelfs niet de vlag op het dak. In het land ging toen de sage van het »Doornenroosje«, de schoone, slapende koningsdochter; en dikwijls kwamen er koningszonen, die door de haag in het slot wilden dringen. Maar het was hun niet mogelijk, want de takken hielden zich, als met handen, gegrepen, en de jongelingen bleven aan de doornen hangen en moesten jammerlijk sterven. Na lange, lange jaren trok weêr een koningszoon door het land. Hem vertelde een oud man van de doornhaag; daarachter zou een slot zijn, waar een wonderschoone koningsdochter, het »Doornenroosje,« zou slapen; en met haar het geheele hof. Hij wist ook van zijn grootvader, dat veel koningszonen al in de haag gedrongen waren, maar zij waren er ingebleven en een jammerlijken dood gestorven. Toen sprak de jongeling. »Dat schrikt mij niet af: ik wil door de doornen dringen en schoon Doornenroosje zien.« En wat de oude zeggen mocht, het hielp hem niet, hij kreeg zelfs geen gehoor. Nu waren echter juist toen de prins kwam, de honderd jaren voorbij gegaan. En toen hij de doornhaag naderde waren het enkel mooie groote bloemen, die uit elkaâr bogen toen hij kwam, zoodat hij er doorging, onverlet; en achter hem sloten zij zich weêr als een haag. Hij kwam in het slot; daar waren de paarden en de gevlekte jachthonden in slaap, op het dak de duiven, het kopje tusschen de vleugels. En binnen sliepen de vliegen op den wand, de kok hield nog de hand uitgestrekt om den keukenjongen te slaan, en de meid zat met de zwarte hen, die zij plukken zou. Verder ging hij, en in de zaal zag hij den ganschen hofstoet in slaap, en onder aan den troon lagen de koning en koningin. Toen ging hij nog verder en het was zóó stil dat hij zijn ademhaling hoorde. Zoo kwam hij eindelijk aan den toren, en opende de deur van het kleine kamertje waar Doornenroosje sliep. Daar lag zij, en zij was zóó schoon, dat hij zijn oogen niet van haar kon afwenden; toen bukte hij zich en kuste haar. Maar bij die aanraking sloeg Doornenroosje de oogen op, en ontwaakte, en zij zag hem vriendelijk aan. Te zamen daalden zij toen van den toren af, en de koning ontwaakte, en de koningin, en de geheele hofstoet en met groote oogen zagen zij elkander aan. En de paarden op het slotplein stonden op en schudden zich, de jachthonden sprongen en kwispelstaartten, de duiven op het dak haalden het kopje uit, keken rond en vlogen weg. De vliegen kropen verder op de muren; het vuur in den haard verhief zich, flikkerde op en kookte het eten; het gebraad prutste; de kok gaf den jongen een oorvijg, dat hij 't uitschreeuwde en de meid plukte het hoen. Toen werd de bruiloft van Doornenroosje met den prins in alle pracht gevierd en zij leefden gelukkig tot aan het einde."
+   {
+    "src": "37381-ill06.webp",
+    "w": 402,
+    "h": 340,
+    "alt": "Het kasteel achter de doornhaag"
+   },
+   "Maar rondom het slot groeide een doornhaag, die ieder jaar hooger werd, en het gansche slot omgaf en er overheen groeide zoodat er niets meer van te zien was, zelfs niet de vlag op het dak. In het land ging toen de sage van het »Doornenroosje«, de schoone, slapende koningsdochter; en dikwijls kwamen er koningszonen, die door de haag in het slot wilden dringen. Maar het was hun niet mogelijk, want de takken hielden zich, als met handen, gegrepen, en de jongelingen bleven aan de doornen hangen en moesten jammerlijk sterven. Na lange, lange jaren trok weêr een koningszoon door het land. Hem vertelde een oud man van de doornhaag; daarachter zou een slot zijn, waar een wonderschoone koningsdochter, het »Doornenroosje,« zou slapen; en met haar het geheele hof. Hij wist ook van zijn grootvader, dat veel koningszonen al in de haag gedrongen waren, maar zij waren er ingebleven en een jammerlijken dood gestorven.",
+   {
+    "src": "37381-pl03.webp",
+    "w": 446,
+    "h": 600,
+    "alt": "De prins hoort over het slapende kasteel"
+   },
+   "Toen sprak de jongeling. »Dat schrikt mij niet af: ik wil door de doornen dringen en schoon Doornenroosje zien.« En wat de oude zeggen mocht, het hielp hem niet, hij kreeg zelfs geen gehoor. Nu waren echter juist toen de prins kwam, de honderd jaren voorbij gegaan. En toen hij de doornhaag naderde waren het enkel mooie groote bloemen, die uit elkaâr bogen toen hij kwam, zoodat hij er doorging, onverlet; en achter hem sloten zij zich weêr als een haag. Hij kwam in het slot; daar waren de paarden en de gevlekte jachthonden in slaap, op het dak de duiven, het kopje tusschen de vleugels. En binnen sliepen de vliegen op den wand, de kok hield nog de hand uitgestrekt om den keukenjongen te slaan, en de meid zat met de zwarte hen, die zij plukken zou. Verder ging hij, en in de zaal zag hij den ganschen hofstoet in slaap, en onder aan den troon lagen de koning en koningin. Toen ging hij nog verder en het was zóó stil dat hij zijn ademhaling hoorde. Zoo kwam hij eindelijk aan den toren, en opende de deur van het kleine kamertje waar Doornenroosje sliep.",
+   {
+    "src": "19068-illus-003.webp",
+    "w": 570,
+    "h": 900,
+    "alt": "De prins vindt Doornroosje"
+   },
+   "Daar lag zij, en zij was zóó schoon, dat hij zijn oogen niet van haar kon afwenden; toen bukte hij zich en kuste haar. Maar bij die aanraking sloeg Doornenroosje de oogen op, en ontwaakte, en zij zag hem vriendelijk aan. Te zamen daalden zij toen van den toren af, en de koning ontwaakte, en de koningin, en de geheele hofstoet en met groote oogen zagen zij elkander aan. En de paarden op het slotplein stonden op en schudden zich, de jachthonden sprongen en kwispelstaartten, de duiven op het dak haalden het kopje uit, keken rond en vlogen weg. De vliegen kropen verder op de muren; het vuur in den haard verhief zich, flikkerde op en kookte het eten; het gebraad prutste; de kok gaf den jongen een oorvijg, dat hij 't uitschreeuwde en de meid plukte het hoen. Toen werd de bruiloft van Doornenroosje met den prins in alle pracht gevierd en zij leefden gelukkig tot aan het einde.",
+   {
+    "src": "19068-illus-232.webp",
+    "w": 640,
+    "h": 475,
+    "alt": "De bruiloft"
+   }
   ]
  },
  {
   "id": "repelsteeltje",
   "shelf": "sprookjes",
-  "emoji": "🧶",
+  "color": "#a8781c",
   "title": "Repelsteeltje",
   "author": "De gebroeders Grimm",
+  "artist": "Walter Crane",
   "year": 1812,
+  "cover": {
+   "src": "19068-illus-258.webp",
+   "w": 640,
+   "h": 344
+  },
   "text": [
    "Er was eens een molenaar; hij was arm maar had een mooie dochter. Nu kwam het zoo, dat hij eens met den koning sprak en tegen hem zei: »Ik heb een dochter dié kan spinnen! stroo tot goud!« De koning, die veel om goud gaf, vond dat een prachtige kunst en beval, dat de schoone molenaarsdochter bij hem zou gebracht worden. Hij nam haar meê naar een vertrek dat vol stroo was en gaf haar een spinnewiel en haspel en sprak: »Als van dezen avond tot morgen vroeg, niet al het stroo tot goud is gesponnen, moet ge sterven.« Toen werd de kamer afgesloten en zij bleef alleen.",
+   {
+    "src": "19068-illus-255.webp",
+    "w": 640,
+    "h": 218,
+    "alt": "Het mannetje komt helpen bij het spinnewiel"
+   },
    "Daar zat nu het arme mulderskind en wist geen hemelschen raad; want stroo tot goud spinnen, hoe dat moest, dat wist zij niet. Haar angst werd grooter en grooter, en eindelijk begon zij te schreien. Daar ging op eens de deur open en een klein manneke kwam naar binnen. »Goeden avond, juffer muldersche,« zei hij, »wat schreit ge zoozeer?« »Ach,« antwoordde het meisje, »ik moet goud spinnen van stroo en dat kan ik niet!« Toen sprak het manneke weêr: »Wat geef je mij als ik het voor je doe?« «Mijn halsketting,» zei het meisje.« Het mannetje nam de ketting en ging aan het spinnewiel zitten: »snorrr, snorrr, snorrr!« driemaal getrokken en de spoel was vol. Toen zette hij een andere op: »snorrr, snorrr, snorrr,« driemaal getrokken, en de tweede was ook vol. Zoo ging het tot aan den morgen en al het stroo was gesponnen, en al de spoelen waren vol goud. Toen nu de koning er naar kwam zien, was hij verbaasd; maar de goudzucht in zijn hart werd er te sterker door. Hij liet de molenaarsdochter in een andere kamer, ook vol stroo, brengen, die nog veel grooter was, en hij zeide haar, dat alles ook in dien éénen nacht te spinnen als haar leven haar lief was. Het meisje zat radeloos schreiend neêr; maar weêr ging de deur open en het kleine mannetje kwam en zeide: »Wat geef je mij als ik goud spin van dat stroo?« »Den ring van mijn vinger,» zei het meisje. Het mannetje nam den ring en liet weêr het wieltje snorren en 's morgens was al het stroo glanzend goud. De koning was op dat gezicht bovenmate verheugd; maar nog had hij geen goud genoeg, en hij bracht het meisje voor een nóg grooter vertrek vol stroo: »nu moet je dit nog in ééne nacht spinnen,» zei hij, »en dan zul je mijn vrouw worden,» want, dacht hij, een rijkere vrouw is er op de heele wereld niet te vinden. Toen het meisje alleen was, kwam voor de derde maal het mannetje weêr en zei: »wat geef je mij als ik ook dát stroo tot goud spin?» »Ik heb niets meer te geven,» zei het meisje. »Beloof mij dan je eerste kind als je koningin zult zijn.« »Wie weet hoe het loopen zal!« dacht het meisje, en zij wist er ook niets anders op te bedenken; daarom beloofde zij het mannetje maar wat hij verlangde, en toen spon hij nog eens het stroo tot goud. En toen 's morgens de koning kwam en alles vond zooals hij het gewenscht had, hield hij bruiloft en de schoone molenaarsdochter werd een koningin.",
    "Na een jaar werd haar een mooi kind geboren en om het mannetje dacht zij niet meer. Daar kwam hij op eens haar kamer binnen en zeide: «geef mij nu, wat je mij beloofd heb.« De koningin schrikte en bood hem alle rijkdommen van het koninkrijk aan, als zij maar haar kind mocht houden; »neen,« zeide het mannetje, «iets dat leeft is mij liever dan alle schatten ter wereld.» Toen begon de koningin zoo bitter te schreien en te jammeren, dat het mannetje medelijden kreeg en zeide: «drie dagen tijd zal ik je laten, als je dan mijn naam weet, mag je je kind houden.»",
    "Nu overdacht de koningin 's nachts alle namen, die zij ooit gehoord had, en zij zond een bode uit, het heele land door om nieuwe namen. Toen nu den volgenden dag het mannetje kwam, begon zij: Albert, Gerard, Christiaan, en achtereenvolgens alle namen, die zij wist, maar bij ieder zei het mannetje: »zoo heet ik niet.« Den tweeden dag liet zij bij alle menschen rondvragen, en toen het mannetje kwam noemde zij de allervreemdste en wonderlijkste: «Rattevel, Beerekuit, Sparrebeen,» maar het bleef er bij: «zoo heet ik niet.» Den derden dag kwam de bode terug en vertelde: «Nieuwe namen heb ik niet meer kunnen vinden; maar toen ik van een hoogen berg kwam aan den hoek van het bosch, waar haas en vos elkaâr goeden nacht zeggen, zag ik een klein huisje en voor het huisje brandde een vuur, en om dat vuur sprong een raar mannetje rond op één been, en hij riep:",
    "Heden bakker, morgen brouwer, Overmorgen 't koningskind; O wat vreugd, dat niemand weet, Dat ik »Rompelsteeltje« heet.",
-   "Wat was de koningin toen blij, dat zij den naam wist! En toen kort daarop het mannetje kwam en vroeg: »Wel, vrouw koningin, hoe heet ik nu?« toen vroeg zij eerst: »Heet je Gijs?« »Neen.« »Heet je Gert?« »Neen.« »Heet je misschien ook »Rompelsteeltje?« «Dat heeft je de duivel verteld! dat heeft je de duivel verteld!« schreeuwde het mannetje, en hij stampte met zijn rechtervoet zoo hard op den grond, dat hij er tot aan zijn middel inzakte, en toen pakte hij in woede zijn linkervoet met twee handen, en trok zichzelf midden door."
+   "Wat was de koningin toen blij, dat zij den naam wist! En toen kort daarop het mannetje kwam en vroeg: »Wel, vrouw koningin, hoe heet ik nu?« toen vroeg zij eerst: »Heet je Gijs?« »Neen.« »Heet je Gert?« »Neen.« »Heet je misschien ook »Rompelsteeltje?« «Dat heeft je de duivel verteld! dat heeft je de duivel verteld!« schreeuwde het mannetje, en hij stampte met zijn rechtervoet zoo hard op den grond, dat hij er tot aan zijn middel inzakte, en toen pakte hij in woede zijn linkervoet met twee handen, en trok zichzelf midden door.",
+   {
+    "src": "19068-illus-258.webp",
+    "w": 640,
+    "h": 344,
+    "alt": "Repelsteeltje danst"
+   }
   ]
  },
  {
   "id": "duimpje",
   "shelf": "sprookjes",
-  "emoji": "👍",
+  "color": "#3f5f9a",
   "title": "Duimpje",
   "author": "De gebroeders Grimm",
+  "artist": "Walter Crane",
   "year": 1812,
+  "cover": {
+   "src": "19068-illus-185.webp",
+   "w": 640,
+   "h": 408
+  },
   "text": [
-   "Er was eens een arme boer; hij zat 's avonds bij den haard en pookte in het vuur en de vrouw zat te spinnen. Toen zei de man: »wat is het toch droevig, dat wij geen kinderen hebben; het is zoo stil bij ons in huis, en bij anderen is het altijd zoo druk en vroolijk.« »Ja,« zeide de vrouw, en ze zuchtte, »al hadden wij er maar één, en al was het nóg zoo klein, al was het niet grooter dan een duim, dan zou ik al tevreden zijn, en wij zouden het hartelijk liefhebben.« Nu gebeurde het, dat de vrouw ziekelijk werd, en na zeven maanden kreeg zij een kindje; het was gaaf en gezond, maar niet langer dan een duim. Toen zeiden zij: »het is als wij gewenscht hebben, en het zal ons lieve kind zijn!« en om zijn klein postuur noemden zij het: »Duimpje.« Het werd goed verzorgd, maar het kind groeide niet en bleef altijd zoo klein als toen het geboren werd, het keek echter heel verstandig uit zijn oogen en toonde zich een vlug en handig ding, dat geluk had in alles wat het begon.",
+   "Er was eens een arme boer; hij zat 's avonds bij den haard en pookte in het vuur en de vrouw zat te spinnen. Toen zei de man: »wat is het toch droevig, dat wij geen kinderen hebben; het is zoo stil bij ons in huis, en bij anderen is het altijd zoo druk en vroolijk.« »Ja,« zeide de vrouw, en ze zuchtte, »al hadden wij er maar één, en al was het nóg zoo klein, al was het niet grooter dan een duim, dan zou ik al tevreden zijn, en wij zouden het hartelijk liefhebben.«",
+   {
+    "src": "19068-illus-179.webp",
+    "w": 640,
+    "h": 215,
+    "alt": "Duimpje en zijn ouders"
+   },
+   "Nu gebeurde het, dat de vrouw ziekelijk werd, en na zeven maanden kreeg zij een kindje; het was gaaf en gezond, maar niet langer dan een duim. Toen zeiden zij: »het is als wij gewenscht hebben, en het zal ons lieve kind zijn!« en om zijn klein postuur noemden zij het: »Duimpje.« Het werd goed verzorgd, maar het kind groeide niet en bleef altijd zoo klein als toen het geboren werd, het keek echter heel verstandig uit zijn oogen en toonde zich een vlug en handig ding, dat geluk had in alles wat het begon.",
    "De vader maakte zich eens klaar om naar het bosch te gaan en hout te hakken, toen zei hij zoo in zich zelf: »nu wou ik, dat ik iemand had om mij met een wagen achterna te komen.« »O, vader!« riep Duimpje, »den wagen zal ik wel brengen, hij zal op den bepaalden tijd in het bosch zijn, reken daar maar vast op.« De man begon te lachen; »hoe zou dat moeten gaan, je bent veel te klein om het paard aan den toom te houden.« »Dat hindert niet vader, als moeder maar aan wil spannen, dan kruip ik in het paard zijn oor en zeg hem hoe hij gaan moet.« »Nu,« zei de vader, »wij zullen het eens probeeren.«",
    "Toen het tijd was, spande de moeder het paard aan en zette Duimpje in zijn oor, en het kleine ding riep tegen het paard hoe hij gaan moest, hot! hu! Het ging heel ordelijk, als bij een echten baas en de wagen reed recht den weg naar het bosch. Nu gebeurde het, dat Duimpje »hu!« riep, bij een draai van den weg, toen er juist twee mannen aankwamen. »Wat is dàt?« zei de een, »daar gaat een wagen, en de voerman roept wat tegen het paard, en hij is nergens te zien.« »Dat is niet pluis!« zei de andere, »wij zullen de kar volgen en zien waar hij staan blijft.«",
    "De wagen reed het bosch in tot op de plaats waar het hout gehakt werd. Toen Duimpje zijn vader zag, riep hij: »Kijk vader, daar ben ik al met den wagen, haal mij nu maar naar beneden.« De vader hield het paard met de linkerhand en haalde met de rechter zijn zoontje uit het oor. Duimpje ging vroolijk op een grashalm zitten schommelen. Toen de twee vreemde mannen het kereltje zagen, konden zij geen woord zeggen van verbazing; maar de eene trok den anderen op zij en sprak: »Met dat kleine baasje zou geld te verdienen zijn in de stad als wij hem lieten kijken; wij moeten hem zien te koopen.« Hij ging naar den boer en zeide: »verkoop ons dat ventje, hij zal het goed bij ons hebben.« »Neen,« zei de vader, »dat is mijn hartelap, die is voor al het goud in de wereld niet te koop.« Maar Duimpje, die den handel had afgeluisterd, klom over de plooien van zijn vader's jas naar boven, ging op zijn schouder zitten, en fluisterde in zijn oor: »Vader, doe het maar, ik kom wel weêr bij je terug.« Toen verkocht de vader hem voor een ronde som aan de twee mannen. »Waar wil je zitten?« vroegen zij. »O, zet mij maar op den rand van je hoed, daar kan ik op en neer wandelen en uitkijken, en ik val er toch niet af.« Zij gaven hem zijn zin, en toen Duimpje afscheid van zijn vader had genomen, gingen zij met hem weg. Zoo liepen zij met hem door, en toen het avond en schemer werd, zei de kleine: »zet mij eens even op den grond, het is noodig.« »Blijf maar boven,« zei die van wien de hoed was, »ik geef er niets om, de vogels laten er ook wel eens wat op vallen.« »Neen,« zei Duimpje, »ik weet heel goed wat mij past, zet mij maar gauw op den grond.«",
@@ -296,16 +453,28 @@
    "Duimpje was over de stroohalmen rond geklommen en had een goed plekje gevonden om te slapen. Hij woû daar blijven uitrusten tot het dag was en dan weêr naar zijn ouders gaan. Maar dat zou anders uitkomen; ja, de wereld is vol wisselvalligheden! De meid stond als gewoonlijk op omdat het vroeg dag was, en wilde het vee voederen. Haar eerste zorg was naar de schuur; daar pakte zij een arm vol hooi, en juist dat waar Duimpje in lag. Maar hij sliep zoo vast, dat hij niets merkte, en werd pas wakker, toen hij in den bek van de koe zat, die hem met het hooi had gegrepen. »Ach God hoe kom ik hier nu in!« Maar hij merkte gauw waar hij was. Nu was het oppassen, dat hij niet tusschen de tanden kwam en vermorseld werd, en toen moest hij nog meê naar beneden, naar de maag. »In dit kamertje zijn de raampjes vergeten,« zei hij, »en er schijnt geen vonk maan; een licht zal hier ook wel niet te krijgen zijn.« Het kwartier beviel hem in alle opzichten slecht, en het ergste was, dat er altijd maar meer hooi door het deurtje naar binnen kwam, en het plaatsje werd hoe langer hoe benauwder. Toen riep hij eindelijk in zijn angst zoo hard als hij maar kon: »Breng niet meer voêr, niet meer voêr!«",
    "De meid was juist bezig de koe te melken en toen ze spreken hoorde en niemand zag, en de stem van 's nachts herkende, tuimelde zij van schrik van haar stoeltje, en morste al de melk. Zij liep haastig naar haar meester en riep:",
    "»O, mijnheer de dominé, de koe kan spreken!« »Je bent niet wijs,« zei de dominé en ging zelf naar den stal om de zaak te onderzoeken. Maar hij had nog geen voet binnen of Duimpje riep: »Breng mij geen nieuw voêr!« Toen geloofde de dominé zelf ook, dat het een booze geest was, en liet de koe dood maken. Ze werd geslacht, maar de maag waarin Duimpje zat, werd op de mesthoop gegooid. Duimpje trachtte zich er uit te werken, en wurmde en wurmde tot hij eindelijk wat ruimte kreeg; maar toen hij juist zijn hoofd naar buiten wou steken, gebeurde er weêr een nieuw ongeluk. Er kwam een hongerige wolf voorbij en die slokte de heele maag in ééns in. Maar Duimpje gaf het niet op, »misschien valt er met dien wolf wel te praten,« dacht hij, en hij riep hem toe uit zijn eigen buik: »lieve wolf, ik weet een lekker hapje voor je!« »Waar is dat te krijgen?« vroeg de wolf. »Daar en daar, je moet door het riool naar binnen zien te komen, en dan zal je zooveel spek en worst en koek vinden als je maar bergen kunt;« en hij beschreef hem heel nauwkeurig zijn vader's huis. De wolf had daar ooren naar, drong in den nacht door het riool en at in de provisiekamer, wat hij maar eten kon. Toen hij klaar was, wilde hij weêr terug, maar hij was nu te dik om er door te kunnen. Daar had Duimpje juist op gerekend, en begon nu in het lijf van de wolf geweldig te keer te gaan, roepen en schreeuwen zoo hard hij kon.",
-   "»Hou je mond toch,« zei de wolf; »je maakt de menschen wakker!« »Neen man,« zei 't kleine ding, »jij hebt lekker gegeten, nu wil ik eens lekker pleizier maken,« en hij begon het misbaar weêr opnieuw. Daarvan werden zijn vader en moeder wakker, liepen naar de provisiekamer en keken door een reet. Toen zij zagen, dat er een wolf in was, haalde de man de bijl en de vrouw de zeis. »Blijf jij achter,« zei de man, »en als ik hem een slag gegeven heb en hij is nog niet dood, dan kom jij en geeft hem een sneê in zijn lijf.« Duimpje hoorde de stem van zijn vader en riep: »lieve vader, ik ben hier, ik zit in den wolf zijn buik.« »Goddank,« riep de man heel verheugd, »ons lieve kind is weêr terecht,« en hij vroeg de vrouw, de zeis weg te zetten, dat Duimpje geen letsel zou krijgen. Daarop haalde hij uit en sloeg den wolf met één slag op zijn kop dood, en toen haalden zij een schaar en mes en sneden hem zijn buik open, en haalden het ventje er uit. »O,« zei de vader, »wat een zorg en angst hebben wij om je uitgestaan!« »Ja vader, ik heb heel wat in de wereld beleefd; goddank, dat ik weer wat frissche lucht krijg!« »Waar ben je dan toch geweest?« »Och vader, ik was in een muizengat, in een koeienmaag en in een wolfsbuik en nu blijf ik bij u.« »En voor geen schatten in de wereld verkoopen wij je weêr.« En ze pakten en kusten hun dierbare Duimpje, gaven hem te eten en te drinken, en lieten hem nieuwe kleêren maken, want de zijne waren van een slechte reis thuis gekomen."
+   "»Hou je mond toch,« zei de wolf; »je maakt de menschen wakker!« »Neen man,« zei 't kleine ding, »jij hebt lekker gegeten, nu wil ik eens lekker pleizier maken,« en hij begon het misbaar weêr opnieuw. Daarvan werden zijn vader en moeder wakker, liepen naar de provisiekamer en keken door een reet. Toen zij zagen, dat er een wolf in was, haalde de man de bijl en de vrouw de zeis. »Blijf jij achter,« zei de man, »en als ik hem een slag gegeven heb en hij is nog niet dood, dan kom jij en geeft hem een sneê in zijn lijf.« Duimpje hoorde de stem van zijn vader en riep: »lieve vader, ik ben hier, ik zit in den wolf zijn buik.« »Goddank,« riep de man heel verheugd, »ons lieve kind is weêr terecht,« en hij vroeg de vrouw, de zeis weg te zetten, dat Duimpje geen letsel zou krijgen. Daarop haalde hij uit en sloeg den wolf met één slag op zijn kop dood, en toen haalden zij een schaar en mes en sneden hem zijn buik open, en haalden het ventje er uit. »O,« zei de vader, »wat een zorg en angst hebben wij om je uitgestaan!« »Ja vader, ik heb heel wat in de wereld beleefd; goddank, dat ik weer wat frissche lucht krijg!« »Waar ben je dan toch geweest?« »Och vader, ik was in een muizengat, in een koeienmaag en in een wolfsbuik en nu blijf ik bij u.« »En voor geen schatten in de wereld verkoopen wij je weêr.« En ze pakten en kusten hun dierbare Duimpje, gaven hem te eten en te drinken, en lieten hem nieuwe kleêren maken, want de zijne waren van een slechte reis thuis gekomen.",
+   {
+    "src": "19068-illus-185.webp",
+    "w": 640,
+    "h": 408,
+    "alt": "Duimpje op een hand"
+   }
   ]
  },
  {
   "id": "keizer",
   "shelf": "sprookjes",
-  "emoji": "👑",
+  "color": "#7a2f7a",
   "title": "De nieuwe kleren van de keizer",
   "author": "Hans Christian Andersen",
+  "artist": "A.W. Bayes",
   "year": 1837,
+  "cover": {
+   "src": "25580-p271.webp",
+   "w": 581,
+   "h": 573
+  },
   "text": [
    "Daar was eens—'t is al vele jaren geleden—een keizer, die zoo ontzaglijk veel van nieuwe kleeren hield, dat hij al zijn geld uitgaf om mooi gekleed te gaan. Hij bekommerde zich niet om zijn soldaten, hij bekommerde zich niet om den schouwburg, en hield er slechts van, uit rijden te gaan, om zijn nieuwe kleeren te laten zien. Hij had voor ieder uur van den dag een afzonderlijken rok, en, evenals men van een koning zegt, dat hij in den raad is, zoo zei men hier altijd: «De keizer is in zijn kleedkamer!»",
    "In de groote stad, waar hij woonde, ging het zeer vroolijk toe: iederen dag vertoonden zich daar vele vreemdelingen. Op zekeren dag kwamen er ook twee bedriegers; dezen gaven zich voor wevers uit en zeiden, dat zij de mooiste stoffen, die men zich maar kon voorstellen, konden weven. De kleuren en het fatsoen waren niet alleen allerprachtigst, maar de kleeren, welke van die stoffen vervaardigd werden, bezaten de verwonderlijke eigenschap dat zij voor iedereen, die niet voor zijn ambt deugde of die oliedom was, onzichtbaar waren.",
@@ -323,6 +492,12 @@
    "De keizer zond er al spoedig daarop weer een anderen eerlijken staatsman naar toe, om eens te zien, hoe het met het weven ging en of zijn kleeren haast gereed waren. Het ging met dezen evenals met den eerste: hij keek al en keek al, maar omdat er behalve het leege weefgetouw niets was, kon hij ook niets zien.",
    "«Dom ben ik niet!» dacht de man. «Dus deug ik niet voor mijn ambt. Dat is gek genoeg, maar ik moet dit niet laten blijken!» en zoo roemde hij het kleed, dat hij niet zag, en betuigde hun zijn ingenomenheid met de heerlijke kleuren en het sierlijke fatsoen. «O, 't is allerkeurigst!» zei hij tegen den keizer.",
    "Alle menschen in de stad spraken over de prachtige kleeren.",
+   {
+    "src": "25580-p271.webp",
+    "w": 581,
+    "h": 573,
+    "alt": "De keizer kijkt naar het lege weefgetouw"
+   },
    "Nu wilde de keizer ze zelf zien, terwijl ze nog op het weefgetouw waren. Met een geheele schare van uitgelezen mannen, waaronder zich ook de beide eerlijke staatslieden bevonden, die er reeds vroeger geweest waren, ging hij naar de beide listige bedriegers toe, die uit al hun macht weefden, maar zonder draden.",
    "«Is dat niet prachtig?» zeiden de beide oude staatslieden, die er reeds eenmaal geweest waren. «Kijk eens, Uwe Majesteit! welk een keurige stof, welke schitterende kleuren!» En daarbij wezen zij naar het ledige weefgetouw, want zij dachten, dat de anderen de stof wel konden zien.",
    "«Hoe nu?» dacht de keizer, «ik zie niets hoegenaamd! Ben ik dan zoo dom? Deug ik dan volstrekt niet voor keizer? Dat zou het verschrikkelijkste zijn, wat mij kon overkomen.»—«O, het is allerprachtigst,» zei hij daarop overluid. «Het heeft mijn allerhoogsten bijval!» En hij knikte tevreden en keek naar het leege weefgetouw; want hij wilde niet zeggen, dat hij niets kon zien. Het geheele gevolg, dat hij bij zich had, keek en keek, en wist evenmin, wat het er aan had, als al de anderen; maar zij zeiden, evenals de keizer: «O, dat is prachtig!» En zij rieden hem deze nieuwe prachtige kleeren bij gelegenheid van den plechtigen optocht, die er zou gehouden worden, voor het eerst aan te trekken. «Het is heerlijk, prachtig, schitterend!» zoo ging het van mond tot mond; men scheen er overal hoog mee ingenomen te zijn, en de keizer verleende de bedriegers den titel van keizerlijke hofwevers.",
@@ -343,16 +518,28 @@
  {
   "id": "erwt",
   "shelf": "sprookjes",
-  "emoji": "🫛",
+  "color": "#4f8a2f",
   "title": "De prinses op de erwt",
   "author": "Hans Christian Andersen",
+  "artist": "A.W. Bayes",
   "year": 1835,
+  "cover": {
+   "src": "25580-p111.webp",
+   "w": 585,
+   "h": 578
+  },
   "text": [
    "Er was eens een prins, die met een prinses wilde trouwen; maar het moest een echte prinses zijn. Nu reisde hij de heele wereld rond, om zoo eene te vinden, maar aan allen, die hij zag, ontbrak wat. Prinsessen waren er genoeg; maar of het echte prinsessen waren, kon hij niet te weten komen. Altijd was er iets, dat niet geheel in den haak was. Zoo kwam hij dan weer thuis en was treurig, want hij wilde toch zoo heel graag een echte prinses hebben.",
    "Op zekeren avond kwam er een geducht onweer opzetten; het lichtte en donderde, de regen viel bij stroomen neer, het was een verschrikkelijk weer! Daar werd er op de stadspoort geklopt, en de oude koning ging er heen, om haar open te doen.",
    "Het was een prinses, die buiten voor de poort stond. Maar lieve hemel! Wat zag zij er van den regen en van het verschrikkelijke weer uit! Het water droop haar uit het haar en de kleeren; het liep er bij de neuzen van haar schoenen in en bij de hakken weer uit. En toch zeide zij, dat zij een echte prinses was.",
    "«Nu, dat zullen we wel eens te weten komen!» dacht de oude koningin. Maar zij zeide niets, ging naar de slaapkamer, lichtte alle bedden op en legde een erwt op de onderlagen van het ledekant neer; daarop nam zij twintig matrassen en legde deze op de erwt, en toen nog twintig donzen bedden op de matrassen.",
    "Daar moest de prinses nu den heelen nacht op liggen. Den volgenden morgen vroeg men haar, hoe zij geslapen had.",
+   {
+    "src": "25580-p111.webp",
+    "w": 585,
+    "h": 578,
+    "alt": "De prinses vertelt hoe slecht zij sliep"
+   },
    "«Verschrikkelijk slecht!» zei de prinses. «Ik heb bijna den heelen nacht geen oog dichtgedaan! De hemel mag weten, wat er in het bed geweest is! Ik heb op iets hards gelegen, zoodat ik er over mijn heele lijf bont en blauw uitzie! 't Is verschrikkelijk!»",
    "Nu merkten zij, dat zij een echte prinses was, omdat zij door de twintig matrassen en de twintig donzen bedden heen de erwt gevoeld had. Zoo fijngevoelig kon niemand anders zijn dan een echte prinses.",
    "Nu nam de prins haar tot vrouw; want nu wist hij, dat hij een echte prinses bezat, en de erwt kwam in het kabinet van zeldzaamheden, waarin zij nog te zien is, als niemand haar ten minste gestolen heeft.",
@@ -362,10 +549,16 @@
  {
   "id": "eendje",
   "shelf": "dierenboeken",
-  "emoji": "🦢",
+  "color": "#2c7a7a",
   "title": "Het lelijke jonge eendje",
   "author": "Hans Christian Andersen",
+  "artist": "A.W. Bayes",
   "year": 1843,
+  "cover": {
+   "src": "25580-p014.webp",
+   "w": 576,
+   "h": 574
+  },
   "text": [
    "Het was heerlijk buiten op het land. 't Was zomer, het koren was rijp, het hooi stond op de groene weiden aan oppers, en de ooievaar liep op zijn lange, roode pooten en praatte Egyptisch; want deze taal had hij van zijn moeder geleerd. Rondom de korenvelden en de weiden waren uitgestrekte bosschen, en midden in de bosschen diepe meren. Ja, het was werkelijk heerlijk daar buiten op het land! Door den glans der zon beschenen, stond daar een oud kasteel, dat door een diepe gracht omgeven was, en van den muur tot aan het water groeide dicht kreupelhout. Te midden hiervan zat in haar nest een eend, die haar jongen moest uitbroeden; maar het begon haar bijna te vervelen, zoo lang duurde het, eer de jongen uitkwamen; daarbij kreeg zij zelden bezoek, want de andere eenden zwommen liever in de gracht rond, dan dat zij eens uit het water kwamen om met haar te praten.",
    "Eindelijk ging het eene ei na het andere open. Een gepiep deed zich hooren, en al de dooren van de eieren waren levend geworden en staken de kopjes uit de schalen.",
@@ -385,6 +578,12 @@
    "En dat deden zij; maar de andere eenden in de rondte bekeken ze en zeiden tegen elkaar: «Kijk eens! Nu moeten wij nog het aanhangsel krijgen, alsof wij al niet talrijk genoeg waren! En foei! wat ziet dat eene eendje er uit! Dat willen wij hier niet hebben!» En terstond vloog er een oude eend naar het arme beest toe en beet het in den nek.",
    "«Wil je dat nu wel eens laten?» zei de moeder. «Het doet immers niemand kwaad!»",
    "«Dat is wel mogelijk, maar het is te groot en ziet er zoo vreemd uit,» zei de andere eend, «en daarom moet het eens een pikje hebben.»",
+   {
+    "src": "25580-p009.webp",
+    "w": 572,
+    "h": 574,
+    "alt": "De dieren op de boerderij"
+   },
    "«Het zijn lieve kinderen die de moeder heeft,» zei de oude eend met het lapje om den poot, «zij zijn allemaal mooi, behalve dat eene; dat is mislukt; ik zou wel willen, dal je dat eens wat anders kondt maken.»",
    "«Dat gaat immers niet,» zei de moeder van het eendje; «het is wel niet mooi, maar het heeft een goed hart en zwemt even flink als al de anderen, ja, ik moet zeggen, nog beter. Ik denk wel, dat het goed zal opgroeien en mettertijd wat kleiner worden. Het heeft te lang in het ei gezeten, en daardoor is het wat mismaakt geworden!» Dit zeggende, pakte zij het beet en streek zijn veeren glad. «Bovendien is het een woerd,» zeide zij; «en daarom doet het er zoo veel niet toe. Ik denk, dat het wel krachtig zal worden; het weet zich ten minste nu al goed te verweren.»",
    "«De andere eendjes zien er allerliefst uit,» zei de oude eend; «doe maar, alsof je thuis waart, en als je een palingkop vindt, dan kun je dien wel aan mij brengen.»",
@@ -426,7 +625,14 @@
    "De kinderen wilden met hem spelen; maar het eendje dacht, dat zij hem kwaad wilden doen en vloog in zijn angst juist in het melkvat, zoodat de melk overal in de kamer rondspatte. De vrouw sloeg de handen in elkaar, waarop het eerst in het botervat en toen in de meelton vloog. Wat zag het er nu uit! De vrouw schreeuwde en sloeg met de tang naar het arme beest; de kinderen liepen elkaar omver, om het eendje te pakken; zij lachten en schreeuwden!—'t Was gelukkig, dat de deur openstond en dat het tusschen de takken in de versch gevallen sneeuw kon sluipen. Daar bleef het geheel uitgeput liggen.",
    "Maar al den nood en de ellende, welke het eendje in dien strengen winter moest doorstaan, te vertellen, zou te akelig zijn.",
    "Het lag in het moeras tusschen het riet, toen de zon weer warm begon te schijnen. De leeuweriken zongen. Het was lente geworden.",
-   "Nu kon het eendje op eens zijn vleugels uitslaan; deze klapten luider dan vroeger en droegen hem krachtig van daar; en voordat het beest het recht wist, bevond het zich in een grooten tuin, waarin de vlierboomen geurden en hun lange, groene takken tot in het water neerbogen. O, hier was het zoo schoon, zoo heerlijk! En uit het geboomte kwamen eensklaps drie prachtige witte zwanen te voorschijn: zij klapten met hun vleugels en zwommen fier in het water. Het eendje kende die prachtige beesten en werd door een eigenaardige treurigheid aangegrepen.",
+   "Nu kon het eendje op eens zijn vleugels uitslaan; deze klapten luider dan vroeger en droegen hem krachtig van daar; en voordat het beest het recht wist, bevond het zich in een grooten tuin, waarin de vlierboomen geurden en hun lange, groene takken tot in het water neerbogen. O, hier was het zoo schoon, zoo heerlijk! En uit het geboomte kwamen eensklaps drie prachtige witte zwanen te voorschijn:",
+   {
+    "src": "25580-p014.webp",
+    "w": 576,
+    "h": 574,
+    "alt": "De zwanen in de vijver"
+   },
+   "zij klapten met hun vleugels en zwommen fier in het water. Het eendje kende die prachtige beesten en werd door een eigenaardige treurigheid aangegrepen.",
    "«Ik zal naar hen toe vliegen, naar die koninklijke vogels! Maar zij zullen mij dooden, omdat ik, die zoo leelijk ben, mij in hun nabijheid durf wagen. Maar dat doet er niet toe! 't Is beter, door hen gedood, dan door de eenden gebeten, door de kippen gepikt, door de meid, die aan de kippen eten geeft, geschopt te worden en in den winter gebrek te lijden!»",
    "En het snelde naar het water, plofte er in en zwom naar de prachtige zwanen toe; deze zagen hem en kwamen met klappende vleugels op hem af.",
    "«Doodt mij maar!» zei het arme beest, boog zijn kop voorover en verwachtte niets anders dan den dood.—Maar wat zag het nu in het heldere water? Het zag daarin zijn eigen beeltenis, niet meer die van een loggen, grauwen, leelijken vogel, maar van een zwaan.",
@@ -440,12 +646,25 @@
  {
   "id": "wolf",
   "shelf": "dierenboeken",
-  "emoji": "🦊",
+  "color": "#b4531f",
   "title": "De wolf en de vos",
   "author": "De gebroeders Grimm",
+  "artist": "Arthur Rackham",
   "year": 1812,
+  "cover": {
+   "src": "37381-ill24.webp",
+   "w": 240,
+   "h": 390
+  },
   "text": [
-   "De wolf had den vos bij zich; en wat de wolf wilde, dat moest de vos doen; want de vos was de zwakste, en hij was graag zijn meester kwijt geweest. Het gebeurde eens, dat zij samen in het bosch liepen; de wolf zei: »Rooievos, schaf eten, óf ik eet jou!« En de vos antwoordde: »ik weet een boerensteê, waar jonge lammeren zijn, als je zin hebt zullen wij er een gaan halen.« De wolf vond het goed en zij gingen op weg. De vos stal het lammetje, bracht het voor den wolf en ging aan den haal. De wolf at het op, maar hij was nog niet voldaan en ging een tweede halen. Maar hij deed het zoo onbekookt, dat de moeder van het lammetje het bemerkte, en verschrikkelijk begon te schreeuwen en te blaten, zoodat de boeren kwamen aangeloopen. Zij pakten den wolf en sloegen hem zoo erbarmelijk, dat hij hinkend en huilend bij den vos aankwam. »Je hebt mij eens mooi er in laten loopen; ik wilde een tweede lam halen, en toen hebben de boeren mij betrapt en zij hebben mij murw geslagen.« De vos antwoordde: »waarom ben je ook zoo'n veelvraat!« Den volgenden dag gingen zij weer naar buiten, en de onverzadelijke wolf zei weer: »Rooievos schaf eten, of ik eet jou.« En de vos antwoordde: »ik weet een boerderij, daar bakt de vrouw van avond pannekoeken, daar zullen wij er van gaan halen.« Zij gingen er heen, en de vos sloop rond het huis, en snoof en snuffelde zoolang, tot hij uitvond waar de schotel stond; hij haalde er zes pannekoeken af, en bracht ze aan den wolf. »Daar heb je te eten,« zei hij, en maakte rechts omkeert. De wolf had in een oogenblik de pannekoeken opgeslokt, »zij smaken naar meer,« zei hij, en hij trok zoo maar den heelen schotel naar beneden, dat hij in scherven viel. Dat maakte zoo'n helsch lawaai, dat de vrouw kwam aangeloopen, en toen zij den wolf zag, riep zij het manvolk, die gaven hem er zoo van langs, dat hij met lamme pooten en luid jammerend bij de vos in het bosch kwam.",
+   "De wolf had den vos bij zich; en wat de wolf wilde, dat moest de vos doen; want de vos was de zwakste, en hij was graag zijn meester kwijt geweest. Het gebeurde eens, dat zij samen in het bosch liepen; de wolf zei: »Rooievos, schaf eten, óf ik eet jou!« En de vos antwoordde: »ik weet een boerensteê, waar jonge lammeren zijn, als je zin hebt zullen wij er een gaan halen.« De wolf vond het goed en zij gingen op weg.",
+   {
+    "src": "37381-ill24.webp",
+    "w": 240,
+    "h": 390,
+    "alt": "Een vos aan de waterkant"
+   },
+   "De vos stal het lammetje, bracht het voor den wolf en ging aan den haal. De wolf at het op, maar hij was nog niet voldaan en ging een tweede halen. Maar hij deed het zoo onbekookt, dat de moeder van het lammetje het bemerkte, en verschrikkelijk begon te schreeuwen en te blaten, zoodat de boeren kwamen aangeloopen. Zij pakten den wolf en sloegen hem zoo erbarmelijk, dat hij hinkend en huilend bij den vos aankwam. »Je hebt mij eens mooi er in laten loopen; ik wilde een tweede lam halen, en toen hebben de boeren mij betrapt en zij hebben mij murw geslagen.« De vos antwoordde: »waarom ben je ook zoo'n veelvraat!« Den volgenden dag gingen zij weer naar buiten, en de onverzadelijke wolf zei weer: »Rooievos schaf eten, of ik eet jou.« En de vos antwoordde: »ik weet een boerderij, daar bakt de vrouw van avond pannekoeken, daar zullen wij er van gaan halen.« Zij gingen er heen, en de vos sloop rond het huis, en snoof en snuffelde zoolang, tot hij uitvond waar de schotel stond; hij haalde er zes pannekoeken af, en bracht ze aan den wolf. »Daar heb je te eten,« zei hij, en maakte rechts omkeert. De wolf had in een oogenblik de pannekoeken opgeslokt, »zij smaken naar meer,« zei hij, en hij trok zoo maar den heelen schotel naar beneden, dat hij in scherven viel. Dat maakte zoo'n helsch lawaai, dat de vrouw kwam aangeloopen, en toen zij den wolf zag, riep zij het manvolk, die gaven hem er zoo van langs, dat hij met lamme pooten en luid jammerend bij de vos in het bosch kwam.",
    "»Wat heb je mij nu weer voor een poets gebakken! de boeren hebben mij gesnapt en mij de huid vol geslagen!« Maar de vos antwoordde: »waarom ben je ook zoo'n veelvraat.«",
    "Den derden dag waren zij weer samen er op uit, en de wolf hinkte met moeite, maar toch zei hij weer: »Rooievos, schaf eten, of ik eet jou!« De vos antwoordde: »ik weet een man, die geslacht heeft; en het gepekelde vleesch ligt in een vat in de kelder, dat zullen wij gaan halen.« »Maar ik zal dadelijk meegaan,« zei de wolf, »dan kun je mij helpen, als ik niet meer voort kan.« »Mij goed,« zei de vos, en hij wees hem allerlei sluipwegen om in de kelder te komen. Daar was vleesch in overvloed, en de wolf viel dadelijk aan en dacht: vooreerst schei ik nog niet uit.« De vos at ook smakelijk, maar gluurde aanhoudend rond, en liep dikwijls naar het gat, waar zij doorgekomen waren, en hij probeerde of zijn lijf nog dun genoeg was om er door te kruipen. »Lieve vos,« zei de wolf, »waarom zie je toch zoo rond en kruipt in en uit?«",
    "»Ik moet toch kijken of er niemand komt,« zei de rakker, »eet maar niet te veel.« »Ik ga niet weg, voordat het vat leeg is,« zei de wolf. Op eens kwam de boer in de kelder; hij had het leven gehoord, van het uit en inspringen van den vos. De vos zag hem, en was in één sprong buiten. De wolf wilde hem achterna, maar hij had zich zóó dik gegeten, dat hij er niet meer door kon, en bleef steken. Toen nam de boer zijn knuppel en sloeg hem dood. Maar de vos liep het bosch in, en was blij, dat hij van den ouden veelvraat verlost was."

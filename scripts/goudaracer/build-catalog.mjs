@@ -4,7 +4,7 @@
 //   node scripts/goudaracer/build-catalog.mjs
 //
 // Run it after build-map.mjs (it reads that map) and when the shelves of books.json change.
-// Output: { cells, places: [[id, kind, name]], books: [[id, emoji, title]] }. cells: the parts of the town
+// Output: { cells, places: [[id, kind, name]], books: [[id, title]] }. cells: the parts of the town
 // (src/goudaracer/explored.js) with a road in them. Map data © OpenStreetMap contributors (ODbL).
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -30,7 +30,7 @@ for (const road of map.roads) {
 }
 const places = map.places.map((p) => [placeId(p), p.kind, p.name || '']);
 if (new Set(places.map(([id]) => id)).size < places.length) throw new Error('Two places have the same id');
-const books = (await read('books')).map((b) => [b.id, b.emoji, b.title]);
+const books = (await read('books')).map((b) => [b.id, b.title]);
 const lines = (list) => list.map((x) => `    ${JSON.stringify(x)}`).join(',\n');
 await writeFile('src/goudaracer/catalog.json', `{
   "cells": "${cells}",
