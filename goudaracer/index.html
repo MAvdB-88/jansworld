@@ -40,7 +40,7 @@
     /* ---------- Sizes ----------
        --u scales the driving HUD, --m the menus. Phones have little room, so there everything is
        drawn smaller; main.js reads --u for the minimap and the target arrow on the canvas. */
-    :root { --u: 1; --m: 1; }
+    :root { --u: 1; --m: 1; --safe-right: env(safe-area-inset-right, 0px); }
     @media (max-height: 520px), (max-width: 520px) {
       :root { --u: 0.6; --m: 0.72; }
     }
@@ -262,6 +262,8 @@
     #robot-btn.fire { background: rgba(230, 74, 18, 0.92); }
     #roar-btn { background: rgba(156, 34, 25, 0.92); pointer-events: auto; }
     #robot-btn.boat, #roar-btn.boat { background: rgba(15, 105, 178, 0.92); }
+    #spell-btn { background: rgba(122, 62, 190, 0.92); pointer-events: auto; }
+    #broom-btn { background: rgba(176, 112, 40, 0.94); pointer-events: auto; }
     #step-btn.laser { background: rgba(216, 35, 42, 0.92); }
     #garage-btn { background: rgba(214, 120, 0, 0.9); pointer-events: auto; }
     /* The water cannon of the fire engine: larger, because you hold it */
@@ -288,6 +290,9 @@
     #choices .round-btn { background: rgba(31, 95, 214, 0.9); }
     #choices .round-btn.on { border-color: #ffd600; background: rgba(214, 120, 0, 0.95); }
     #hud:not(.inside) #choices { display: none; }
+    #hud.alley #step-btn { order: -1; } /* so the wand and the broom stay where they are when it comes and goes */
+    #hud.cafe #mission-label { display: none; } /* the name is on the wall */
+    #hud.alley #dragon-count { display: none; } /* there you pay with dukaten */
     /* The words of the fatbike song, above the name of the street */
     #song {
       position: absolute;
@@ -600,6 +605,8 @@
         <button id="roar-btn" class="round-btn hidden"><div id="roar-icon">🦁</div><span id="roar-label">BRUL</span></button>
         <button id="spray-btn" class="round-btn hidden">💦<span>SPUIT</span></button>
         <button id="garage-btn" class="round-btn hidden">🔧<span>GARAGE</span></button>
+        <button id="broom-btn" class="round-btn hidden"><div id="broom-icon">🧹</div><span id="broom-label">VLIEGEN</span></button>
+        <button id="spell-btn" class="round-btn hidden">🪄<span>TOVER</span></button>
         <button id="step-btn" class="round-btn hidden"><div id="step-icon">🚶</div><span id="step-label">UITSTAPPEN</span></button>
       </div>
     </div>

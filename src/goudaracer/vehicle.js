@@ -13,6 +13,7 @@ import { drawFatbike } from './fatbike.js';
 import { drawDragonCar } from './dragoncar.js';
 import { drawDucati } from './ducati.js';
 import { drawLamborghini } from './lamborghini.js';
+import { drawGreenwheels } from './greenwheels.js';
 import { drawGuitarCar } from './guitarcar.js';
 import { drawTransformer } from './transformer.js';
 import { drawDragon, drawDragonShadow } from './dragon.js';
@@ -32,6 +33,7 @@ export const SPECS = {
   scooter: { length: 1.9, width: 0.8, maxSpeed: 12.5, accel: 5, brake: 11, reverse: 1.3, turnRate: 3, offroad: 0.55, drag: 1.6, radius: 0.55, mass: 150 }, // 45 km/h
   fatbike: { length: 2, width: 0.8, maxSpeed: 13.9, accel: 4.8, brake: 11, reverse: 1.3, turnRate: 3, offroad: 0.85, drag: 1.5, radius: 0.55, mass: 130 }, // 50 km/h
   car: { length: 4.3, width: 1.85, maxSpeed: 24, accel: 5.5, brake: 13, reverse: 5, turnRate: 2.4, offroad: 0.45, drag: 2.2, radius: 0.95, mass: 1200 },
+  greenwheels: { length: 3.7, width: 1.74, maxSpeed: 22, accel: 5, brake: 13, reverse: 5, turnRate: 2.6, offroad: 0.45, drag: 2.2, radius: 0.9, mass: 950 }, // to rent: carShare.js
   // From the garage: fast and nimble, and big, heavy and good off the road
   racecar: { length: 4.6, width: 1.9, maxSpeed: 34, accel: 9, brake: 16, reverse: 5, turnRate: 2.7, offroad: 0.4, drag: 2.2, radius: 0.95, mass: 1000 },
   ducati: { length: 2.1, width: 0.8, maxSpeed: 25, accel: 10, brake: 14, reverse: 1.5, turnRate: 3.2, offroad: 0.45, drag: 2, radius: 0.55, mass: 250 }, // 90 km/h
@@ -450,6 +452,7 @@ export function drawVehicle(ctx, type, x, y, angle, opts = {}) {
     drawDucati(ctx, opts);
   } else if (type === 'racecar') drawRaceCar(ctx, opts);
   else if (type === 'dragoncar') drawDragonCar(ctx, opts);
+  else if (type === 'greenwheels') drawGreenwheels(ctx, opts);
   else if (type === 'waterbus') drawWaterBus(ctx, opts);
   else if (type === 'lelievlet') drawLelievlet(ctx, { ...opts, angle });
   else if (type === 'guitarcar') drawGuitarCar(ctx, opts);
