@@ -282,6 +282,7 @@ export function drawBarge(ctx, o = {}) {
     ctx.closePath();
   }, '#c4303a', 0.04);
   disc(ctx, 0.5, -6.12, 0.09, GOLD, 0.03);
+  o.crew?.(ctx);
   // Hull with leeboard
   const hull = () => {
     ctx.moveTo(-3.55, -1.02);

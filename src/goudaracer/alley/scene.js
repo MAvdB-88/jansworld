@@ -3,7 +3,7 @@
  * dukaten that fly, and your purse and the letter from school in the corner.
  */
 
-import { INK, clamp, disc, gradient, lerp, letters, measure, smooth, twinkle } from './brush.js';
+import { INK, clamp, gradient, lerp, letters, measure, smooth, twinkle } from './brush.js';
 import { button, drawList, drawPurse, hit } from './ui.js';
 import { coin } from './wares.js';
 import { purse } from './goods.js';
@@ -154,15 +154,5 @@ export class Scene {
     const k = size * Math.min(1, width / measure(ctx, text, size));
     letters(ctx, text, x, y, k, { fill: gradient(ctx, 0, -20, 0, 18, ...colors), edge: INK, line: 0.16 });
     return k;
-  }
-
-  /** A dark veil over the whole screen */
-  veil(ctx, a) {
-    ctx.fillStyle = `rgba(14,8,40,${a})`;
-    ctx.fillRect(0, 0, this.W, this.H);
-  }
-
-  dot(ctx, x, y, r, color) {
-    disc(ctx, x, y, r, color, 0);
   }
 }

@@ -446,9 +446,9 @@ const things = [
       at(ctx, -0.05, -1.02 + Math.sin(time * 1.4) * 0.01, () => {
         poly(ctx, [-0.62, -0.42, 0, -0.35, 0, 0.17, -0.6, 0.1], '#fbf8ee', 0.035);
         poly(ctx, [0.62, -0.42, 0, -0.35, 0, 0.17, 0.6, 0.1], '#efeadb', 0.035);
-        letters(ctx, 'GOUDSE KRANT', -0.3, -0.29, 0.078, { fill: INK, turn: 0.1 });
-        letters(ctx, 'ZON SLAAPT', -0.3, -0.18, 0.083, { font: SANS, fill: '#a8332c', turn: 0.1 });
-        letters(ctx, 'NOG STEEDS', -0.3, -0.09, 0.083, { font: SANS, fill: '#a8332c', turn: 0.1 });
+        letters(ctx, 'GOUDSE KRANT', -0.31, -0.29, 0.066, { fill: INK, turn: 0.1 });
+        letters(ctx, 'ZON SLAAPT', -0.31, -0.18, 0.074, { font: SANS, fill: '#a8332c', turn: 0.1 });
+        letters(ctx, 'NOG STEEDS', -0.31, -0.09, 0.074, { font: SANS, fill: '#a8332c', turn: 0.1 });
         for (let i = 0; i < 4; i++) {
           stroke(ctx, [-0.53, -0.02 + i * 0.035, -0.08, 0.03 + i * 0.035], 'rgba(40,30,50,0.45)', 0.013);
           stroke(ctx, [0.08, -0.24 + i * 0.05, 0.5, -0.29 + i * 0.05], 'rgba(40,30,50,0.45)', 0.013);
@@ -578,7 +578,7 @@ export const CAFE = {
   ],
   exits: [
     { id: 'street', x: 3.2, y: 5.42, r: 0.95, icon: '🚪', label: 'NAAR BUITEN', up: 0.9 },
-    { id: 'garden', x: DOOR.x, y: 0.3, r: 0.95, icon: '🌻', label: 'NAAR DE TUIN', up: 3.05 }
+    { id: 'garden', x: DOOR.x, y: 0.3, r: 0.95, icon: '🌻', label: 'NAAR DE TUIN', up: 2.45 }
   ],
   from: { street: { x: 3.2, y: 5.0 }, garden: { x: DOOR.x, y: 0.55 } },
   // Who says what; once you know the way: secret
@@ -621,7 +621,7 @@ export const CAFE = {
 
   /** In front of everything */
   front(ctx, time) {
-    for (const [x, y] of [[2.45, -3.0], [5.4, -3.55], [9.05, -3.55], [11.6, -3.25]]) {
+    for (const [x, y] of [[4.42, -3.85], [6.3, -3.55], [8.6, -3.55], [10.22, -3.85]]) {
       const sway = Math.sin(time * 0.8 + x) * 0.02;
       stroke(ctx, [x, -WALL - 0.1, x + sway, y - 0.28], INK, 0.035);
       at(ctx, x + sway, y, () => {
