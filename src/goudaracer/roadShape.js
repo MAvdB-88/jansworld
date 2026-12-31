@@ -2,8 +2,8 @@
  * The drawn shape of car roads, worked out once for the whole map:
  * - where two roads meet end to end with different widths (a road widened for turn lanes at traffic lights),
  *   the wider one narrows gradually to the width of the other instead of starting with a step;
- * - where a two-way road splits into two one-way carriageways, each carriageway starts flush with the edge
- *   of the two-way road and moves to its own centre line over a few metres;
+ * - where a road splits into two one-way carriageways or lanes, each of those starts flush with the edge of that
+ *   road and moves to its own centre line, over as many metres as it takes to get beside the other;
  * - road markings stop at junctions, so edge lines do not run across the junction.
  *
  * A shape holds the road's centre line (with extra points where a taper ends) and per point the half width
@@ -13,7 +13,8 @@
 import { F } from './map.js';
 
 const CONTINUES = -0.75; // dot product of the outward directions of two road ends that continue each other
-const SPLIT_TAPER = 14; // metres over which a carriageway leaves the edge of the road it split from
+const SPLIT_TAPER = 14; // metres at least over which a carriageway leaves the edge of the road it split from ...
+const LONGEST_SPLIT = 110; // ... and at most
 
 /** Polyline shifted sideways by off metres (a number, or one per point; positive = right of the direction) */
 export function offsetLine(pts, off) {
@@ -66,6 +67,37 @@ function outward(road, atStart) {
   return [dx / l, dy / l];
 }
 
+/** Metres from the node where they both start (or end) until two roads are this far apart: { road, atStart } each */
+function partAfter(a, b, apart) {
+  const STEP = 3;
+  const walk = ({ road: { pts }, atStart }) => {
+    const n = pts.length >> 1;
+    let i = atStart ? 0 : n - 1;
+    const step = atStart ? 1 : -1;
+    let [x, y] = [pts[i * 2], pts[i * 2 + 1]];
+    return () => {
+      for (let left = STEP; left > 0;) {
+        const j = i + step;
+        if (j < 0 || j >= n) return null;
+        const l = Math.hypot(pts[j * 2] - x, pts[j * 2 + 1] - y);
+        const t = l > left ? left / l : 1;
+        x += (pts[j * 2] - x) * t;
+        y += (pts[j * 2 + 1] - y) * t;
+        left -= l;
+        if (t === 1) i = j;
+      }
+      return [x, y];
+    };
+  };
+  const [one, two] = [walk(a), walk(b)];
+  for (let s = STEP; s < LONGEST_SPLIT; s += STEP) {
+    const [p, q] = [one(), two()];
+    if (!p || !q) return s;
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= apart) return s;
+  }
+  return LONGEST_SPLIT;
+}
+
 /** Inserts points at the given distances along the line (if not already there) */
 function withPointsAt(pts, cum, distances) {
   const want = distances.filter((s) => s > 0.05 && s < cum[cum.length - 1] - 0.05).sort((a, b) => a - b);
@@ -86,10 +118,7 @@ function withPointsAt(pts, cum, distances) {
   return { pts: p, cum: cumulative(p) };
 }
 
-/**
- * Works out road.shape for every road where isCar(road), and returns the joints: round patches where two
- * roads continue each other at an angle, which would otherwise leave a notch on the outside of the bend.
- */
+/** Works out road.shape for every road where isCar(road) */
 export function buildRoadShapes(map, isCar) {
   const ends = new Map(); // node -> road ends there
   for (const road of map.roads) {
@@ -107,14 +136,14 @@ export function buildRoadShapes(map, isCar) {
     }
   }
 
-  const joints = [];
-  for (const [node, list] of ends) {
+  for (const list of ends.values()) {
     for (const e of list) {
       const road = e.road;
       // A two-way road that splits into two one-way carriageways: one leaving this node, one arriving
       if (!(road.flags & F.ONEWAY) && e.conts.length === 2 && e.conts.every((o) => o.road.flags & F.ONEWAY && o.conts.length === 1)
         && e.conts[0].atStart !== e.conts[1].atStart) {
         e.split = true;
+        const part = partAfter(...e.conts, (e.conts[0].road.width + e.conts[1].road.width) / 2);
         for (const b of e.conts) {
           b.split = true;
           // Traffic keeps right, so each carriageway starts in the half of the two-way road on the right of
@@ -126,10 +155,11 @@ export function buildRoadShapes(map, isCar) {
           if (shift > 0.2) {
             b.sh = shift;
             b.hw = start / 2;
-            b.taper = Math.max(SPLIT_TAPER, Math.min(25, (b.road.width - start) * 3));
+            b.taper = Math.max(SPLIT_TAPER, part, Math.min(25, (b.road.width - start) * 3));
           }
         }
       }
+      if (!e.split) splitLanes(e);
     }
   }
   for (const [node, list] of ends) {
@@ -142,11 +172,6 @@ export function buildRoadShapes(map, isCar) {
       if (diff > 0.25) {
         e.hw = o.road.width / 2;
         e.taper = Math.max(8, Math.min(25, diff * 3));
-      }
-      // A round patch where they meet at an angle (once per pair)
-      const bend = e.dir[0] * o.dir[0] + e.dir[1] * o.dir[1] > -0.999;
-      if (bend && e.road.id < o.road.id && (e.road.flags & (F.BRIDGE | F.STONES)) === (o.road.flags & (F.BRIDGE | F.STONES))) {
-        joints.push({ x: map.nx[node], y: map.ny[node], r: Math.min(e.road.width, o.road.width) / 2, road: e.road.width >= o.road.width ? e.road : o.road });
       }
     }
     // Markings stop short of other roads that meet here
@@ -169,8 +194,9 @@ export function buildRoadShapes(map, isCar) {
     let cum = roadCum;
     const len = cum[cum.length - 1];
     // Tapers take at most 45% of the road each
-    const taper0 = start.taper ? Math.min(start.taper, len * 0.45) : 0;
-    const taper1 = end.taper ? Math.min(end.taper, len * 0.45) : 0;
+    const most = len * (start.taper && end.taper ? 0.45 : 0.9);
+    const taper0 = start.taper ? Math.min(start.taper, most) : 0;
+    const taper1 = end.taper ? Math.min(end.taper, most) : 0;
     let pts = road.pts;
     if (taper0 || taper1) ({ pts, cum } = withPointsAt(pts, cum, [taper0, len - taper1].filter((s, i) => (i ? taper1 : taper0))));
     const n = pts.length >> 1;
@@ -204,7 +230,27 @@ export function buildRoadShapes(map, isCar) {
       trim0: Math.min(start.trim, len / 2), trim1: Math.min(end.trim, len / 2), gaps
     };
   }
-  return joints;
+}
+
+/** The end of a one-way road that is wider than both of the one-way roads it splits into (or comes from) */
+function splitLanes(e) {
+  const { road, conts } = e;
+  if (!(road.flags & F.ONEWAY) || conts.length !== 2) return;
+  if (!conts.every((o) => o.road.flags & F.ONEWAY && o.atStart !== e.atStart && o.conts.length === 1 && !o.split && o.road.width < road.width - 0.25)) return;
+  const [a, b] = conts;
+  // Seen from the node, e lies behind us: which one leaves on the left?
+  const [left, right] = a.dir[0] * b.dir[1] - a.dir[1] * b.dir[0] > 0 ? [a, b] : [b, a];
+  const total = left.road.width + right.road.width;
+  const part = partAfter(left, right, total / 2);
+  e.split = true;
+  for (const o of [left, right]) {
+    o.split = true;
+    const width = (road.width * o.road.width) / total;
+    // To the right of the node order of that road is positive
+    o.sh = ((road.width - width) / 2) * (o === right ? 1 : -1) * (o.atStart ? 1 : -1);
+    o.hw = width / 2;
+    o.taper = Math.max(SPLIT_TAPER, part);
+  }
 }
 
 /** Point, direction and half width / shift at distance s along a shape */

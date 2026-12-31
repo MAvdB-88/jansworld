@@ -17,7 +17,6 @@ export const F = {
   NO_BIKES: 64,
   TUNNEL: 128,
   SERVICE_MINOR: 256,
-  COVERED: 512,
   PASSAGE: 1024, // through a building, at street level
   VIADUCT: 2048 // a bridge with a road, path or railway under it
 };
@@ -112,7 +111,7 @@ export class GoudaMap {
     });
     // How far the edges of a bridge's deck are from the middle of the road
     const decks = d.decks || [];
-    for (let i = 0; i < decks.length; i += 4) this.roads[decks[i]].deck = { left: decks[i + 1] / 10, right: decks[i + 2] / 10, closed: decks[i + 3] };
+    for (let i = 0; i < decks.length; i += 4) this.roads[decks[i]].deck = { left: decks[i + 1] / 10, right: decks[i + 2] / 10, closed: decks[i + 3] & 3, wood: !!(decks[i + 3] & 4) };
     // Lanes per direction and their turn arrows: lists of lanes from left to right, each a list of turns
     const turns = (d.turns || []).map((t) => (t ? t.split('|').map((lane) => lane.split(';').filter((x) => x && x !== 'none')) : null));
     const lanes = d.lanes || [];
@@ -382,7 +381,7 @@ export class GoudaMap {
     const dx = this.nx[road.nodes[j]] - this.nx[node];
     const dy = this.ny[road.nodes[j]] - this.ny[node];
     const l = Math.hypot(dx, dy) || 1;
-    this.crossings.push({ x: this.nx[node], y: this.ny[node], dx: dx / l, dy: dy / l, width: road.width, type });
+    this.crossings.push({ x: this.nx[node], y: this.ny[node], dx: dx / l, dy: dy / l, width: road.width, type, level: road.level });
   }
 
   // ---------- Route finding ----------

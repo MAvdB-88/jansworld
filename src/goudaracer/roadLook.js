@@ -2,13 +2,15 @@
  * What roads look like where they start, end and meet: the outlines of everything paved, as polygons.
  * - A dead end is closed, with rounded corners and the pavement going round it. So is a street that goes on as a path.
  * - A side road stops at the edge of the road it comes out on, however skew it is, so that road goes on undisturbed.
- * - Corners between two roads are rounded, like kerbs.
+ * - Corners between two roads are rounded, like kerbs, and a pavement that ends gets narrower first.
+ * - A road stops where a bridge or tunnel starts (levels.js).
  *
  * A road is drawn as bands on top of each other (LAYER): the ink around it, the pavement, the cycle lanes and the
  * carriageway. All of this is worked out when a road is painted for the first time, so it costs nothing at the start.
  */
 
 import { SIDE } from './map.js';
+import { PARAPET } from './levels.js';
 
 export const CYCLE_WIDTH = 1.6;
 export const WALK_WIDTH = 1.8;
@@ -18,13 +20,26 @@ const STREETS = new Set(['pedestrian', 'track', 'service', 'busway', 'living_str
 /** A street, or only a path? */
 export const isStreet = (road) => STREETS.has(road.kind);
 
+/** ... or a way for bikes, which goes on through a pavement too */
+const isWay = (road) => isStreet(road) || road.kind === 'cycleway';
+
+const SIDEWAYS = 0.35; // a path beside the end of a street, not further on
 const STRAIGHT = -0.72; // dot product of the directions of two arms that go on in each other
 const BEND = -0.92; // ... with a bend that shows
+const ON = 2.5; // radians: on a side with a wider angle than this a road goes on in another one, without a corner
 const REACH = 26; // metres of an arm that matter for a corner
+const FAR = 80; // ... between two arms that leave in almost the same direction
+const NARROW = 0.4; // radians: the angle between such arms
+const NOSE = 0.6; // metres: how round the grass between those starts
 /** Metres of ink around a road */
 export const inkPad = (road) => (isStreet(road) || road.kind === 'cycleway' ? 0.3 : 0.17);
-const INK_PAD = (arm) => inkPad(arm.road);
+/** Metres of ink between a carriageway and its pavement */
+export const KERB = 0.15;
 const MAX_ROADS = 4000; // outlines to remember
+const FADE = 2.5; // metres in which a pavement comes to an end
+const WIDE = 30; // metres of a line across a road, on each side
+const BACK = 14; // metres that the edge of a road is made longer at most, to reach the line where it stops
+const AHEAD = 18; // metres of a side road at most that lie under the main road
 
 /** Where the edge of a band is, from the middle of the road: the carriageway, with cycle lane, with pavement */
 const CAR = 0;
@@ -62,7 +77,11 @@ function moveSideways(pts, off) {
         }
       } else {
         const [mx, my] = unit(-py - dy, px + dx);
-        const k = Math.min(2.5, 1 / Math.max(0.2, Math.sqrt((1 + dot) / 2)));
+        // (Up to where both sides cross, unless the pieces of road are too short for that)
+        const half = Math.sqrt((1 + dot) / 2);
+        const room = Math.min(Math.hypot(x - pts[i * 2 - 2], y - pts[i * 2 - 1]), Math.hypot(pts[i * 2 + 2] - x, pts[i * 2 + 3] - y));
+        const fits = Math.abs(o) * Math.sqrt(Math.max(0, 1 - half * half)) < room * half;
+        const k = Math.min(fits ? 12 : 2.5, 1 / Math.max(0.08, half));
         out.push(x + mx * o * k, y + my * o * k);
       }
     }
@@ -77,26 +96,75 @@ const reversed = (pts) => {
   return out;
 };
 
-/** The line from where it crosses a cut line ({ x, y, nx, ny }: the side of n stays) on; made longer to reach it. Null when it never comes out */
-function startAt(pts, { x, y, nx, ny }) {
-  const side = (i) => (pts[i] - x) * nx + (pts[i + 1] - y) * ny;
-  const s0 = side(0);
-  if (s0 > 0) {
-    const [dx, dy] = unit(pts[2] - pts[0], pts[3] - pts[1]);
-    const k = dx * nx + dy * ny;
-    if (k < 0.15 || s0 / k > 14) return pts;
-    return [pts[0] - (dx * s0) / k, pts[1] - (dy * s0) / k, ...pts];
-  }
-  let before = s0;
-  for (let i = 2; i < pts.length; i += 2) {
-    const s = side(i);
-    if (s > 0) {
-      const t = before / (before - s);
-      return [pts[i - 2] + (pts[i] - pts[i - 2]) * t, pts[i - 1] + (pts[i + 1] - pts[i - 1]) * t, ...pts.slice(i)];
+/**
+ * The line pts from where it comes out over the line `stop` on (that goes from its left to its right), made longer to
+ * reach it: { pts, d: how far along pts that is, at: how far along `stop`, in pieces }. Null when it never comes out.
+ * When it does more than once that is the last time, or the one closest to d = near
+ */
+function startAt(pts, stop, near) {
+  const [dx, dy] = unit(pts[2] - pts[0], pts[3] - pts[1]);
+  const line = [pts[0] - dx * BACK, pts[1] - dy * BACK, ...pts.slice(2)];
+  let found = null;
+  let walked = -BACK;
+  for (let i = 0; i < line.length - 2 && walked < AHEAD; i += 2) {
+    const [rx, ry] = [line[i + 2] - line[i], line[i + 3] - line[i + 1]];
+    for (let j = 0; j < stop.length - 2; j += 2) {
+      const [sx, sy] = [stop[j + 2] - stop[j], stop[j + 3] - stop[j + 1]];
+      const k = sx * ry - sy * rx;
+      if (k > -1e-9) continue; // that is going in, or along it
+      const [wx, wy] = [line[i] - stop[j], line[i + 1] - stop[j + 1]];
+      const t = (sy * wx - sx * wy) / k;
+      const u = (ry * wx - rx * wy) / k;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const d = walked + t * Math.hypot(rx, ry);
+      if (!found || (near === undefined ? d > found.d : Math.abs(d - near) < Math.abs(found.d - near))) found = { d, pts: [line[i] + rx * t, line[i + 1] + ry * t, ...line.slice(i + 2)], at: j / 2 + u };
     }
-    before = s;
+    walked += Math.hypot(rx, ry);
   }
-  return null;
+  return found;
+}
+
+/** The points of a line between two places on it (in pieces, as in startAt), in that order */
+function pointsBetween(line, from, to) {
+  const out = [];
+  if (from <= to) for (let i = Math.ceil(from + 1e-6); i < to; i++) out.push(line[i * 2], line[i * 2 + 1]);
+  else for (let i = Math.floor(from - 1e-6); i > to; i--) out.push(line[i * 2], line[i * 2 + 1]);
+  return out;
+}
+
+/** A long line across the direction (nx, ny) at a point, from the left to the right of that direction */
+const lineAcross = (x, y, nx, ny) => [x + ny * WIDE, y - nx * WIDE, x - ny * WIDE, y + nx * WIDE];
+
+/**
+ * A round curve from (x0, y0), where you come along the direction (dx0, dy0), to (x1, y1), where you go on along
+ * (dx1, dy1): points [x, y, nx, ny], with the direction to its left
+ */
+function bow(x0, y0, dx0, dy0, x1, y1, dx1, dy1) {
+  const turn = Math.acos(Math.max(-1, Math.min(1, dx0 * dx1 + dy0 * dy1)));
+  const [wx, wy] = [x1 - x0, y1 - y0];
+  // How far it is to where those two directions cross
+  const k = dx0 * dy1 - dy0 * dx1;
+  const t0 = (wx * dy1 - wy * dx1) / k;
+  const t1 = (wy * dx0 - wx * dy0) / k;
+  const part = turn > 0.01 ? (4 / 3) * (Math.tan(turn / 4) / Math.tan(turn / 2)) : 2 / 3;
+  let [h0, h1] = [t0 * part, t1 * part];
+  // (When that is too far away: as in a part of a circle)
+  if (!(t0 > 0 && t1 > 0 && t0 < 40 && t1 < 40)) h0 = h1 = ((2 / 3) * Math.hypot(wx, wy) * Math.tan(turn / 4)) / Math.max(0.05, Math.sin(turn / 2));
+  const [ax, ay] = [x0 + dx0 * h0, y0 + dy0 * h0];
+  const [bx, by] = [x1 - dx1 * h1, y1 - dy1 * h1];
+  const out = [];
+  const n = Math.max(4, Math.ceil(turn / 0.25));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const s = 1 - t;
+    const [p, q, r, v] = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t];
+    const [ex, ey] = i === 0 ? [dx0, dy0] : i === n ? [dx1, dy1] : unit(
+      s * s * (ax - x0) + 2 * s * t * (bx - ax) + t * t * (x1 - bx),
+      s * s * (ay - y0) + 2 * s * t * (by - ay) + t * t * (y1 - by)
+    );
+    out.push([p * x0 + q * ax + r * bx + v * x1, p * y0 + q * ay + r * by + v * y1, ey, -ex]);
+  }
+  return out;
 }
 
 /** Points on a smooth curve that starts along (x0, y0) to (cx, cy) and ends along (cx, cy) to (x1, y1) */
@@ -127,7 +195,10 @@ function roundEnd(one, two, r) {
   return [...curve(...corner(ax, ay, one[n - 4], one[n - 3], ...half)), ...curve(...corner(bx, by, ...half, two[2], two[3]))];
 }
 
-/** Where two lines cross first (each from its start): { x, y, i, j: the pieces }, or null. The start of each is made longer, back to where it came from */
+/**
+ * Where two lines cross first (each from its start): { x, y, i, j: the pieces, behind }, or null. The start of each is
+ * made longer, back to where it came from; behind: is it there that they cross?
+ */
 function crossing(a, b) {
   const longer = (p) => {
     const [dx, dy] = unit(p[2] - p[0], p[3] - p[1]);
@@ -148,7 +219,9 @@ function crossing(a, b) {
       const wy = q[j * 2 + 1] - p[i * 2 + 1];
       const t = (wx * sy - wy * sx) / k;
       const u = (wx * ry - wy * rx) / k;
-      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return { x: p[i * 2] + rx * t, y: p[i * 2 + 1] + ry * t, i, j };
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const behind = (!i && t * Math.hypot(rx, ry) < 9) || (!j && u * Math.hypot(sx, sy) < 9);
+      return { x: p[i * 2] + rx * t, y: p[i * 2 + 1] + ry * t, i, j, behind };
     }
   }
   return null;
@@ -197,10 +270,11 @@ function hull(points) {
 }
 
 export class RoadLook {
-  /** orderOf(road): roads with a higher number are painted over the others */
-  constructor(map, orderOf) {
+  /** orderOf(road): roads with a higher number are painted over the others; isWater(x, y): is there water? */
+  constructor(map, orderOf, isWater = () => false) {
     this.map = map;
     this.orderOf = orderOf;
+    this.isWater = isWater;
     this.nodes = new Map(); // node -> what is there
     this.roads = new Map(); // road -> its outlines
   }
@@ -267,14 +341,68 @@ export class RoadLook {
 
   /** The line of an edge of the road, pad metres further out */
   edgeLine(road, side, edge, pad = 0) {
+    const { line, off } = this.offsets(road, side, edge);
+    return moveSideways(line, pad ? off.map((o) => o + side * pad) : off);
+  }
+
+  /** The middle of the road, and how far an edge is to the right of it at every point: { line, off, added: points before the second one } */
+  offsets(road, side, edge) {
+    const entry = this.entry(road);
+    const name = `off${side},${edge}`;
+    if (entry[name]) return entry[name];
     const { pts, hw, sh } = this.shapeOf(road);
-    const more = this.extra(road, side, edge) + pad;
-    return moveSideways(pts, Array.from(hw, (w, i) => sh[i] + side * (w + more)));
+    const more = this.extra(road, side, edge);
+    const line = Array.from(pts);
+    const off = Array.from(hw, (w, i) => sh[i] + side * (w + more));
+    let added = 0;
+    // Where the road goes on without this pavement or cycle lane, that comes to an end gradually
+    for (const end of more ? [1, 0] : []) {
+      const beyond = this.extraBeyond(road, end, side, edge);
+      if (beyond > more - 0.1) continue;
+      const i = end ? off.length - 1 : 0;
+      const j = end ? i - 1 : 1;
+      const l = Math.hypot(line[j * 2] - line[i * 2], line[j * 2 + 1] - line[i * 2 + 1]);
+      const o = off[i] - side * (more - beyond);
+      if (l > FADE + 0.3) {
+        const t = FADE / l;
+        const mid = [line[i * 2] + (line[j * 2] - line[i * 2]) * t, line[i * 2 + 1] + (line[j * 2 + 1] - line[i * 2 + 1]) * t];
+        line.splice(end ? i * 2 : 2, 0, ...mid);
+        off.splice(end ? i : 1, 0, off[i] + (off[j] - off[i]) * t);
+        if (!end) added = 1;
+      }
+      off[end ? off.length - 1 : 0] = o;
+    }
+    return (entry[name] = { line, off, added });
+  }
+
+  /** The same as extra, of the road that goes on on that side of this one at an end. (Infinity when there is a corner) */
+  extraBeyond(road, end, side, edge) {
+    const last = road.nodes.length - 1;
+    const here = this.nodeAt(road.nodes[end ? last : 0]);
+    const me = here.arms.find((a) => a.road === road && a.end && a.i === (end ? last : 0));
+    const way = side * me.step; // 1: right as you leave the node
+    const turnTo = (a) => (way * (a.angle - me.angle) + Math.PI * 4) % (Math.PI * 2);
+    const ways = here.arms.filter((a) => a !== me && isWay(a.road)).sort((a, b) => turnTo(a) - turnTo(b));
+    const next = ways.find((a) => a.street === me.street);
+    if (!next || !isWay(road) || next.road === road || turnTo(ways[0]) < ON) return Infinity;
+    if (road.level && !next.level) return Infinity; // on a bridge it starts at once
+    // A pavement can end where a path comes out on it
+    const path = here.arms.find((a) => a !== me && !isWay(a.road) && turnTo(a) < turnTo(next));
+    if (path && Math.abs(me.dx * path.dx + me.dy * path.dy) < 0.5) return Infinity;
+    // (Seen from the node left and right change places)
+    const further = ways.filter((a) => a === next || (a.street === me.street && turnTo(a) < Math.PI * 2 - ON));
+    // Cycle lane goes on in cycle lane, and pavement in pavement
+    const own = [CYCLE, OUTER].map((to) => this.extra(road, side, to));
+    return Math.max(...further.map((a) => {
+      const [cycle, all] = [CYCLE, OUTER].map((to) => this.extra(a.road, -way * a.step, to));
+      return Math.min(own[0], cycle) + (edge >= OUTER ? Math.min(own[1] - own[0], all - cycle) : 0);
+    }));
   }
 
   /**
-   * A band of the road up to an edge on both sides, pad metres wider, as { polygon, line, width }: a polygon, and a
-   * line inside it to draw with that width (for bends so sharp that the polygon folds over)
+   * A band of the road up to an edge on both sides, pad metres wider, as { polygon, left, right, exits, line, width }: a
+   * polygon with its sides, where those start at both ends (startAt), and for bends so sharp that the polygon folds over
+   * a line to draw with that width too
    */
   band(road, edge, pad = 0) {
     const entry = this.entry(road);
@@ -283,32 +411,51 @@ export class RoadLook {
     const cuts = [this.cutOf(road, 0), this.cutOf(road, 1)];
     let left = this.edgeLine(road, -1, edge, pad);
     let right = this.edgeLine(road, 1, edge, pad);
-    const both = edge === OUTER && this.extra(road, -1, OUTER) > this.extra(road, -1, CYCLE) && this.extra(road, 1, OUTER) > this.extra(road, 1, CYCLE);
-    const moved = (line, by) => ({ ...line, x: line.x - line.nx * by, y: line.y - line.ny * by });
-    for (const end of [0, 1]) {
-      const cut = cuts[end];
-      const further = cut.closed ? pad + (both ? WALK_WIDTH : 0) : 0;
-      // (Seen from the end into the road left and right change places)
-      const [forLeft, forRight] = (end ? [cut.right, cut.left] : [cut.left, cut.right]).map((line) => moved(line, further));
-      const l = startAt(end ? reversed(left) : left, forLeft);
-      const r = startAt(end ? reversed(right) : right, forRight);
-      if (!l || !r) continue; // all of it lies on the other road
-      left = end ? reversed(l) : l;
-      right = end ? reversed(r) : r;
-    }
+    // Pavements on both sides go round a closed end, unless there is water
+    const both = edge === OUTER && [-1, 1].every((side) => this.extra(road, side, OUTER) > this.extra(road, side, CYCLE));
+    const round = cuts.map(({ closed, x, y, nx, ny }) => (both && closed && !this.isWater(x - nx * WALK_WIDTH, y - ny * WALK_WIDTH) ? WALK_WIDTH : 0));
     // Along the left edge to the end, across, back along the right edge, and across again
-    const back = reversed(right);
-    const [across0, across1] = [[back, left], [left, back]].map(([one, two], end) => {
-      const { closed, mid } = cuts[end];
-      return closed ? roundEnd(one, two, closed + pad + (both ? WALK_WIDTH : 0)) : mid || [];
+    const known = pad ? this.band(road, edge).exits : [];
+    const exits = [];
+    const across = [0, 1].map((end) => {
+      const cut = cuts[end];
+      const further = cut.closed ? pad + round[end] : 0;
+      const stop = further ? lineAcross(cut.x - cut.nx * further, cut.y - cut.ny * further, cut.nx, cut.ny) : cut.stop;
+      // (Seen from the end into the road left and right change places)
+      const [l, r] = (end ? [right, left] : [left, right]).map((line, i) => startAt(end ? reversed(line) : line, stop, known[end]?.[i]));
+      if (!l || !r) return []; // all of it lies on the other road
+      exits[end] = [l.d, r.d];
+      [left, right] = end ? [reversed(r.pts), reversed(l.pts)] : [l.pts, r.pts];
+      if (cut.closed) return cut.closed + further;
+      return end ? pointsBetween(stop, r.at, l.at) : pointsBetween(stop, r.at, l.at);
     });
-    const [round0, round1] = cuts.map((cut) => (cut.closed ? 2 : 0));
-    const polygon = [...left.slice(round0, left.length - round1), ...across1, ...back.slice(round1, back.length - round0), ...across0];
-    return (entry[name] = { polygon, ...this.inner(road, polygon, cuts, left, right, pad) });
+    const back = reversed(right);
+    const [across0, across1] = [[back, left], [left, back]].map(([one, two], end) => (Array.isArray(across[end]) ? across[end] : roundEnd(one, two, across[end])));
+    const [gone0, gone1] = across.map((a) => (Array.isArray(a) ? 0 : 2));
+    const polygon = [...left.slice(gone0, left.length - gone1), ...across1, ...back.slice(gone1, back.length - gone0), ...across0];
+    const folds = this.folds(road, Math.max(...[-1, 1].map((side) => this.extra(road, side, edge))) + pad);
+    return (entry[name] = { polygon, left, right, exits, ...(folds ? this.inner(road, cuts, left, right, pad) : { line: null }) });
+  }
+
+  /** Does an edge this many metres outside the carriageway cross itself on the inside of a bend? */
+  folds(road, more) {
+    const { pts, hw } = this.shapeOf(road);
+    let before = 0; // metres of the piece of road that its first bend takes
+    for (let i = 0; i < hw.length - 1; i++) {
+      const [dx, dy] = [pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]];
+      let after = 0;
+      if (i < hw.length - 2) {
+        const [ex, ey] = [pts[i * 2 + 4] - pts[i * 2 + 2], pts[i * 2 + 5] - pts[i * 2 + 3]];
+        after = (hw[i + 1] + more) * Math.tan(Math.min(1.5, Math.abs(Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey)) / 2));
+      }
+      if (before + after > Math.hypot(dx, dy)) return true;
+      before = after;
+    }
+    return false;
   }
 
   /** The line to draw inside a band */
-  inner(road, polygon, cuts, left, right, pad) {
+  inner(road, cuts, left, right, pad) {
     const { pts, hw } = this.shapeOf(road);
     let line = Array.from(pts);
     for (const end of [0, 1]) {
@@ -316,7 +463,7 @@ export class RoadLook {
       const [x, y] = line;
       const [dx, dy] = unit(line[2] - x, line[3] - y);
       const corner = (edge) => (end ? edge.slice(-2) : edge.slice(0, 2));
-      const into = Math.max(cuts[end].closed, ...[left, right].map((edge) => (corner(edge)[0] - x) * dx + (corner(edge)[1] - y) * dy));
+      const into = Math.max(cuts[end].closed && 0.3, ...[left, right].map((edge) => (corner(edge)[0] - x) * dx + (corner(edge)[1] - y) * dy));
       const rest = lengthOf(line);
       if (into > 0 && rest > into + 0.2) line = this.without(line, into);
       else if (into > 0) return { line: null };
@@ -343,16 +490,11 @@ export class RoadLook {
 
   // ---------- Nodes ----------
 
-  /** The roads that leave a node, in the order in which they go round it */
-  armsAt(node) {
-    return this.nodeAt(node).arms;
-  }
-
   nodeAt(node) {
     const known = this.nodes.get(node);
     if (known) return known;
     const arms = [];
-    const here = { node, x: this.map.nx[node], y: this.map.ny[node], arms, main: null, corners: null };
+    const here = { node, x: this.map.nx[node], y: this.map.ny[node], arms, mains: [], corners: null };
     this.nodes.set(node, here); // (shapeOf looks at the nodes too)
     for (const road of new Set(this.map.roadsAtNode.get(node))) {
       const last = road.nodes.length - 1;
@@ -365,9 +507,22 @@ export class RoadLook {
       });
     }
     arms.sort((a, b) => a.angle - b.angle);
+    return here;
+  }
+
+  /** The roads that leave a node on a level, in the order in which they go round it. (From the ground you go on over a bridge) */
+  armsOn(here, level) {
+    return level ? here.arms.filter((a) => a.level === level) : here.arms;
+  }
+
+  /** The two of those that go on in each other, or null */
+  mainOf(here, level) {
+    if (here.mains[level + 1] !== undefined) return here.mains[level + 1];
+    const arms = this.armsOn(here, level);
     // Where streets meet, the paths there do not count
     const streets = arms.filter((a) => a.street);
     const pool = streets.length > 1 ? streets : arms;
+    let main = null;
     let best = -Infinity;
     pool.forEach((a, i) => pool.slice(i + 1).forEach((b) => {
       const dot = a.dx * b.dx + a.dy * b.dy;
@@ -375,10 +530,20 @@ export class RoadLook {
       const score = Math.min(a.order, b.order) + (a.road === b.road ? 2.5 : 0) + (a.road.name && a.road.name === b.road.name ? 1 : 0) - dot * 2 + Math.min(a.road.width, b.road.width) / 5;
       if (score > best) {
         best = score;
-        here.main = [a, b];
+        main = [a, b];
       }
     }));
-    return here;
+    return (here.mains[level + 1] = main);
+  }
+
+  /** The street that stops at a node where only paths go on, or null */
+  closedAt(here, level) {
+    const arms = this.armsOn(here, level);
+    const streets = arms.filter((a) => a.street);
+    const main = this.mainOf(here, level);
+    const [street] = streets;
+    if (streets.length !== 1 || !street.end) return null;
+    return !main || main.includes(street) || arms.some((a) => a.dx * street.dx + a.dy * street.dy < BEND) ? street : null;
   }
 
   arm(road, i, step, end) {
@@ -392,29 +557,31 @@ export class RoadLook {
     let at = i === 0 ? 0 : shape.hw.length - 1;
     if (!end) while (at && Math.hypot(shape.pts[at * 2] - x, shape.pts[at * 2 + 1] - y) > 0.01) at--;
     // side: 1 right of the arm, as you leave the node
-    const reach = (side, edge) => shape.hw[at] + side * step * shape.sh[at] + this.extra(road, side * step, edge);
-    return { road, i, step, end, at, x, y, dx, dy, angle: Math.atan2(dy, dx), street: isStreet(road), order: this.orderOf(road), level: road.level, reach };
+    const extra = (side, edge) => Math.min(this.extra(road, side, edge), end && edge > CAR ? this.extraBeyond(road, i ? 1 : 0, side, edge) : Infinity);
+    const reach = (side, edge) => shape.hw[at] + side * step * shape.sh[at] + extra(side * step, edge);
+    const shift = Math.abs(shape.sh[at]) > 0.1; // does it start beside the node?
+    return { road, i, step, end, at, x, y, dx, dy, angle: Math.atan2(dy, dx), street: isStreet(road), order: this.orderOf(road), level: road.level, reach, shift };
   }
 
   /** Part of the edge of an arm, from the node on: side 1 is right as you leave the node */
-  armEdge(arm, side, edge, pad = 0) {
-    const { road, at, step } = arm;
-    const { pts, hw, sh } = this.shapeOf(road);
-    const more = this.extra(road, side * step, edge) + pad;
+  armEdge(arm, side, edge, pad = 0, reach = REACH) {
+    const { road, i, at, step } = arm;
+    const { line: pts, off: offsets, added } = this.offsets(road, side * step, edge);
     const line = [];
     const off = [];
-    let left = REACH;
-    for (let k = at; k >= 0 && k < hw.length && left > 0; k += step) {
+    let left = reach;
+    const n = offsets.length;
+    for (let k = !i ? 0 : i === road.nodes.length - 1 ? n - 1 : at + added; k >= 0 && k < n && left > 0; k += step) {
       if (line.length) left -= Math.hypot(pts[k * 2] - line[line.length - 2], pts[k * 2 + 1] - line[line.length - 1]);
       line.push(pts[k * 2], pts[k * 2 + 1]);
-      off.push(side * (hw[k] + more) + step * sh[k]);
+      off.push(step * offsets[k] + side * pad);
     }
     return moveSideways(line, off);
   }
 
   /**
-   * How a road ends: { left, right: lines ({ x, y, nx, ny }: the road is on the side of n) at which its edges stop,
-   * mid: a point between them, closed: the radius of its corners, or 0 when it is open, skew }, as seen from the end into the road
+   * How a road ends, seen from there into the road: { stop: the line where it stops, from its left to its right,
+   * closed: the radius of its corners, or 0 when it is open, x, y, nx, ny: a point on a straight stop and its direction }
    */
   cutOf(road, end) {
     const entry = this.entry(road);
@@ -426,21 +593,36 @@ export class RoadLook {
     return (entry[name] = this.cut(here, me));
   }
 
-  cut({ x, y, arms, main }, me) {
-    const straight = (nx, ny, back = 0, more = {}) => {
-      const line = { x: x - nx * back, y: y - ny * back, nx, ny };
-      return { left: line, right: line, closed: 0, ...more };
+  cut(here, me) {
+    const straight = (nx, ny, back = 0, closed = 0) => {
+      const [x, y] = [here.x - nx * back, here.y - ny * back];
+      return { stop: lineAcross(x, y, nx, ny), closed, x, y, nx, ny };
     };
+    const arms = this.armsOn(here, me.level);
     const others = arms.filter((a) => a !== me);
-    const radius = Math.min(me.street ? 1.3 : 0.9, me.road.width / 2);
-    if (!others.length) return straight(me.dx, me.dy, 0, { closed: me.road.kind === 'steps' ? 0.1 : radius });
-    // A street that goes on as a path only. (Or a path that ends at the end of a street: that goes on under it)
-    const streets = others.filter((a) => a.street);
-    const inMain = main?.includes(me);
-    if (me.street && !streets.length && (!main || inMain)) return straight(me.dx, me.dy, 0, { closed: radius });
-    const partner = inMain ? main.find((a) => a !== me) : others.length === 1 ? others[0] : null;
-    if (partner && !me.street && partner.street) return straight(me.dx, me.dy, 0.4);
+    // A bridge starts at its entrance, and the end of a jetty has an edge
+    if (me.level && !others.length) return straight(me.dx, me.dy, here.arms.length > 1 ? 0 : -PARAPET);
+    const radius = me.road.kind === 'steps' ? 0.1 : Math.min(me.street ? 1.3 : 0.9, me.road.width / 2);
+    if (!others.length) return straight(me.dx, me.dy, 0, this.atBorder(here) ? 0 : radius);
+
+    // A street that goes on as paths only stops here, and those come out from under it: at its end or its sides
+    const closed = others.some((a) => a.level !== me.level) ? null : this.closedAt(here, me.level);
+    if (closed) {
+      const { dx, dy } = closed;
+      const beside = others.concat(me).filter((a) => a !== closed && !(a.dx * dx + a.dy * dy < -SIDEWAYS));
+      const further = beside.length ? Math.max(...beside.map((a) => a.road.width / 2)) + 0.3 : 0;
+      if (closed === me) return straight(dx, dy, further, further ? 0.4 : radius);
+      if (!beside.includes(me)) return straight(-dx, -dy, 0.4 - further);
+      const side = dx * me.dy - dy * me.dx > 0 ? 1 : -1;
+      return straight(-dy * side, dx * side, Math.min(0.4, closed.road.width / 4) - closed.reach(side, OUTER));
+    }
+    const main = this.mainOf(here, me.level);
+    // (The lanes of a road that splits all go on from the end of that road)
+    const whole = me.shift ? others.filter((a) => a.street && !a.shift && a.dx * me.dx + a.dy * me.dy < BEND).sort((a, b) => b.road.width - a.road.width)[0] : null;
+    const partner = whole || (main?.includes(me) ? main.find((a) => a !== me) : others.length === 1 ? others[0] : null);
     if (partner) {
+      // Under the start of a bridge, or into a tunnel
+      if (partner.level !== me.level) return straight(me.dx, me.dy, partner.level > 0 ? 0.3 : 1);
       // Round a real bend goes a piece of a circle (addBend)
       if (me.dx * partner.dx + me.dy * partner.dy > BEND) return straight(me.dx, me.dy, 0.05);
       const [nx, ny] = unit(me.dx - partner.dx, me.dy - partner.dy);
@@ -448,33 +630,24 @@ export class RoadLook {
     }
     if (!main) return straight(me.dx, me.dy, 0.05);
 
-    // A side road: up to the edges of the main road that it lies between
-    const [a, b] = main;
-    const next = this.neighbour(arms, me, 1, main);
-    const before = this.neighbour(arms, me, -1, main);
-    const edge = me.street ? CYCLE : OUTER;
-    const under = me.order < Math.min(a.order, b.order);
-    const line = (arm, side) => {
-      // side: the side of the main arm where this road is
-      const w = arm.reach(side, edge);
-      const [nx, ny] = [-arm.dy * side, arm.dx * side];
-      const d = Math.max(0, w - (under ? Math.min(0.6, w / 2) : 0.1));
-      return { x: x + nx * d, y: y + ny * d, nx, ny };
-    };
-    const right = line(next, -1);
-    const left = line(before, 1);
-    // Hardly at an angle with it: that never comes out neatly
-    if (me.dx * right.nx + me.dy * right.ny < 0.1 || me.dx * left.nx + me.dy * left.ny < 0.1) return straight(me.dx, me.dy);
-    const k = left.nx * right.ny - left.ny * right.nx;
-    let mid = null;
-    if (Math.abs(k) > 0.02) {
-      // The main road bends here
-      const cl = left.x * left.nx + left.y * left.ny;
-      const cr = right.x * right.nx + right.y * right.ny;
-      mid = [(cl * right.ny - cr * left.ny) / k, (cr * left.nx - cl * right.nx) / k];
-      if (Math.hypot(mid[0] - x, mid[1] - y) > 12) mid = null;
-    }
-    return { left, right, mid, closed: 0, skew: true };
+    // A side road: up to the edges of the main road that it lies between. Only a path stops at a pavement
+    const edge = isWay(me.road) ? CYCLE : OUTER;
+    // Under the carriageway, but not over a cycle lane or pavement
+    const under = (arm, side) => (me.order < arm.order && arm.reach(side, edge) - arm.reach(side, CAR) < 0.01 ? Math.min(0.6, arm.road.width / 4) : 0.1);
+    // (The lanes of a road that splits lie beside each other)
+    const among = arms.filter((arm) => main.includes(arm) || (arm !== me && arm.shift && !me.shift));
+    const [before, next] = [this.neighbour(arms, me, -1, among), this.neighbour(arms, me, 1, among)];
+    const a = this.armEdge(before, 1, edge, -under(before, 1));
+    const b = this.armEdge(next, -1, edge, -under(next, -1));
+    const c = crossing(a, b);
+    const stop = c && !c.behind ? [...reversed(a.slice(c.i * 2 + 2)), c.x, c.y, ...b.slice(c.j * 2 + 2)] : [...reversed(a), ...b];
+    return { stop, closed: 0 };
+  }
+
+  /** Does the map stop here? */
+  atBorder({ x, y }) {
+    const { minX, minY, maxX, maxY } = this.map.bounds;
+    return x < minX + 2 || y < minY + 2 || x > maxX - 2 || y > maxY - 2;
   }
 
   /** The next of these arms going round the node from an arm (way 1: clockwise on the screen) */
@@ -495,74 +668,176 @@ export class RoadLook {
   cornersAt(node) {
     const here = this.nodeAt(node);
     if (here.corners) return here.corners;
-    const { arms, main } = here;
     here.corners = [];
-    if (arms.length > 1) {
-      arms.forEach((a, i) => {
-        const b = arms[(i + 1) % arms.length];
-        if (a !== b && a.level === b.level) this.addCorner(here, a, b);
-      });
-      const streets = arms.filter((a) => a.street);
-      const middle = streets.length ? streets : arms;
-      if (main || middle.length === 2) this.addBend(here, ...(main || middle));
-      else if (middle.length > 2) this.addPatch(here, middle);
+    for (const level of new Set(here.arms.map((a) => a.level))) {
+      const arms = here.arms.filter((a) => a.level === level);
+      const main = this.mainOf(here, level);
+      if (arms.length > 1) arms.forEach((a, i) => this.addCorner(here, a, arms[(i + 1) % arms.length], main));
+      if (main || arms.length === 2) {
+        const [a, b] = main || arms;
+        if (level || a.level === level || b.level === level) this.addBend(here, a, b);
+      } else {
+        const streets = arms.filter((a) => a.street);
+        const middle = streets.length ? streets : arms;
+        if (middle.length > 1) this.addPatch(here, middle);
+      }
     }
     return here.corners;
   }
 
-  addCorner(here, a, b) {
+  addCorner(here, a, b, main) {
     let turn = b.angle - a.angle;
     if (turn <= 0) turn += Math.PI * 2;
-    if (turn > 2.7 || turn < 0.3) return;
-    const { main } = here;
+    if (turn > 2.7) return;
+    if (a.shift && b.shift && this.addNose(here, a, b)) return;
+    const reach = turn < NARROW ? FAR : REACH;
     const side = main && main.includes(a) !== main.includes(b) ? (main.includes(a) ? b : a) : a.order < b.order ? a : b;
-    const paths = !a.street || !b.street;
+    const paths = !isWay(a.road) || !isWay(b.road);
     const small = Math.min(a.road.width, b.road.width) / 2;
-    const r = paths ? (a.street || b.street ? 0.7 : 0.5 + small * 0.6) : Math.min(5, 1 + small * 0.9);
+    const r = a.street && b.street ? Math.min(5, 1 + small * 0.9) : a.street !== b.street ? 0.7 : 0.5 + small * 0.6;
     // A path comes out on the pavement, a street goes on through it
     const edge = paths ? OUTER : CYCLE;
-    const walk = !paths && [a.reach(1, OUTER) - a.reach(1, CYCLE), b.reach(-1, OUTER) - b.reach(-1, CYCLE)].some((w) => w > 0);
-    const corner = { road: side.road };
-    corner.ink = this.fillet(a, b, OUTER, walk ? 0.8 : r, INK_PAD);
+    const has = (arm, way, to) => this.extra(arm.road, way * arm.step, to) > this.extra(arm.road, way * arm.step, to - 1);
+    const walk = has(a, 1, OUTER) || has(b, -1, OUTER);
+    const corner = { road: side.road, under: Math.min(a.order, b.order) };
+    const round = (to, radius) => this.roundCorner(here, a, b, to, radius, reach);
+    const outside = round(OUTER, walk && !paths ? 0.8 : r);
+    const inside = edge === OUTER ? outside : round(edge, r);
+    const lanes = [has(a, 1, CYCLE), has(b, -1, CYCLE)];
+    // Pavements and cycle lanes go on up to the next road: all the way from the node. (Not round the end of a street)
+    const closed = this.closedAt(here, a.level);
+    const beside = (!walk && !lanes.includes(true)) || a === closed || b === closed;
+    corner.ink = outside && this.fillet(outside, [inkPad(a.road), inkPad(b.road)], beside);
     if (walk) {
-      corner.pavement = this.fillet(a, b, OUTER, 0.8, 0);
-      corner.kerb = this.fillet(a, b, CYCLE, r, 0.15);
+      corner.pavement = outside && this.fillet(outside, [0, 0], beside);
+      if (!paths) corner.kerb = inside && this.fillet(inside, [KERB, KERB], beside);
     }
-    const lanes = !paths && [a.reach(1, CYCLE) - a.reach(1, CAR), b.reach(-1, CYCLE) - b.reach(-1, CAR)].every((w) => w > 0);
-    if (lanes) {
-      corner.cycle = this.fillet(a, b, CYCLE, r, 0);
-      corner.surface = this.fillet(a, b, CAR, r, 0);
-    } else {
-      corner.surface = this.fillet(a, b, edge, r, 0);
+    if (!paths && lanes.includes(true)) corner.cycle = inside && this.fillet(inside, [0, 0], beside);
+    if (!paths && lanes[0] && lanes[1] && (!main || main.includes(a) === main.includes(b))) {
+      // The cycle lane goes round the corner
+      const carriageway = round(CAR, r);
+      corner.surface = carriageway && this.fillet(carriageway, [0, 0], true);
+    } else if (paths || !lanes[side === a ? 0 : 1]) {
+      // The surface of the side road goes round the corner, up to the cycle lane or pavement of the main road
+      corner.surface = inside && this.fillet(inside, [0, 0], true);
     }
     if (corner.surface || corner.ink) here.corners.push(corner);
+    if (!beside) for (const [arm, way] of [[a, 1], [b, -1]]) if (has(arm, way, OUTER) || has(arm, way, CYCLE)) this.addStart(here, arm, way);
   }
 
-  /** The rounded corner between the right edge of arm a and the left edge of arm b; pad: metres further out, or a function of the arm */
-  fillet(a, b, edge, r, pad) {
-    const more = typeof pad === 'number' ? () => pad : pad;
-    const p = this.armEdge(a, 1, edge, more(a));
-    const q = this.armEdge(b, -1, edge, more(b));
+  /** The round end of what lies between the lanes a and b of a road that splits, when those start apart from each other */
+  addNose(here, a, b) {
+    const [p, q] = [this.armEdge(a, 1, OUTER), this.armEdge(b, -1, OUTER)];
+    const [ax, ay, bx, by] = [p[0], p[1], q[0], q[1]];
+    const gap = Math.hypot(bx - ax, by - ay);
+    const whole = here.arms.find((arm) => arm.street && !arm.shift && arm.level === a.level && arm.dx * a.dx + arm.dy * a.dy < BEND);
+    // (b has to be on the right of a)
+    if (!whole || gap < 0.5 || a.dx * (by - ay) - a.dy * (bx - ax) < 0) return false;
+    const r = Math.min(gap / 2, 1.5);
+    const [ex, ey] = [(bx - ax) / gap, (by - ay) / gap];
+    const from = along(p, { x: ax, y: ay }, 0, r).slice(-2);
+    const to = along(q, { x: bx, y: by }, 0, r).slice(-2);
+    const line = [...curve(...from, ax, ay, ax + ex * r, ay + ey * r), ...curve(bx - ex * r, by - ey * r, bx, by, ...to)];
+    // Ink on the side of what lies between them, and a little over the end of the road, so no gap is seen
+    const pad = inkPad(whole.road);
+    const back = [bx - a.dx * 0.15, by - a.dy * 0.15, ax - a.dx * 0.15, ay - a.dy * 0.15];
+    const n = line.length;
+    const inked = [];
+    for (let i = 0; i < n; i += 2) {
+      const [i0, i1] = [Math.max(0, i - 2), Math.min(n - 2, i + 2)];
+      const [dx, dy] = unit(line[i1] - line[i0], line[i1 + 1] - line[i0 + 1]);
+      inked.push(line[i] - dy * pad, line[i + 1] + dx * pad);
+    }
+    const sign = (inked[n / 2 - (n / 2) % 2] - ax) * a.dx + (inked[n / 2 - (n / 2) % 2 + 1] - ay) * a.dy;
+    if (sign < 0) for (let i = 0; i < n; i++) inked[i] = 2 * line[i] - inked[i];
+    here.corners.push({ road: whole.road, ink: [...inked, ...back], surface: [...line, ...back] });
+    return true;
+  }
+
+  /** The first bit of the pavement and cycle lane on a side of an arm: the road does not always start straight across */
+  addStart(here, arm, way) {
+    const { dx, dy } = arm;
+    const piece = (edge, pad) => {
+      const line = this.armEdge(arm, way, edge, pad);
+      const far = Math.min(Math.abs(arm.reach(way, edge)) * 0.5 + 0.3, Math.hypot(line[2] - line[0], line[3] - line[1]));
+      const [ex, ey] = unit(line[2] - line[0], line[3] - line[1]);
+      return [here.x, here.y, line[0], line[1], line[0] + ex * far, line[1] + ey * far, here.x + dx * far, here.y + dy * far];
+    };
+    const start = { road: arm.road, ink: piece(OUTER, inkPad(arm.road)), pavement: piece(OUTER, 0), kerb: piece(CYCLE, KERB) };
+    if (arm.reach(way, CYCLE) > arm.reach(way, CAR)) start.cycle = piece(CYCLE, 0);
+    here.corners.push(start);
+  }
+
+  /**
+   * How to go round the corner between the right edge of arm a and the left edge of arm b with a radius of r metres:
+   * { bow: the curve, base: the way back over both roads, by the node, outer: ... by where their edges cross }, points
+   * [x, y, nx, ny] with the direction to the outside, or null
+   */
+  roundCorner(here, a, b, edge, r, reach) {
+    const p = this.armEdge(a, 1, edge, 0, reach);
+    const q = this.armEdge(b, -1, edge, 0, reach);
     const c = crossing(p, q);
-    if (!c) return undefined;
-    const [ax, ay] = along(p, c, c.i, 1).slice(-2);
-    const [bx, by] = along(q, c, c.j, 1).slice(-2);
-    const [ux, uy] = unit(ax - c.x, ay - c.y);
-    const [vx, vy] = unit(bx - c.x, by - c.y);
+    if (!c) return null;
+    const ahead = (line, i) => {
+      const [x, y] = along(line, c, i, 1).slice(-2);
+      return unit(x - c.x, y - c.y);
+    };
+    const [ux, uy] = ahead(p, c.i);
+    const [vx, vy] = ahead(q, c.j);
     const angle = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy)));
-    if (!(angle > 0.25 && angle < 2.75)) return undefined;
+    if (!(angle > 0.03)) return null;
     const room = Math.min(...[a, b].map((arm) => this.lengthOf(arm))) * 0.45;
-    const t = Math.min(r / Math.tan(angle / 2), 7, room);
-    if (t < 0.15) return undefined;
-    const one = along(p, c, c.i, t);
-    const two = along(q, c, c.j, t);
-    const [x0, y0] = one.slice(-2);
-    const [x1, y1] = two.slice(-2);
-    // A little over both roads, so no gap is seen between them
+    const slope = Math.tan(angle / 2);
+    const t = Math.max(0.05, Math.min(r / slope, Math.max(7, NOSE / slope), 16, room));
+    const side = (line, i, way, other) => {
+      // (From a bit over the other road, because a road does not always start straight across; not when the curve is all
+      // behind the start of this road)
+      const [dx, dy] = unit(line[2] - line[0], line[3] - line[1]);
+      const behind = !i && (c.x - line[0]) * dx + (c.y - line[1]) * dy + t < 0.1;
+      const over = behind ? -0.2 : Math.min(0.5, other.road.width / 3);
+      const base = [[line[0] - dx * over, line[1] - dy * over, -dy * way, dx * way]];
+      let [x, y] = line;
+      let d = [dx, dy];
+      const add = (points) => {
+        for (let k = 0; k < points.length; k += 2) {
+          const l = Math.hypot(points[k] - x, points[k + 1] - y);
+          if (l > 1e-6) d = [(points[k] - x) / l, (points[k + 1] - y) / l];
+          [x, y] = [points[k], points[k + 1]];
+          base.push([x, y, -d[1] * way, d[0] * way]);
+        }
+      };
+      add(line.slice(2, i * 2 + 2));
+      [x, y] = [c.x, c.y];
+      const from = base.length;
+      add(along(line, c, i, t));
+      return { x, y, d, base, outer: base.slice(from) };
+    };
+    const one = side(p, c.i, 1, b);
+    const two = side(q, c.j, -1, a);
     const [mx, my] = unit(-ux - vx, -uy - vy);
-    const [px, py] = [-uy * Math.sign(ux * vy - uy * vx) * 0.12, ux * Math.sign(ux * vy - uy * vx) * 0.12];
-    const [qx, qy] = [vy * Math.sign(ux * vy - uy * vx) * 0.12, -vx * Math.sign(ux * vy - uy * vx) * 0.12];
-    return [c.x + mx * 0.2, c.y + my * 0.2, x0 - px, y0 - py, ...curve(x0, y0, c.x, c.y, x1, y1), x1 - qx, y1 - qy];
+    return {
+      base: [...two.base.reverse(), [here.x, here.y, 0, 0], ...one.base],
+      outer: [...two.outer.reverse(), [c.x + mx * 0.2, c.y + my * 0.2, 0, 0], ...one.outer],
+      bow: bow(one.x, one.y, -one.d[0], -one.d[1], two.x, two.y, two.d[0], two.d[1])
+    };
+  }
+
+  /** The corner as a polygon, pads metres further out: that many at its start and its end. outside: only what is beside both roads */
+  fillet({ base, outer, bow: points }, [from, to] = [0, 0], outside = false) {
+    const n = points.length - 1;
+    const back = outside ? outer : base;
+    const middle = back.findIndex(([, , nx, ny]) => !nx && !ny);
+    return [
+      ...back.flatMap(([x, y, nx, ny], i) => {
+        // (Outside only a little over the roads, so no gap is seen between them)
+        const pad = (i < middle ? to : from) || (outside ? -0.12 : 0);
+        return [x + nx * pad, y + ny * pad];
+      }),
+      ...points.flatMap(([x, y, nx, ny], i) => {
+        const pad = from + ((to - from) * i) / n;
+        return [x + nx * pad, y + ny * pad];
+      })
+    ];
   }
 
   /** Metres of an arm to the next junction */
@@ -605,19 +880,60 @@ export class RoadLook {
     this.addMiddle(here, arms, (edge, pad) => hull(arms.flatMap((arm) => [1, -1].map((side) => {
       const w = arm.reach(side, edge) + pad;
       return [here.x - arm.dy * side * w, here.y + arm.dx * side * w];
-    }))));
+    }))), false);
   }
 
-  /** around(edge, pad): the shape of something between these arms, with the surface of the most important one */
-  addMiddle(here, arms, around) {
-    const top = arms.reduce((a, b) => (b.order > a.order || (b.order === a.order && b.road.width > a.road.width) ? b : a));
-    const patch = { road: top.road, ink: around(OUTER, INK_PAD(top)), surface: around(CAR, 0) };
+  /** around(edge, pad): the shape of something between these arms, with the surface of the most important one; lanes: do cycle lanes go on in it? */
+  addMiddle(here, arms, around, lanes = true) {
+    const top = arms.filter((a) => !a.level || arms.every((b) => b.level)).reduce((a, b) => (b.order > a.order || (b.order === a.order && b.road.width > a.road.width) ? b : a));
+    const patch = { road: top.road, ink: around(OUTER, inkPad(top.road)), surface: around(lanes ? CAR : CYCLE, 0) };
     if (arms.some((arm) => [1, -1].some((side) => arm.reach(side, OUTER) > arm.reach(side, CYCLE)))) {
       patch.pavement = around(OUTER, 0);
-      patch.kerb = around(CYCLE, 0.15);
+      patch.kerb = around(CYCLE, KERB);
     }
-    if (arms.some((arm) => [1, -1].some((side) => arm.reach(side, CYCLE) > arm.reach(side, CAR)))) patch.cycle = around(CYCLE, 0);
+    if (lanes && arms.some((arm) => [1, -1].some((side) => arm.reach(side, CYCLE) > arm.reach(side, CAR)))) patch.cycle = around(CYCLE, 0);
     here.corners.push(patch);
+  }
+
+  /**
+   * The parts of the middle of a road that can be seen, as lines: not under the roads at its ends, or under one that
+   * crosses it; margin: metres to stay away from those
+   */
+  openLines(road, margin = 0) {
+    const { nodes } = road;
+    const pts = Array.from(road.pts);
+    const { exits } = this.band(road, CAR);
+    const lines = [];
+    let line = [];
+    const order = this.orderOf(road);
+    const over = (node) => {
+      const { arms } = this.nodeAt(node);
+      const others = arms.filter((a) => a.road !== road && a.level === road.level && (a.order > order || (a.order === order && arms.length > 2)));
+      const end = node === nodes[0] ? 0 : node === nodes[nodes.length - 1] ? 1 : -1;
+      const start = end < 0 || !exits[end] ? 0 : Math.max(...exits[end]);
+      if (start > 1) return start + margin;
+      return others.length ? Math.max(...others.map((a) => a.reach(1, OUTER)), ...others.map((a) => a.reach(-1, OUTER))) + margin : 0;
+    };
+    for (let i = 0; i < nodes.length; i++) {
+      const [x, y] = [pts[i * 2], pts[i * 2 + 1]];
+      const gap = over(nodes[i]);
+      if (!gap) {
+        line.push(x, y);
+        continue;
+      }
+      // Up to the road that lies over it, and on from its other side
+      if (i) {
+        const before = reversed(this.without(reversed([...line, x, y]), gap));
+        if (before.length > 2) lines.push(before);
+      }
+      if (i === nodes.length - 1) return lines;
+      const next = [pts[i * 2 + 2], pts[i * 2 + 3]];
+      const l = Math.hypot(next[0] - x, next[1] - y);
+      const t = Math.min(0.98, gap / (l || 1));
+      line = [x + (next[0] - x) * t, y + (next[1] - y) * t];
+    }
+    if (line.length > 2) lines.push(line);
+    return lines;
   }
 
   /** The nodes of these roads that are in a box and where something has to be rounded or filled in */

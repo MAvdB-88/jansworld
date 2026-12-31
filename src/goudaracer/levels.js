@@ -84,6 +84,13 @@ const boxOf = (polygons, pad = 0) => {
   return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
 };
 
+/** Makes the box of a road or railway big enough for its bridge and the shadow of that */
+function growBox(item) {
+  const a = item.bbox;
+  const b = boxOf(item.outline, 1.5);
+  item.bbox = { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) };
+}
+
 /** Unit direction of the line pts from its start (or, with end, from its end), and the length of its first piece */
 function directionFrom(pts, end) {
   const i = end ? pts.length - 2 : 0;
@@ -99,8 +106,9 @@ function across({ x, y, dx, dy }, a, b) {
 }
 
 /**
- * Works out where everything is. A bridge or tunnel road gets an outline and a floor (the part you can drive on): lists
- * of polygons that go round the same way; and open: per end whether you can get on there.
+ * Works out where everything is. A bridge or tunnel road gets an outline, a top (the outline without the railings) and a
+ * floor (the part you can drive on, wider where you come in): lists of polygons that go round the same way, the first is
+ * the road itself. Also open: per end whether you can get on there, and ends: whether it is the end of a jetty.
  */
 export class Levels {
   constructor(map) {
@@ -112,7 +120,7 @@ export class Levels {
     for (const road of structures) this.addRoad(road);
     this.addJoints(structures);
     for (const road of structures) {
-      if (road.level < 0) this.addCover(-1, road.outline);
+      if (road.level < 0) this.addCover(-1, [strip(this.fromWall(road), edgesOf(road).left, edgesOf(road).right), ...road.outline.slice(1)]);
       else if (road.flags & F.VIADUCT) this.addCover(0, road.outline);
     }
     for (const road of map.roads) {
@@ -124,13 +132,24 @@ export class Levels {
     for (const line of map.lines) {
       if (line.type !== 'rail' || !line.level) continue;
       line.outline = [strip(line.pts, RAIL_DECK, RAIL_DECK)];
+      growBox(line);
       this.addCover(0, line.outline);
       if (line.level > 1) this.addCover(1, line.outline);
     }
   }
 
   addCover(over, outline, building = false) {
-    this.covers.push({ over, outline, building, bbox: boxOf(outline) });
+    this.covers.push({ over, outline, building, bbox: boxOf(outline, 8) }); // (long vehicles are under it before their middle is)
+  }
+
+  /** The line of a tunnel from the wall over its entrance on */
+  fromWall({ pts, open }) {
+    const line = Array.from(pts);
+    [0, 1].forEach((end) => {
+      const { x, y, dx, dy, length } = directionFrom(line, end);
+      if (open[end] && length > INSIDE + 0.1) line.splice(end ? line.length - 2 : 0, 2, x + dx * INSIDE, y + dy * INSIDE);
+    });
+    return line;
   }
 
   addRoad(road) {
@@ -138,12 +157,18 @@ export class Levels {
     const { left, right } = edgesOf(road);
     const edge = level > 0 ? PARAPET : 0;
     road.outline = [strip(pts, left, right)];
-    road.floor = [strip(pts, left - edge, right - edge)];
+    growBox(road);
+    road.top = [strip(pts, left - edge, right - edge)];
+    road.floor = [...road.top];
+    road.ends = [false, false];
     road.open = [0, 1].map((end) => {
       const node = nodes[end ? nodes.length - 1 : 0];
       const others = this.map.roadsAtNode.get(node).filter((r) => r !== road);
       // On in another bridge, a jetty, or down to the ground
-      if (others.length ? others.every((r) => r.level === level) : road.deck?.closed & (end + 1)) return false;
+      if (others.length ? others.every((r) => r.level === level) : road.deck?.closed & (end + 1)) {
+        road.ends[end] = !others.length;
+        return false;
+      }
       this.addMouth(road, end, end ? { left: right, right: left } : { left, right }, others);
       // The roads on the ground end straight there: round ends would lie on the water under the bridge
       for (const r of others) {
@@ -174,6 +199,8 @@ export class Levels {
     // (a little wider than the floor, so all of its width outside is a mouth)
     const [out, edgeOf, inside] = [-OUTSIDE - 0.1, 0, INSIDE].map((u) => ({ u, left: size(u).left + 0.3, right: size(u).right + 0.3 }));
     mouth.zone = [across(mouth, out, edgeOf), across(mouth, edgeOf, inside)];
+    // No railing of another bridge in front of it
+    mouth.front = across(mouth, { u: -OUTSIDE, left: left - edge, right: right - edge }, { u: 0, left: left - edge, right: right - edge });
     // The ground is always free of buildings and water there
     mouth.apron = across(mouth, { ...wide, u: others.length ? -OUTSIDE - 0.2 : -0.4 }, { ...wide, u: INSIDE });
     // Over the entrance of a tunnel is a wall
@@ -205,6 +232,7 @@ export class Levels {
         mouth.apron = across(mouth, { ...size, u: -OUTSIDE }, { ...size, u: INSIDE });
         mouth.zone = [mouth.apron];
         road.floor.push(mouth.apron);
+        road.top.push(mouth.apron);
         this.push(mouth);
       }
     });
@@ -246,7 +274,9 @@ export class Levels {
         // It belongs to the widest of them
         const { road } = arms.reduce((a, b) => (b.road.width > a.road.width ? b : a));
         road.outline.push(corners(0));
-        road.floor.push(corners(level > 0 ? PARAPET : 0));
+        const floor = corners(level > 0 ? PARAPET : 0);
+        road.floor.push(floor);
+        road.top.push(floor);
       }
     }
   }

@@ -9,7 +9,8 @@
 // Buildings: [style * 16 + levels, ...outline]; courtyards: [building index, ...outline of the hole].
 // Solar panels on roofs: [building index, ...outline].
 // Decks: flat [road, left, right, closed, ...]: for the bridges, how far (dm) the edges of the deck are from the middle
-// of the road; closed: 1 when it starts with a jetty in the water, 2 when it ends with one, 3 both.
+// of the road; closed: 1 when it starts with a jetty in the water, 2 when it ends with one, 3 both; 4 more when it is made
+// of wood.
 // Bridges and tunnels start and end exactly where you change from one level to the other (structures.mjs).
 // Lines rail1 and rail2 are railways on a viaduct at that level.
 // Places (special buildings with an emblem): [kind, x, y, emblem radius, building index or -1, name].
@@ -21,6 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { PLACE_KINDS, placeKind, locatePlaces, pointInRing, ringArea } from './places.mjs';
 import { BUILDING_CORRECTIONS } from './corrections.mjs';
 import { F_BRIDGE, F_TUNNEL, F_PASSAGE, fitStructures, sortTunnels, waterMap, waterUnder } from './structures.mjs';
+import { evenSides, tidyPieces, tidyStreams } from './tidy.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -496,6 +498,7 @@ for (const way of ways.values()) {
     kind, width: Math.round(width * 10), flags, maxspeed, name, ids, reversed: tags.oneway === '-1',
     layer: parseInt(tags.layer, 10) || (flags & F_BRIDGE ? 1 : 0), indoors: indoors > 0,
     sides: (left ? 1 : 0) | (right ? 2 : 0) | (walkLeft ? 4 : 0) | (walkRight ? 8 : 0),
+    wood: tags.surface === 'wood' ? 2 : !tags.surface && ['footway', 'path', 'bridleway', 'steps'].includes(kind) ? 1 : 0,
     laneTags: carKind && !(flags & F_NO_CARS) ? tags : null
   });
 }
@@ -504,7 +507,7 @@ for (const way of ways.values()) {
 
 const lineTypes = table();
 const lines = [];
-const streams = [];
+const canals = [];
 const rails = [];
 for (const way of ways.values()) {
   const tags = way.tags || {};
@@ -516,31 +519,37 @@ for (const way of ways.values()) {
     rails.push({ level, points: wayPoints(way) });
   } else if (['river', 'canal', 'stream', 'ditch', 'drain'].includes(tags.waterway)) {
     const width = parseFloat(tags.width) || { river: 25, canal: 8, stream: 3, ditch: 2, drain: 2 }[tags.waterway];
-    lines.push([lineTypes.id('water'), Math.round(width * 10), ...deltaEncode(simplify(wayPoints(way), 3))]);
-    streams.push({ points: wayPoints(way), width });
+    canals.push({ points: wayPoints(way), width });
   }
 }
+const water = areas.filter((a) => a.type === 'water').map((a) => a.rings);
+const streams = tidyStreams(canals, water);
+for (const { points, width } of streams) lines.push([lineTypes.id('water'), Math.round(width * 10), ...deltaEncode(simplify(points, 3))]);
 
 // ---------- Bridges and tunnels ----------
 
 let newNode = 0;
 const at = (id) => nodes.get(id).xy;
-const water = areas.filter((a) => a.type === 'water').map((a) => a.rings);
 const waterNear = waterMap(water, streams);
 sortTunnels(roadList, at, [...rails.map((r) => r.points), ...streams.map((s) => s.points), ...water.flat()]);
-const fitted = fitStructures(roadList, {
+const fitted = tidyPieces(fitStructures(roadList, {
   at,
   addNode: (x, y) => {
     nodes.set(--newNode, { xy: [x, y] });
     return newNode;
   },
-  rails, outlines: bridgeOutlines, isWater: (x, y) => waterNear([x, y, x, y])(x, y)
+  rails, outlines: bridgeOutlines, waterNear
+}), {
+  at,
+  hasTags: (id) => ['highway', 'crossing'].some((tag) => nodes.get(id).tags?.[tag]),
+  isFixed: (road) => !!road.deck || !!(road.flags & (F_BRIDGE | F_TUNNEL))
 });
+evenSides(fitted, { at, isStreet: (road) => ROAD_KINDS.indexOf(road.kind) <= ROAD_KINDS.indexOf('busway') });
 const roads = [];
 const decks = [];
 for (const r of fitted) {
   if (r.laneTags) addLanes(roads.length, r.laneTags, !!(r.flags & F_ONEWAY), r.reversed);
-  if (r.deck) decks.push(roads.length, Math.round(r.deck.left * 10), Math.round(r.deck.right * 10), r.deck.closed);
+  if (r.deck) decks.push(roads.length, Math.round(r.deck.left * 10), Math.round(r.deck.right * 10), r.deck.closed + (r.deck.wood ? 4 : 0));
   roads.push([kindTable.id(r.kind), r.width, r.flags, r.maxspeed, r.name, r.sides, ...r.ids.map(nodeIdx)]);
 }
 const patches = waterUnder(fitted.filter((r) => r.deck), at, waterNear);

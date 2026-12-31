@@ -9,6 +9,8 @@
 // - A bridge, tunnel or passage under a building is either wide enough for every vehicle, or narrow: then only
 //   bikes and people can use it. Nothing in between, so nothing gets stuck halfway.
 // - A bridge that ends in the water beside the bank goes on to the bank. When there is no bank it is a jetty.
+// - A path that goes over the water without a bridge gets one.
+// - A bridge with nothing under it is an ordinary road, except a boardwalk.
 // - A "tunnel" with nothing but a building above it (a gate, a car park) is a passage at street level.
 //
 // Lengths are in metres, nodes are in decimetres (as in build-map.mjs).
@@ -27,8 +29,17 @@ const LONGER = 8; // metres at most that a viaduct or tunnel gets longer
 const SHORTEST = 1.5; // metres: when less is left of a bridge, there is no bridge to see
 const BANK = 3.5; // metres at most from the end of a bridge to the bank
 const PARAPET = 0.45; // metres from the edge of the road to the edge of the deck
-const DECK_EXTRA = 4; // metres at most that a deck is wider than its road, on each side
+const DECK_EXTRA = 4; // metres at most that a deck is wider than its road, on each side ...
+const SHARED = 9; // ... and when there is another road on that side of the same bridge
 const RAIL_HALF = 2.2;
+const SPAN = 2.5; // metres of water at least that a path needs a bridge for
+const DITCH = 12; // metres at most from a bridge to the water on both sides, when the water under it is missing
+const BOARDWALK = 60; // metres: a wooden path that is longer than this is on purpose
+const DRY_END = 12; // metres at most between the end of a bridge and a junction before the water
+const PATCH = 6; // metres: a piece of a bridge that is shorter has the same surface as the rest
+const F_STONES = 16;
+const WALKS = new Set(['footway', 'path', 'steps', 'bridleway']);
+const PATHS = new Set([...WALKS, 'cycleway']);
 const CONTINUES = -0.7; // dot product of the directions of two roads that go on in each other
 
 const isStructure = (r) => !!(r.flags & (F_BRIDGE | F_TUNNEL));
@@ -107,44 +118,152 @@ export function sortTunnels(roads, at, above) {
 
 /** A bridge under another bridge, such as a path along the bank: in the game that is on the ground, over the water */
 function lowerBridges(bridges) {
+  const lowered = new Set();
   const boxes = new Map(bridges.map((r) => [r, boxOf(r.line)]));
   for (const a of bridges) {
     for (const b of bridges) {
       if (a.layer >= b.layer || a.ids.some((id) => b.ids.includes(id)) || apart(boxes.get(a), boxes.get(b)) || !isCrossed(a.line, b.line)) continue;
       a.flags &= ~F_BRIDGE;
+      lowered.add(a);
       break;
     }
+  }
+  return lowered;
+}
+
+/**
+ * Bridges with nothing under them become ordinary roads: a ramp on the ground, the last part of a viaduct, a bridge that is
+ * part of a road over a dam. (Where only the water is missing, because the ditch stops on both sides of it, it stays)
+ */
+function lowerDry(roads, lowered, { waterNear, rails }) {
+  const uses = new Map();
+  for (const road of roads) for (const id of new Set(road.ids)) (uses.get(id) || uses.set(id, []).get(id)).push(road);
+  const others = [...roads.map((r) => ({ road: r, line: r.line, level: levelOf(r), ids: r.ids })),
+    ...rails.map((r) => ({ line: r.points.map((q) => q.map((v) => v / 10)), level: r.level, ids: [] }))].map((o) => ({ ...o, box: boxOf(o.line) }));
+  const isEmpty = (r) => {
+    const box = boxOf(r.line);
+    const beside = others.filter((o) => o.road !== r && o.level < 1 && !apart(box, o.box, 10) && !o.ids.some((id) => r.ids.includes(id)));
+    if (beside.some((o) => isCrossed(r.line, o.line))) return false;
+    const wet = waterNear(box, DITCH);
+    let [points, within, isWet, isDitch] = [0, 0, false, false];
+    for (let d = 0; d <= r.length; d += 0.5) {
+      const { x, y, dx, dy } = pointAt(r.line, d);
+      points++;
+      if (beside.some((o) => o.road && !o.level && distanceTo(o.line, x, y) < widest(o.road) + 0.3)) within++;
+      isWet ||= wet(x, y);
+      if (isDitch || points % 4 !== 1) continue;
+      const sees = (k) => {
+        for (let v = 1; v <= DITCH; v += 0.5) if (wet(x - dy * v * k, y + dx * v * k)) return true;
+        return false;
+      };
+      isDitch = sees(1) && sees(-1);
+    }
+    return within / points > 0.6 || !(isWet || isDitch);
+  };
+  const empty = new Set(roads.filter((r) => r.flags & F_BRIDGE && isEmpty(r)));
+  const before = empty.size;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const r of empty) {
+      const next = [r.ids[0], r.ids[r.ids.length - 1]].map((id) => uses.get(id).filter((o) => o !== r));
+      const isBridge = (o) => !!(o.flags & F_BRIDGE);
+      if (next.every((list) => list.length && list.every(isBridge))) continue; // in the middle of a longer bridge
+      if (WALKS.has(r.kind) && (r.length > BOARDWALK || next.flat().some(isBridge))) continue;
+      r.flags &= ~F_BRIDGE;
+      lowered.add(r);
+      empty.delete(r);
+      changed = true;
+    }
+  }
+  return before - empty.size;
+}
+
+/** The short pieces of a bridge get the surface of the longest piece next to them */
+function evenSurfaces(bridges, uses) {
+  for (const r of bridges) {
+    if (r.length > PATCH) continue;
+    const [longest] = [r.ids[0], r.ids[r.ids.length - 1]].flatMap((id) => uses.get(id).map((u) => u.road))
+      .filter((o) => o !== r && o.flags & F_BRIDGE && o.length > PATCH).sort((a, b) => b.length - a.length);
+    if (!longest) continue;
+    r.wood = longest.wood;
+    r.flags = (r.flags & ~F_STONES) | (longest.flags & F_STONES);
   }
 }
 
 /**
- * roads: { width (dm), flags, sides, ids, layer, ... } in drawing order; at(id): [x, y] of a node in dm; addNode(x, y):
- * id of a new node; rails: { level, points in dm }, made longer where needed; outlines: of real bridge decks, in dm;
- * isWater(x, y), in metres.
- * Returns the roads, some of them cut in pieces. A bridge has a deck: { left, right: metres from the middle of the road
- * to the edges, closed: 1 when its start is a jetty, 2 its end, 3 both }.
+ * Paths over the water that have no bridge in OpenStreetMap get one. (Streets only when it does have the outline of a
+ * bridge there: the others go over a dam.) Returns the roads, with those cut in pieces
  */
-export function fitStructures(roads, { at, addNode, rails, outlines, isWater }) {
-  const line = (r) => r.ids.map((id) => at(id).map((v) => v / 10));
-  const uses = new Map(); // node -> [{ road, i }]
-  for (const road of roads) {
-    road.line = line(road);
+function bridgeWater(roads, lowered, { at, addNode, waterNear, outlines }) {
+  const STEP = 0.5;
+  const rings = outlines.map((ring) => ring.map(([x, y]) => [x / 10, y / 10]));
+  let count = 0;
+  const out = roads.flatMap((road) => {
+    if (isStructure(road) || road.flags & F_PASSAGE || lowered.has(road)) return [road];
+    const wet = waterNear(boxOf(road.line));
+    const runs = [];
+    for (let d = 0; d <= road.length; d += STEP) {
+      const { x, y } = pointAt(road.line, d);
+      if (!wet(x, y)) continue;
+      const last = runs[runs.length - 1];
+      if (last && d - last.to < 1.2) last.to = d;
+      else runs.push({ from: d, to: d });
+    }
+    const spans = runs.filter(({ from, to }) => {
+      if (to - from < SPAN && to - from < road.length - 1.2) return false;
+      if (PATHS.has(road.kind)) return true;
+      const { x, y } = pointAt(road.line, (from + to) / 2);
+      return to - from >= SPAN && rings.some((ring) => insideRing(ring, x, y));
+    });
+    if (!spans.length) return [road];
+    count += spans.length;
+    const cuts = [];
+    for (const { from, to } of spans) {
+      if (from - STEP > 1) cuts.push({ to: from - STEP, by: null });
+      cuts.push({ to: to + STEP > road.length - 1 ? road.length : to + STEP, by: road });
+    }
+    if (cuts[cuts.length - 1].to < road.length) cuts.push({ to: road.length, by: null });
+    return cutLine(road, cuts, at, addNode).map(({ ids, by }) => {
+      const line = ids.map((id) => at(id).map((v) => v / 10));
+      return { ...road, ids, line, length: lengthOf(line), flags: road.flags | (by ? F_BRIDGE : 0), layer: by ? 1 : road.layer };
+    });
+  });
+  return { roads: out, count };
+}
+
+/**
+ * roads: { width (dm), flags, sides, ids, layer, wood: 2 when its surface is, 1 when that is not known, ... } in drawing order; at(id): [x, y] of a node in dm; addNode(x, y):
+ * id of a new node; rails: { level, points in dm }, made longer where needed; outlines: of real bridge decks, in dm;
+ * waterNear: from waterMap.
+ * Returns the roads, some of them cut in pieces. A bridge has a deck: { left, right: metres from the middle of the road
+ * to the edges, closed: 1 when its start is a jetty, 2 its end, 3 both, wood: is it made of wood? }.
+ */
+export function fitStructures(given, { at, addNode, rails, outlines, waterNear }) {
+  for (const road of given) {
+    road.line = road.ids.map((id) => at(id).map((v) => v / 10));
     road.length = lengthOf(road.line);
-    road.ids.forEach((id, i) => (uses.get(id) || uses.set(id, []).get(id)).push({ road, i }));
   }
+  const lowered = lowerBridges(given.filter((r) => r.flags & F_BRIDGE));
+  const { roads, count: added } = bridgeWater(given, lowered, { at, addNode, waterNear, outlines });
+  const dry = lowerDry(roads, lowered, { waterNear, rails });
+  const isWater = (x, y) => waterNear([x, y, x, y])(x, y);
+  const uses = new Map(); // node -> [{ road, i }]
+  for (const road of roads) road.ids.forEach((id, i) => (uses.get(id) || uses.set(id, []).get(id)).push({ road, i }));
   /** The parts of roads that leave a node, as lines that start there */
   const arms = (id) => uses.get(id).flatMap(({ road, i }) => [
     ...(i < road.ids.length - 1 ? [{ road, p: road.line.slice(i), atStart: i === 0 }] : []),
     ...(i > 0 ? [{ road, p: road.line.slice(0, i + 1).reverse(), atEnd: i === road.ids.length - 1 }] : [])
   ]).map((arm) => ({ ...arm, dir: pointAt(arm.p, Math.min(3, lengthOf(arm.p) / 2)) }));
 
-  lowerBridges(roads.filter((r) => r.flags & F_BRIDGE));
   const structures = roads.filter(isStructure);
   setWidths(roads, structures, uses);
-  const decks = deckWidths(structures.filter((r) => r.flags & F_BRIDGE), outlines);
+  const bridges = structures.filter((r) => r.flags & F_BRIDGE);
+  evenSurfaces(bridges, uses);
+  const decks = deckWidths(bridges, outlines);
 
   // Where each structure starts and ends, in metres from the ends of its road: more than 0 is shorter, less is longer
-  for (const s of structures) s.cut = [0, 1].map((e) => startAt(s, e, arms, decks));
+  for (const s of structures) s.cut = [0, 1].map((e) => Math.max(startAt(s, e, arms, decks), s.flags & F_BRIDGE ? afterJunction(s, e, uses, isWater) : 0));
   let longer = 0;
   const lengthen = (s, e, by) => {
     if (s.cut[e] <= -by) return;
@@ -165,12 +284,16 @@ export function fitStructures(roads, { at, addNode, rails, outlines, isWater }) 
     s.longer = [0, 0];
     for (const o of things) {
       if (o === s || (s.level > 0 ? o.level >= s.level : o.level <= s.level) || apart(s.box, o.box)) continue;
+      // (Where two roads meet they do not cross)
+      const meet = s.road && o.road ? s.road.ids.filter((id) => o.road.ids.includes(id)).map((id) => at(id).map((v) => v / 10)) : [];
       let from = 0;
       for (let i = 1; i < s.line.length; i++) {
         const l = Math.hypot(s.line[i][0] - s.line[i - 1][0], s.line[i][1] - s.line[i - 1][1]);
         for (let j = 1; j < o.line.length; j++) {
           const c = crossing(s.line[i - 1], s.line[i], o.line[j - 1], o.line[j]);
           if (!c) continue;
+          const [x, y] = [0, 1].map((k) => s.line[i - 1][k] + (s.line[i][k] - s.line[i - 1][k]) * c.t);
+          if (meet.some((p) => Math.hypot(p[0] - x, p[1] - y) < 0.2)) continue;
           if (s.road && s.level > 0) over.add(s.road);
           const mid = from + c.t * l;
           const room = (o.half + MARGIN[Math.sign(s.level)] + half * c.cos) / Math.max(0.3, c.sin);
@@ -266,12 +389,12 @@ export function fitStructures(roads, { at, addNode, rails, outlines, isWater }) 
       const s = piece.by;
       const made = { ...plain, ids: piece.ids, flags: s ? flat | (s.flags & (F_BRIDGE | F_TUNNEL | F_VIADUCT)) : flat };
       if (s && s !== road) made.width = Math.max(made.width, Math.min(s.width, made.width + 10));
-      if (s && s.flags & F_BRIDGE) made.deck = { ...decks.get(s), closed: 0 };
+      if (s && s.flags & F_BRIDGE) made.deck = { ...decks.get(s), closed: 0, wood: s.wood > (made.flags & F_VIADUCT ? 1 : 0) };
       out.push(made);
     }
   }
   const jetties = reachBanks(out, { at, addNode, isWater });
-  console.log(`Bridges and tunnels: ${structures.length}, ${shorter} roads cut to fit them, ${longer} ends made longer, ${without} too short to see, ${jetties} jetties`);
+  console.log(`Bridges and tunnels: ${structures.length}, ${shorter} roads cut to fit them, ${longer} ends made longer, ${without} too short to see, ${dry} with nothing under them, ${jetties} jetties, ${added} new ones over water`);
   return out;
 }
 
@@ -354,6 +477,7 @@ function deckWidths(bridges, outlines) {
   const boxes = new Map(bridges.map((r) => [r, boxOf(r.line)]));
   for (const r of bridges) {
     const samples = [[], []];
+    const shared = [[], []]; // where there is another road on the deck
     const ring = rings.filter((o) => !apart(boxes.get(r), o.box));
     const near = ring.length ? bridges.filter((o) => o !== r && !apart(boxes.get(r), boxes.get(o), far)) : [];
     for (let d = Math.min(1, r.length / 3); ring.length && d < r.length; d += 1) {
@@ -368,20 +492,26 @@ function deckWidths(bridges, outlines) {
           const hit = crossing(a, b, on.p[j], on.p[i]);
           if (hit) reach = Math.min(reach, hit.t * far);
         }
-        // Another road on the same bridge: the deck goes on halfway to it
+        // Another road on the same bridge: the deck goes on halfway to it, or up to a path. (They overlap a little: there
+        // is no railing in between)
+        let next = Infinity;
         for (const o of near) {
           for (let i = 1; i < o.line.length; i++) {
             const hit = crossing(a, b, o.line[i - 1], o.line[i]);
-            if (hit) reach = Math.min(reach, (halfWidth(r, side) + hit.t * far - widest(o)) / 2 + 0.3);
+            const free = hit ? hit.t * far - widest(o) : 0;
+            if (hit) next = Math.min(next, PATHS.has(o.kind) ? free + 0.35 : (halfWidth(r, side) + free) / 2 + 0.4);
           }
         }
-        samples[side].push(reach);
+        if (next < reach) shared[side].push(next);
+        samples[side].push(Math.min(reach, next));
       });
     }
     const [left, right] = samples.map((list, side) => {
       const least = halfWidth(r, side) + PARAPET;
-      const most = least + (r.width / 10 <= SLIM_MAX ? PARAPET : DECK_EXTRA); // a narrow bridge has to look narrow
-      return list.length ? Math.max(least, Math.min(most, median(list))) : least;
+      if (!list.length || PATHS.has(r.kind) || r.width / 10 <= SLIM_MAX) return least; // a narrow bridge has to look narrow
+      const middle = median(list);
+      const isShared = shared[side].length > list.length / 2;
+      return Math.max(least, isShared ? Math.min(least + SHARED, middle + 2, Math.max(...shared[side])) : Math.min(least + DECK_EXTRA, middle));
     });
     result.set(r, { left, right });
   }
@@ -464,6 +594,25 @@ function startAt(s, end, arms, decks) {
     if (!others.some((o) => points.some(([x, y]) => distanceTo(o.p, x, y) < widest(o.road)))) break;
   }
   return d;
+}
+
+/** A junction with an ordinary road on the first metres of a bridge, before the water, belongs on the ground: how far that is */
+function afterJunction(s, end, uses, isWater) {
+  const p = end ? [...s.line].reverse() : s.line;
+  const ids = end ? [...s.ids].reverse() : s.ids;
+  let found = 0;
+  let d = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    if (d > DRY_END) break;
+    const others = uses.get(ids[i]).filter((u) => u.road !== s && !isStructure(u.road)).map((u) => u.road);
+    if (others.length) found = d + Math.max(...others.map(widest)) + 0.3;
+  }
+  for (let at = 0; at < found; at += 0.5) {
+    const c = pointAt(p, at);
+    if (isWater(c.x, c.y)) return 0;
+  }
+  return found;
 }
 
 /** A road cut in pieces: cuts are { to, by }, with to in metres from its start. Returns [{ ids, by }] */
