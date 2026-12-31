@@ -42,6 +42,11 @@
 .st-tab[aria-selected="true"] { background: #222244; border-color: #ffd23f; }
 .st-tab:focus-visible, .st-fold summary:focus-visible { outline: 3px solid #ffdd00; outline-offset: 2px; }
 
+.st-tabs.few { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.st-games { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35em; }
+.st-game { min-height: 48px; font-size: 1em; }
+.st-link { display: inline-flex; align-items: center; text-decoration: none; }
+
 .st-body { padding: 0.4em 0 1em; text-align: left; }
 
 .st-hero { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0 0.5em; margin: 0.2em 0 0.5em; }

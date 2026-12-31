@@ -10,6 +10,7 @@
  */
 
 import { cleanExplored, mergeExplored } from './explored.js';
+import { cleanCounts, mergeCounts } from '../stats/counts.js';
 
 const FLAGS = ['license', 'licenseShown', 'hintShown', 'endlessDragons'];
 const MAX_MISSIONS = 100;
@@ -21,28 +22,9 @@ const COUNTERS = {
   runBest: 20000, jumpBest: 2000, putBest: 5000
 };
 const MAX_CATCHES = 100000; // of one dragon
-const MAX_STATS = 400;
 const MAX_SEEN = 1000;
-const MAX_VALUE = 1e10;
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DRAGON_ID = /^[a-z]{1,20}-\d{1,4}$/;
-
-/** The whole numbers from 1 up in an object, sorted by name */
-function cleanNumbers(o) {
-  const out = {};
-  if (!o || typeof o !== 'object') return out;
-  for (const id of Object.keys(o).sort().slice(0, MAX_STATS)) {
-    const v = Math.round(Number(o[id]));
-    if (ID.test(id) && v >= 1) out[id] = Math.min(MAX_VALUE, v);
-  }
-  return out;
-}
-
-function mergeNumbers(a, b, pick) {
-  const out = { ...a };
-  for (const [id, v] of Object.entries(b)) out[id] = id in out ? pick(out[id], v) : v;
-  return cleanNumbers(out);
-}
 
 const cleanIds = (list, max) => [...new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && ID.test(d)))].sort().slice(0, max);
 
@@ -69,8 +51,8 @@ export function cleanProgress(p) {
   out.cars = [...new Set(cars.filter((c) => typeof c === 'string' && ID.test(c)))].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = !!p?.[f];
   for (const [f, max] of Object.entries(COUNTERS)) out[f] = Math.min(max, Math.max(0, Math.round(Number(p?.[f])) || 0));
-  out.stats = cleanNumbers(p?.stats);
-  out.times = cleanNumbers(p?.times);
+  out.stats = cleanCounts(p?.stats);
+  out.times = cleanCounts(p?.times);
   out.seen = cleanIds(p?.seen, MAX_SEEN);
   out.explored = cleanExplored(p?.explored);
   return out;
@@ -90,8 +72,8 @@ export function mergeProgress(a, b) {
   out.cars = [...new Set([...x.cars, ...y.cars])].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = x[f] || y[f];
   for (const f of Object.keys(COUNTERS)) out[f] = Math.max(x[f], y[f]);
-  out.stats = mergeNumbers(x.stats, y.stats, Math.max);
-  out.times = mergeNumbers(x.times, y.times, Math.min);
+  out.stats = mergeCounts(x.stats, y.stats, Math.max);
+  out.times = mergeCounts(x.times, y.times, Math.min);
   out.seen = cleanIds([...x.seen, ...y.seen], MAX_SEEN);
   out.explored = mergeExplored(x.explored, y.explored);
   return out;

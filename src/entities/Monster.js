@@ -97,6 +97,7 @@ export class Monster {
     if (!this.isAlive) return;
     
     this.isAlive = false;
+    this.scene.tally?.count('monsters');
     this.sprite.body.setVelocity(0, 0);
     this.sprite.setTint(0xff0000);
     

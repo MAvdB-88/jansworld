@@ -337,8 +337,8 @@ const tally = new Tally(progress, { keep: () => keeper.keep(), store: storeProgr
 /** Everything you have done and discovered; loaded when you open it */
 async function showStats() {
   try {
-    const { openStats } = await import('../stats/openStats.js');
-    openStats({ progress, map: { picture: minimap, bounds: map.bounds } });
+    const stats = await import('../stats/showStats.js');
+    await stats.showStats({ progress, map: { picture: minimap, bounds: map.bounds } });
   } catch (err) {
     console.warn('Statistics:', err);
     const info = document.querySelector('.license');

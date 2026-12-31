@@ -55,9 +55,11 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   model is `public/goudaracer/face_landmarker.task`. The camera only works over https or on localhost.
 - The books in GoudaRacer's library (`public/goudaracer/books.json`) are made by
   `scripts/goudaracer/build-books.mjs`. Only add texts whose writer and translator both died more than 70 years ago.
-- The statistics screen "Mijn voortgang" (`src/stats/`) opens from the landing page and from GoudaRacer's menu. What it
-  shows of GoudaRacer is counted by `src/goudaracer/tally.js` (`tally.count`, `best`, `time`, `see`) and saved with the
-  progress. A new mission, vehicle, lesson or building: count it with `tally` and show it in
+- The statistics screen "Mijn voortgang" (`src/stats/`) opens from the landing page and from both games, through
+  `showStats.js`. Jan's World is counted by `src/AliensTally.js` (`scene.tally`), saved by `functions/jansworld/api/stats.js`
+  and shown by `aliensStats.js`; its times come from the leaderboard.
+  What it shows of GoudaRacer is counted by `src/goudaracer/tally.js` (`tally.count`, `best`, `time`, `see`) and saved
+  with the progress. A new mission, vehicle, lesson or building: count it with `tally` and show it in
   `src/stats/goudaracerStats.js`. The list of what there is to discover (`src/goudaracer/catalog.json`) is made by
   `node scripts/goudaracer/build-catalog.mjs`: run it after `build-map.mjs` and `build-books.mjs`. The dragon egg
   (`treasure.js`) is a secret: only show it to who has found it.
