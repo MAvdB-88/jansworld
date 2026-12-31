@@ -174,7 +174,7 @@ export class Building {
       const x = ((i % floor.cols) + 0.5) * CELL;
       const y = (Math.floor(i / floor.cols) + 0.5) * CELL;
       if (floor.roomAt(x, y)?.closed) continue; // people do not go there: a pool, the street
-      cells[i] = around.every(([dx, dy]) => !floor.solid(x + dx, y + dy)) ? 1 : 0;
+      if (around.every(([dx, dy]) => !floor.solid(x + dx, y + dy))) cells[i] = floor.roomAt(x, y)?.water ? 2 : 1;
     }
     floor.cells = cells;
     return cells;
@@ -184,9 +184,14 @@ export class Building {
     return Math.floor(y / CELL) * this.floor.cols + Math.floor(x / CELL);
   }
 
-  /** Steps from every cell to the one nearest to (x, y); -1 where you cannot get */
-  distances(x, y) {
-    const cells = this.walkable;
+  /** How fast somebody goes there: slower in the water */
+  paceAt(who) {
+    return this.floor.roomAt(who.x, who.y)?.water ? 0.62 : 1;
+  }
+
+  /** Steps from every cell to the one nearest to (x, y); -1 where you cannot get. dry: not through the water */
+  distances(x, y, dry = false) {
+    const cells = dry ? this.walkable.map((c) => (c === 1 ? 1 : 0)) : this.walkable;
     const { cols } = this.floor;
     const dist = new Int16Array(cells.length).fill(-1);
     let start = -1;

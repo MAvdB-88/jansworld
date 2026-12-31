@@ -14,6 +14,8 @@ import { SPINNERIJ } from '../goudaracer/spinnerij.js';
 import { spinnerijPlan } from '../goudaracer/indoors/spinnerijPlan.js';
 import { CHOCOLATE } from '../goudaracer/chocolate.js';
 import { chocolatePlan } from '../goudaracer/indoors/chocolatePlan.js';
+import { POOL } from '../goudaracer/pool.js';
+import { poolPlan } from '../goudaracer/indoors/poolPlan.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
 import { slug, treasureId } from '../goudaracer/tally.js';
 import { CELL, COLS, ROWS, LEFT, TOP, countCells, hasCell } from '../goudaracer/explored.js';
@@ -26,7 +28,7 @@ const BUILDINGS = [
   { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: schoolPlan() },
   { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: spinnerijPlan() },
   { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
-  { id: 'pool', emoji: '🏊', name: 'Groenhovenbad' },
+  { id: 'pool', emoji: POOL.emoji, name: POOL.name, plan: poolPlan() },
   { id: 'track', emoji: '🏟️', name: 'Atletiekbaan' },
   { id: 'shop', emoji: '🛒', name: 'Supermarkt' },
   { id: 'gamma', emoji: '🔨', name: 'Gamma' },
@@ -222,9 +224,10 @@ export function goudaracerSections(p, map) {
     group('🚀 Raketten bouwen',
       row('🏆', 'Hoogste raket', p.rocketBest ? heightText(p.rocketBest) : 'Nog geen raket', { off: !p.rocketBest }),
       row('🔥', 'Raketten gelanceerd', times(stat('rockets')))),
-    group('🛒 Supermarkt en 🏊 zwembad',
-      row('🥛', 'Boodschappen gevonden', number(stat('groceries'))),
-      row('🛝', 'Van de glijbaan', times(stat('slides'))))
+    group('🏊 In het zwembad',
+      row('🛝', 'Van de glijbaan', times(stat('slides'))), row('🤸', 'Beste sprong van de plank', stat('dive') ? `${number(stat('dive'))} van de 30 punten` : 'Nog niet gesprongen', { off: !stat('dive') }),
+      row('🤿', 'Alle ringen opgedoken', times(stat('rings'))), row('🤽', 'Doelpunten met waterpolo', number(stat('pologoals')))),
+    group('🛒 Supermarkt', row('🥛', 'Boodschappen gevonden', number(stat('groceries'))))
   ];
 
   const discovered = () => {
