@@ -1,8 +1,8 @@
 /**
- * Walking around inside a building, seen from above. The floor plan (school.js, spinnerij.js) has floors with
+ * Walking around inside a building, seen from above. The floor plan (school.js, spinnerij.js, chocolate.js) has floors with
  * rooms along a corridor, and stairs. In every classroom a lesson is going on: walk in and the teacher gets
  * angry and comes after you, until you are caught, you get away, or you reach your own class. In your own class
- * the teacher is happy to see you, and sitting down on your own chair starts the lesson (quiz.js, drums.js).
+ * the teacher is happy to see you, and sitting down on your own chair starts the lesson (quiz.js, drums.js, theatre.js).
  *
  * Teachers find their way with a distance field: how far every bit of floor is from the player.
  */
@@ -46,7 +46,7 @@ function furnish(room, seed) {
     for (const x of [1.2, 4.6, 8]) for (const y of [3.6, 6.6]) room.things.push({ x: room.x + x, y: room.y + y, w: 2, h: 1.2 });
     return;
   }
-  if (room.kind !== 'class' && room.kind !== 'music' && room.kind !== 'drums') return;
+  if (!['class', 'music', 'drums', 'theatre'].includes(room.kind)) return;
   const down = room.side === 'bottom' ? 1 : -1; // the way the children look: at the board, away from the corridor
   const front = down > 0 ? room.y + room.h : room.y;
   room.down = down;
@@ -75,6 +75,18 @@ function furnish(room, seed) {
     room.chair = { x: room.kit.x, y: room.kit.y - down * 1.75 };
     room.things.push({ x: room.kit.x - 1.7, y: room.kit.y - 0.85, w: 3.4, h: 1.7 });
     for (const x of [0.4, 9.9]) room.things.push({ x: room.x + x, y: front - down * 1.4 - 0.6, w: 1.2, h: 1.2, amp: true });
+  }
+  if (room.kind === 'theatre') {
+    // The star in front of the mirror, and a bench for the audience on either side of the door
+    room.chair = { x: room.x + room.w / 2, y: front - down * 3.6 };
+    room.cast = [];
+    for (const x of [1, 7.3]) {
+      room.things.push({ x: room.x + x, y: front - down * 6.9 - 0.35, w: 3.2, h: 0.7, bench: true });
+      for (const i of [0, 1, 2]) {
+        const k = room.cast.length;
+        room.cast.push({ x: room.x + x + 0.6 + i, y: front - down * 6.9, shirt: SHIRTS[k], hair: HAIR[k % HAIR.length], longHair: k % 2 === 0, phase: k * 1.7 });
+      }
+    }
   }
   const home = { x: room.x + room.w / 2, y: front - down * 1.6 };
   room.teacher = { room, home, x: home.x, y: home.y, angle: 0, state: 'teach', time: 0, stride: 0, phase: seed, say: '', sayTime: 0 };
@@ -522,6 +534,7 @@ export class Interior {
     if (r.kind === 'class') this.drawClass(ctx, r);
     else if (r.kind === 'music') this.drawMusic(ctx, r);
     else if (r.kind === 'drums') this.drawDrums(ctx, r);
+    else if (r.kind === 'theatre') this.drawTheatre(ctx, r);
     else if (r.kind === 'store') this.drawStore(ctx, r);
     else if (r.kind === 'library') this.drawLibrary(ctx, r);
     else if (r.kind === 'gym') this.drawGym(ctx, r);
@@ -671,6 +684,53 @@ export class Interior {
     this.drawArrow(ctx, r);
   }
 
+  /** The drama club: a stage with a magic mirror, and the others on benches trying out faces */
+  drawTheatre(ctx, r) {
+    const { chair, down } = r;
+    const front = down > 0 ? r.y + r.h : r.y;
+    const y0 = down > 0 ? front - 5 : front;
+    ctx.fillStyle = '#8a4b2a'; // the stage
+    ctx.fillRect(r.x + 0.6, y0, r.w - 1.2, 5);
+    ctx.fillStyle = 'rgba(42,34,48,0.18)';
+    for (let i = 1; i < 5; i++) ctx.fillRect(r.x + 0.6, y0 + i, r.w - 1.2, 0.06);
+    for (const side of [0, 1]) { // curtains
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i % 2 ? '#a81f35' : '#c92c46';
+        ctx.fillRect(side ? r.x + r.w - 0.4 - i * 0.35 : r.x + 0.05 + i * 0.35, y0, 0.36, 5);
+      }
+    }
+    this.drawBoard(ctx, r);
+    // Lamps along the mirror
+    for (let i = 0; i < 9; i++) disc(ctx, r.x + 1.75 + i, front - down * 1.15, 0.16, Math.floor(this.time * 2 + i) % 2 ? '#ffd23f' : '#fff6d8');
+    const glow = 0.5 + Math.sin(this.time * 4) * 0.25;
+    ctx.beginPath();
+    ctx.arc(chair.x, chair.y, 0.95 + glow * 0.3, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,226,90,${glow})`;
+    ctx.fill();
+    text(ctx, '⭐', chair.x, chair.y, 1.5);
+    for (const o of r.things) {
+      roundRect(ctx, o.x, o.y, o.w, o.h, 0.15);
+      ctx.fillStyle = '#d99a5b';
+      ctx.fill();
+      ctx.lineWidth = 0.08;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+    }
+    const moods = ['😄', '😲', '😢', '😠', '😱', '🥱', '😉'];
+    r.cast.forEach((c, i) => {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.save();
+      ctx.rotate((down * Math.PI) / 2 + Math.sin(this.time * 1.4 + c.phase) * 0.12);
+      ctx.scale(1.7, 1.7);
+      drawWalker(ctx, c);
+      ctx.restore();
+      text(ctx, moods[Math.floor(this.time * 0.4 + i * 1.6) % moods.length], 0, -0.95, 0.75);
+      ctx.restore();
+    });
+    this.drawArrow(ctx, r);
+  }
+
   /** Where the instruments are kept: nobody there to chase you */
   drawStore(ctx, r) {
     const stock = ['🎸', '🎻', '🎺', '🎷', '🥁', '🎹'];
@@ -700,7 +760,7 @@ export class Interior {
       ctx.strokeRect(x, y, w, h);
     };
     for (const o of r.things) shelf(o.x, o.y, o.w, o.h);
-    text(ctx, '📚 Lezen is leuk!', r.x + r.w / 2, r.y + r.h - 0.9, 0.75, INK);
+    text(ctx, r.motto || '📚 Lezen is leuk!', r.x + r.w / 2, r.y + r.h - 0.9, 0.75, INK);
   }
 
   drawGym(ctx, r) {

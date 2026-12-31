@@ -305,6 +305,16 @@
     #drums, #drums canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
     #drums .top-btn { left: calc(env(safe-area-inset-left, 0px) + 10px * var(--u)); }
 
+    /* The magic mirror of the drama club; the canvas draws the video, which stays hidden behind it */
+    #theatre, #theatre canvas, #theatre video { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    #theatre video { opacity: 0; }
+    #theatre .top-btn { left: calc(env(safe-area-inset-left, 0px) + 10px * var(--u)); }
+    .faces { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(8px * var(--m)); }
+    .faces figure { position: relative; margin: 0; }
+    .faces img { display: block; width: calc(92px * var(--m)); border-radius: calc(14px * var(--m)); border: 3px solid #3a2304; }
+    .faces figcaption { position: absolute; right: -4px; bottom: -6px; font-size: calc(28px * var(--m)); }
+    .panel p.private { font-size: calc(15px * var(--m)); opacity: 0.8; margin-bottom: 0; }
+
     /* ---------- Menus ---------- */
     .overlay {
       position: fixed;
@@ -473,6 +483,12 @@
   </div>
 
   <div id="drums" class="hidden">
+    <canvas></canvas>
+    <button class="top-btn" aria-label="Stoppen">✕</button>
+  </div>
+
+  <div id="theatre" class="hidden">
+    <video playsinline muted></video>
     <canvas></canvas>
     <button class="top-btn" aria-label="Stoppen">✕</button>
   </div>

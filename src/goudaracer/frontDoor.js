@@ -1,5 +1,5 @@
 /**
- * The front door of a building you can go into (school.js, pool.js, spinnerij.js), or the gate of the athletics track
+ * The front door of a building you can go into (school.js, pool.js, spinnerij.js, chocolate.js), or the gate of the athletics track
  * (athletics.js), drawn on the map with a bouncing sign above it.
  */
 
