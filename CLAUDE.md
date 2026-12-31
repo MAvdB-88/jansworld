@@ -58,6 +58,14 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   more than 70 years ago.
 - The library reads aloud with the device's own Dutch voice (`readAloud.js`, `speechSynthesis`). `--mute-audio` may not
   silence that voice: test it with a mock `speechSynthesis`.
+- The statistics screen "Mijn voortgang" (`src/stats/`) opens from the landing page and from both games, through
+  `showStats.js`. Jan's World is counted by `src/AliensTally.js` (`scene.tally`), saved by `functions/jansworld/api/stats.js`
+  and shown by `aliensStats.js`; its times come from the leaderboard.
+  What it shows of GoudaRacer is counted by `src/goudaracer/tally.js` (`tally.count`, `best`, `time`, `see`) and saved
+  with the progress. A new mission, vehicle, lesson or building: count it with `tally` and show it in
+  `src/stats/goudaracerStats.js`. The list of what there is to discover (`src/goudaracer/catalog.json`) is made by
+  `node scripts/goudaracer/build-catalog.mjs`: run it after `build-map.mjs` and `build-books.mjs`. The dragon egg
+  (`treasure.js`) is a secret: only show it to who has found it.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`.
 - Logging in and out happens only on the landing page, for all games together. All games share one origin, so

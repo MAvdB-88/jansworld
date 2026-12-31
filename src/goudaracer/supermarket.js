@@ -10,7 +10,7 @@ import { text, plate } from './interior.js';
 
 /** Where the front door is on the map: in the wall along the footpath */
 export const SUPERMARKET = {
-  name: 'Jumbo', emoji: '🛒', sign: '🛒',
+  id: 'shop', name: 'Jumbo', emoji: '🛒', sign: '🛒',
   lat: 52.010494, lon: 4.731489,
   angle: 3.025 // the way you walk out of the door
 };

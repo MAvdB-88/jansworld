@@ -21,6 +21,7 @@ import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, isUnlocked, hasLicenseMissions, starsFor, ownsBike } from './missions.js';
 import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
+import { Tally } from './tally.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
 import { Dragons, KINDS, dragonCount, timesCaught } from './dragons.js';
 import { Treasure } from './treasure.js';
@@ -337,6 +338,19 @@ const keeper = new ProgressKeeper(progress, cloud, () => {
   if (mode === 'menu' && !together.active) showMenu(); // stars or missions earned on another device
 });
 const storeProgress = () => keeper.store();
+const tally = new Tally(progress, { keep: () => keeper.keep(), store: storeProgress }); // for the statistics screen
+
+/** Everything you have done and discovered; loaded when you open it */
+async function showStats() {
+  try {
+    const stats = await import('../stats/showStats.js');
+    await stats.showStats({ progress, map: { picture: minimap, bounds: map.bounds } });
+  } catch (err) {
+    console.warn('Statistics:', err);
+    const info = document.querySelector('.license');
+    if (info) info.textContent = '📊 Je voortgang kon niet laden. Heb je wel internet?';
+  }
+}
 
 let shownDragons = -1;
 /** The dragon counter in the corner (dragons you can still spend); it jumps when it goes up */
@@ -431,6 +445,7 @@ function showMenu() {
       $('hud').classList.remove('hidden');
       rideOn();
     },
+    stats: showStats,
     together: () => together.open(),
     free: () => {
       together.leave();
@@ -464,6 +479,7 @@ function showMenu() {
     ${waiting ? '<button class="btn primary" id="resume">Verder spelen ▶</button>' : ''}
     <div class="license">${license}</div>
     ${dragonBook()}
+    <button class="btn" id="stats"><span class="emoji">📊</span><span class="label">Mijn voortgang</span></button>
     ${cloud.playerName
     ? `<div class="saved-as">☁️ Bewaard als ${cloud.playerName.replace(/[&<>"']/g, '')}</div>`
     : `<a class="btn small" id="login" href="${loginUrl('goudaracer')}">💾 Log in om je voortgang te bewaren</a>`}
@@ -860,6 +876,7 @@ function takeBack() {
   const left = parked;
   parked = null;
   chooseRide(progress, LAMBORGHINI.id);
+  tally.count('takenback');
   storeProgress();
   takeOver(new Vehicle(LAMBORGHINI.type, x, y, angle));
   player.passenger = !!mission?.passenger;
@@ -907,6 +924,7 @@ function shootLasers() {
 }
 
 function treeOnFire() {
+  tally.count('trees');
   sound.flames();
   if (fireTold) return;
   fireTold = true;
@@ -941,6 +959,7 @@ const BOARD_FROM_SKI = 5; // metres from its side
 
 /** From the wheel to the inside */
 function goBelow() {
+  tally.see('in_yacht');
   player.speed = 0;
   leaving = false;
   goInside({ place: { emoji: '🛥️', name: 'Welkom aan boord!' }, interior: yachtInside, bell: sound.shipBell, hello: 'Kijk maar rond, kapitein! De helikopter op het zonnedek brengt je naar een garage.' });
@@ -1005,6 +1024,7 @@ function takeHelicopter() {
   target = { x: toGarage.spot.x, y: toGarage.spot.y, emoji: '🔧', name: toGarage.name };
   takeOver(new Helicopter(x, y, angle));
   sound.takeOff();
+  tally.count('helicopter');
   toast(`🚁 Op naar ${escapeHtml(toGarage.name)}!<small>Volg de gele pijl, en druk daar op LANDEN. Terug naar je jacht vliegen mag ook.</small>`, 5);
 }
 
@@ -1047,15 +1067,20 @@ const yachtEvents = {
   splash: () => sound.splash(),
   kick: () => sound.boing(),
   treat: (icon, name) => {
+    tally.count('treats');
     sound.correct();
     toast(`${icon} Mmm… ${name}!`, 2);
   },
-  sleep: () => sound.snore(),
+  sleep: () => {
+    tally.count('naps');
+    sound.snore();
+  },
   awake: () => {
     sound.chime();
     toast('☀️ Goedemorgen, kapitein!', 2.5);
   },
   film: () => {
+    tally.count('films');
     sound.cheer();
     toast('🎬 De film begint!<small>Loop weg als je genoeg gezien hebt.</small>', 3);
   }
@@ -1072,6 +1097,7 @@ function tellAboutYacht() {
 const biteEvents = {
   eaten: (n) => {
     sound.chomp();
+    tally.count('eaten');
     progress.quizDragons = (progress.quizDragons || 0) + 1; // every car is worth a dragon
     keeper.keep();
     if (n === 1) toast('🦈 Hap! Die auto is op! +1 🐉<small>De bestuurder sprong er net op tijd uit. Voor elke auto die je opeet krijg je een draak!</small>', 4);
@@ -1161,6 +1187,7 @@ const outside = () => mode === 'play' && !inside;
 function goInside(building) {
   const { place, interior, hello, bell } = building;
   building.told = true;
+  if (place.id) tally.see(`in_${place.id}`);
   if (police.active) toast('😅 De politie is je kwijt!', 3);
   else if (hello) toast(`${place.emoji} ${place.name}<small>${hello}</small>`, 5);
   else toastTimer = Math.min(toastTimer, 0.01);
@@ -1191,6 +1218,7 @@ function goOutside() {
 /** What a lesson needs: dragons to earn, and getting up when it is over */
 const lessonDeps = {
   showDialog,
+  tally,
   earn: (n) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
     keeper.keep();
@@ -1210,6 +1238,7 @@ const reading = new Reading($('reading'), { ...lessonDeps, turn: sound.page });
 const shopEvents = {
   found: (item, complete) => {
     sound.correct();
+    tally.count('groceries');
     if (complete) toast('🎉 Je hebt alles!<small>Ga naar de kassa om te betalen.</small>', 4);
     else toast(`👍 Je hebt ${item.name}!`, 1.6);
   },
@@ -1231,13 +1260,17 @@ const insideEvents = (place, startLesson) => ({
     toast(place.chased(room), 2.5);
   },
   caught: () => {
+    tally.count('teachercaught');
     const lost = loseDragons(progress, TEACHER_FINE);
     storeProgress();
     sound.sad();
     const fine = lost ? ` −${lost} ${lost === 1 ? 'draak' : 'draken'}` : '';
     toast(`😡 ${place.teacher} heeft je te pakken!${fine}<small>${lost ? '' : 'Je hebt geen draken om af te pakken. '}${place.way}</small>`, 4, 'police');
   },
-  escaped: () => toast(place.escaped, 2),
+  escaped: () => {
+    tally.count('teacherescaped');
+    toast(place.escaped, 2);
+  },
   welcome: () => {
     sound.chime();
     toast(place.mine, 4);
@@ -1255,7 +1288,9 @@ const insideEvents = (place, startLesson) => ({
 const swimEvents = poolEvents({
   toast,
   sound,
+  tally,
   lose: () => {
+    tally.count('teachercaught');
     const lost = loseDragons(progress, TEACHER_FINE);
     storeProgress();
     return lost;
@@ -1266,6 +1301,7 @@ const swimEvents = poolEvents({
 const athletics = new Athletics({
   canvas,
   progress,
+  tally,
   sound,
   showDialog,
   hold: () => (mode = 'paused'),
@@ -1303,6 +1339,7 @@ function enterGamma() {
   sound.setSiren(false);
   sound.door();
   leaveAlone();
+  tally.see('in_gamma');
   inside = gamma.store;
   gamma.enter(parked);
 }
@@ -1329,6 +1366,7 @@ const gammaGame = {
   reward: (n, metres) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
     progress.rocketBest = Math.max(progress.rocketBest || 0, metres);
+    tally.count('rockets');
     storeProgress();
   }
 };
@@ -1357,6 +1395,7 @@ function flightEvent(name) {
   const metres = () => `${Math.ceil(flightLeft(progress))} m`;
   switch (name) {
     case 'takeoff':
+      tally.count('flights');
       sound.takeOff();
       if (police.active) toast('🛫 Daar kan de politie niet bij!', 2.5);
       break;
@@ -1369,6 +1408,7 @@ function flightEvent(name) {
       toast(`🛬 Je vliegafstand is op!<small>${yourFirst(player)} landt vanzelf.</small>`, 3);
       break;
     case 'roof':
+      tally.count('roofs');
       sound.touchDown();
       toast('🏠 Je staat op het dak!<small>Rij er maar eens vanaf…</small>', 2.5);
       break;
@@ -1377,6 +1417,7 @@ function flightEvent(name) {
       toast('🤸 Van dak naar dak!', 1.5);
       break;
     case 'lift':
+      tally.count('lifts');
       sound.hoist();
       buddy.say('Hup!', 1.5);
       break;
@@ -1665,7 +1706,8 @@ function startDuty(d) {
   buddy.reset(player, false);
   mission = d;
   duty = new (d.team === 'fire' ? FireDuty : PoliceDuty)(d, {
-    map, world: renderer, traffic, routes, sound, toast, done: finishDuty, failed: failDuty
+    map, world: renderer, traffic, routes, sound, toast, done: finishDuty, failed: failDuty,
+    finishedCall: () => tally.count(d.team === 'fire' ? 'fires' : 'crooks')
   });
   duty.next(player);
   routeLine = duty.route;
@@ -1713,6 +1755,7 @@ function finishDuty(stars) {
   endDuty();
   sound.fanfare();
   const d = duty.def;
+  tally.count(`n_${d.id}`);
   const before = dragonCount(progress).total;
   progress.stars[d.id] = Math.max(progress.stars[d.id] || 0, stars);
   progress.quizDragons = (progress.quizDragons || 0) + CALL_REWARD * d.calls.length;
@@ -1913,6 +1956,9 @@ function finishDuo() {
   sound.setSiren(false);
   police.reset();
   sound.fanfare();
+  tally.count('duoraces');
+  if (!together.otherFinished()) tally.count('duowins');
+  storeProgress();
   together.finish(elapsed);
 }
 
@@ -1929,6 +1975,9 @@ function finishSprint() {
   progress.rivalSkill = nextSkill(progress.rivalSkill, won, margin);
   const stars = sprintStars(won, behind);
   const before = dragonCount(progress).total;
+  tally.count(`n_${sp.id}`);
+  if (won) tally.count(`won_${sp.id}`);
+  tally.time(sp.id, elapsed);
   progress.stars[sp.id] = Math.max(progress.stars[sp.id] || 0, stars);
   const earned = dragonCount(progress).total - before;
   storeProgress();
@@ -1962,6 +2011,8 @@ function finishMission() {
   const m = mission;
   const before = dragonCount(progress).total;
   const reward = !!m.reward && !ownsCar(progress, m.reward);
+  tally.count(`n_${m.id}`);
+  tally.time(m.id, total);
   progress.stars[m.id] = Math.max(progress.stars[m.id] || 0, stars);
   const earned = dragonCount(progress).total - before;
   const index = MISSIONS.indexOf(m);
@@ -2201,7 +2252,7 @@ input.bindHoldButton($('bell-btn'), () => {
   }
   if (player?.onFoot) {
     sound.hello();
-    if (mode === 'play') people.greet(player);
+    if (mode === 'play') tally.count('greeted', people.greet(player));
     return;
   }
   if (player?.type === 'dragon') {
@@ -2253,6 +2304,7 @@ function collideWithTraffic(v) {
     // The monster truck drives right over cars and vans (not buses); slowly, it pushes them aside
     if (v.spec.crushes && car.type !== 'bus' && Math.abs(v.speed) > 3) {
       if (touching(v.body(renderer), traffic.body(car)) && traffic.squash(car)) {
+        if (v === player) tally.count('squashed');
         v.bounce = 0.5;
         v.speed *= 0.85;
         sound.boing();
@@ -2275,6 +2327,7 @@ function update(dt) {
 
   if (mode === 'play' || mode === 'paused') together.update(dt, player, renderer, sprint ? playerLeft : 0, mode === 'paused' || !!inside);
   if (mode !== 'play') {
+    if (mode === 'paused' && inside) tally.play(dt); // a lesson or a match
     // The town keeps living behind the menus
     if (mode !== 'paused') {
       traffic.update(dt, player, playerObstacles());
@@ -2283,6 +2336,8 @@ function update(dt) {
     return;
   }
 
+  // Rooms count only in buildings with an id of their own, not on the yacht
+  tally.update(dt, player, inside, inside?.room && inside.building ? { building: inside.building, name: inside.room.name } : null);
   if (inside) {
     inside.update(dt, input.walk());
     return;
@@ -2331,11 +2386,14 @@ function update(dt) {
   else if (player.onFoot || player.spec.wild || duty) rules.walk(player); // on duty, with the siren on, there are no rules
   const offence = !duty && flight.state === 'street' && !player.onFoot && !player.afloat && !player.spec.wild ? rules.update(dt, player) : null;
   if (offence) {
+    tally.count('offences');
     police.offence(player);
     sound.whistle();
     toast(offenceMessage(offence, rules), 3.5, 'police');
   }
   const chase = police.update(dt, player);
+  if (chase === 'caught') tally.count('busted');
+  else if (chase === 'escaped') tally.count('shaken');
   if (chase === 'caught' && sprint) {
     // In a sprint (against Sem or a friend): no penalty seconds, you have to wait while the others ride on
     sound.whistle();
@@ -2387,6 +2445,7 @@ function update(dt) {
     routeLine = flight.state === 'air' ? null : buddy.line;
     if (arrived()) {
       const { name, garage: atGarage } = navigating;
+      tally.count('addresses');
       stopNavigating();
       sound.fanfare();
       buddy.say('We zijn er!', 4);
@@ -2883,6 +2942,7 @@ async function init() {
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
   tiles = new MapTiles(renderer, MAP_URL, minimap, MINI_SCALE);
+  tally.watch(map.places);
   dragons = new Dragons(map, progress);
   treasure = new Treasure(map, progress, dragons.sprites);
   emblems = new Emblems(map);
@@ -2921,6 +2981,7 @@ async function init() {
       mission: 'athletics', join: 'Meedoen met de training! 🏅'
     }
   ];
+  for (const { place, interior } of buildings) interior.building = place.id;
   const home = placePoint(PLACES.home);
   player = newPlayer(chosenRide(progress).type, home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);
@@ -2963,7 +3024,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
   }
 };
 

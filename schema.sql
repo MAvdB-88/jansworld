@@ -45,3 +45,11 @@ CREATE TABLE IF NOT EXISTS goudaracer_progress (
   data TEXT NOT NULL,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- What each player did in Jan's World (counts, as JSON), for the statistics screen.
+-- The API (functions/jansworld/api/stats.js) also creates this table on first use.
+CREATE TABLE IF NOT EXISTS aliens_stats (
+  player_name TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

@@ -315,6 +315,7 @@ export class BossEncounter {
 
   lose() {
     const scene = this.scene;
+    scene.tally?.count('bosslosses');
     this.finishing = true;
     this.clearTimers();
     scene.challengeActive = true;  // Freeze the player
@@ -328,6 +329,7 @@ export class BossEncounter {
 
   win() {
     const scene = this.scene;
+    scene.tally?.count('bosswins');
     this.finishing = true;
     this.clearTimers();
     scene.invulnerable = true;

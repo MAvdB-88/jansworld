@@ -23,6 +23,7 @@ import './ui/noZoom.js';
 import { ProgressManager } from './ProgressManager.js';
 import { loginUrl, reloadWhenPlayerChanged } from './account.js';
 import { JumpInput } from './JumpInput.js';
+import { AliensTally } from './AliensTally.js';
 import { isTouchDevice, setLandscapeOnly } from './ui/dom.js';
 import { CustomLevel } from './editor/CustomLevel.js';
 import { EditorScene } from './editor/EditorScene.js';
@@ -31,6 +32,7 @@ import { addCustomLevelHud, showCustomLevelComplete } from './editor/customPlay.
 
 // Shared ProgressManager instance
 const progressManager = new ProgressManager();
+const tally = new AliensTally(progressManager); // for the statistics screen
 reloadWhenPlayerChanged();
 
 // ---------------------------------------------------------------------------
@@ -201,6 +203,23 @@ class LevelSelectScene extends Phaser.Scene {
     });
     other.on('pointerdown', goToOtherGames);
 
+    // Statistics (bottom right)
+    const stats = addTextButton(this, w - 20 - otherW / 2, h - 20 - otherH / 2, otherW, otherH, '📊 Mijn voortgang', {
+      fontSize: px(22), fill: 0x335588, hover: 0x4477aa
+    });
+    let opening = false;
+    stats.on('pointerdown', async () => {
+      if (opening) return;
+      opening = true;
+      try {
+        tally.keep();
+        await (await import('./stats/showStats.js')).showStats({ game: 'aliens', scene: this });
+      } catch (e) {
+        console.warn('Statistics:', e);
+      }
+      opening = false;
+    });
+
     const fsSize = Math.round(56 * s);
     addFullscreenButton(this, 20 + fsSize / 2, 20 + fsSize / 2, fsSize);
   }
@@ -264,6 +283,7 @@ class GameScene extends Phaser.Scene {
 
     // Attach shared ProgressManager so LeaderboardManager can access it
     this.progressManager = progressManager;
+    this.tally = tally;
 
     // Detect touch devices (phones and tablets, including iPads that report themselves as a Mac)
     this.isMobile = isTouchDevice();
@@ -452,12 +472,15 @@ class GameScene extends Phaser.Scene {
 
     // A self-built level unlocks nothing and has no leaderboard
     if (this.customLevel) {
+      tally.count('customdone');
+      tally.store();
       showCustomLevelComplete(this);
       return;
     }
 
     // Unlock the next level in the player's progress
     progressManager.unlockLevel(this.currentLevel + 1);
+    tally.store();
 
     // Stop timer and show completion UI for this level
     if (this.leaderboardManager) {
@@ -634,6 +657,7 @@ class GameScene extends Phaser.Scene {
 
   update() {
     this.releaseStuckTouchButtons();
+    tally.play(Math.min(0.1, this.game.loop.delta / 1000));
 
     // Update monsters (always, even during challenges)
     for (const monster of this.monsters) {
@@ -697,6 +721,7 @@ class GameScene extends Phaser.Scene {
     // Jump - a press just before landing or just after leaving an edge still counts
     const jumpHeld = this.spaceKey.isDown || this.mobileControls.jump;
     if (this.jumpInput.update(this.player.body, jumpHeld)) {
+      tally.count('jumps');
       this.player.body.setVelocityY(this.jumpVelocity);
       this.player.anims.play('jump', true);
     }
@@ -967,6 +992,7 @@ class GameScene extends Phaser.Scene {
    */
   onChallengeCompleted() {
     this.completedChallenges++;
+    tally.count('stars');
     
     // Check if all challenges are done - spawn key in level
     if (this.completedChallenges >= this.totalChallenges && !this.keySprite && !this.hasKey) {
@@ -1025,6 +1051,7 @@ class GameScene extends Phaser.Scene {
     
     // Give player the key
     this.hasKey = true;
+    tally.count('keys');
     this.updateProgressUI();
     
     // Show obtained message
@@ -1331,6 +1358,7 @@ class GameScene extends Phaser.Scene {
     );
     projectile.create();
     this.projectiles.push(projectile);
+    tally.count('shots');
   }
   
   /**
@@ -1341,6 +1369,7 @@ class GameScene extends Phaser.Scene {
     if (this.bossEncounter.handlePlayerDamage()) return;
     if (this.invulnerable || this.isDying) return;
 
+    tally.count('hits');
     this.playerLives--;
     this.updateHealthUI();
 
@@ -1350,6 +1379,7 @@ class GameScene extends Phaser.Scene {
     if (this.playerLives <= 0) {
       // Game over - freeze the player so no second monster or quiz door can get in the way, then
       // restart the level
+      tally.count('gameovers');
       this.isDying = true;
       this.challengeActive = true;
       this.player.body.setVelocity(0, 0);

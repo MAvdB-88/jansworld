@@ -127,7 +127,7 @@ export function starsFor(hits, strays, total) {
 }
 
 export class DrumLesson {
-  /** deps: showDialog(html, handlers), hideDialog(), earn(dragons), done() when you get up from the kit */
+  /** deps: showDialog(html, handlers), hideDialog(), earn(dragons), tally, done() when you get up from the kit */
   constructor(root, deps) {
     this.deps = deps;
     this.root = root;
@@ -291,6 +291,11 @@ export class DrumLesson {
     const { song, hits, notes, bestRow } = this;
     const stars = starsFor(hits, this.strays, notes.length);
     const earned = DRAGONS[stars];
+    const { tally } = this.deps;
+    tally.count(`n_${song.id}`);
+    tally.count('drumhits', hits);
+    tally.best(`stars_${song.id}`, stars);
+    tally.best('drumrow', bestRow);
     this.close();
     if (earned) {
       this.deps.earn(earned);

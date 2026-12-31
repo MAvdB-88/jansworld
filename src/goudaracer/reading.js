@@ -54,7 +54,7 @@ export function blocksOf(book) {
 }
 
 export class Reading {
-  /** root: the element that fills the screen; deps: showDialog(html, handlers), done() when you get up, turn(): the sound of a page */
+  /** root: the element that fills the screen; deps: showDialog(html, handlers), tally, done() when you get up, turn(): the sound of a page */
   constructor(root, deps) {
     this.root = root;
     this.deps = deps;
@@ -348,7 +348,9 @@ export class Reading {
     const from = this.page;
     const forward = to > from;
     this.deps.turn();
+    this.deps.tally.count('pages');
     this.show(to);
+    if (to + this.step >= this.pages.length) this.deps.tally.see(`book_${this.book.id}`); // the last page
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const sheet = document.createElement('div');
     sheet.className = `sheet ${forward ? 'forward' : 'backward'}`;

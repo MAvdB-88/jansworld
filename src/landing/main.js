@@ -5,6 +5,7 @@ import { openLoginForm } from './loginForm.js';
 import { CloudSave } from '../goudaracer/cloudSave.js';
 import { emptyProgress, loadProgress } from '../goudaracer/missions.js';
 import { ProgressKeeper } from '../goudaracer/progressKeeper.js';
+import { putAwayAliens } from '../AliensTally.js';
 import { sameProgress } from '../goudaracer/progressMerge.js';
 
 /**
@@ -60,6 +61,7 @@ async function logout() {
   const nothingToSave = sameProgress({ ...progress, hintShown: false }, emptyProgress());
   if (nothingToSave || (await keeper.sync())) {
     keeper.reset(); // open GoudaRacer tabs go along with it
+    await putAwayAliens(progressManager);
     localStorage.removeItem('goudaracer.rocket'); // the rocket you were building (gamma.js)
     progressManager.logout();
     refresh();
@@ -87,6 +89,21 @@ function askLogoutAnyway() {
       }))
   );
 }
+
+/** What you have done and discovered in the games, with what was saved in the cloud from another device */
+async function showStats() {
+  const button = document.getElementById('stats');
+  button.disabled = true;
+  try {
+    const stats = await import('../stats/showStats.js');
+    await stats.showStats();
+  } catch (err) {
+    console.warn('Statistics:', err);
+    button.textContent = '📊 Laden lukt niet. Heb je wel internet?';
+  }
+  button.disabled = false;
+}
+document.getElementById('stats').addEventListener('click', showStats);
 
 refresh();
 window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
