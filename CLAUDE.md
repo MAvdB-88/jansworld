@@ -53,6 +53,9 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   MediaPipe, on the device. Never store or send camera pictures, and keep the camera off outside a show. Keep
   `@mediapipe/tasks-vision` pinned at 0.10.21: newer versions (seen in 1.5.0) send usage metrics to Google. The
   model is `public/goudaracer/face_landmarker.task`. The camera only works over https or on localhost.
+- After a refresh GoudaRacer goes on where the player was (`src/goudaracer/resume.js`). Something new that the player can be in
+  the middle of (a mission, a vehicle that needs more than its place, a building) must also be in `snapshot()` and
+  `comeBack()` in `src/goudaracer/main.js`.
 - The books in GoudaRacer's library (`public/goudaracer/books.json`, drawings in `books/`) are made by
   `scripts/goudaracer/build-books.mjs`. Only add texts and drawings whose writer, translator and illustrator all died
   more than 70 years ago.

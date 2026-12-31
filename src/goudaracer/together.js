@@ -56,6 +56,11 @@ export class Together {
     return !!this.client;
   }
 
+  /** The code of the room you are in, or null */
+  get code() {
+    return this.client?.code ?? null;
+  }
+
   get isHost() {
     return !!this.client?.isHost;
   }
