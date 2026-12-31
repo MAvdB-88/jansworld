@@ -11,7 +11,7 @@ const CAR_OK = 1;
 const BIKE_OK = 2;
 const ONEWAY = 4;
 const CONTRAFLOW = 8;
-const LEAVES = 16; // goes over the edge of the map: only for whoever starts or ends on it
+const LEAVES = 16; // goes over the edge of the map: only for whoever starts or ends on it, on this side of the edge
 
 /** Copies the road graph of a GoudaMap into typed arrays (structured-clone friendly) */
 export function buildGraph(map, F) {
@@ -62,7 +62,7 @@ export function buildGraph(map, F) {
     adjEdge[fill[edgeB[i]]] = i;
     adjFwd[fill[edgeB[i]]++] = 0;
   }
-  return { nodeX, nodeY, edgeA, edgeB, edgeLen, edgeFlags, ptsStart, pts, adjStart, adjEdge, adjFwd };
+  return { nodeX, nodeY, edgeA, edgeB, edgeLen, edgeFlags, ptsStart, pts, adjStart, adjEdge, adjFwd, bounds: map.bounds };
 }
 
 function canTravel(flags, fwd, mode) {
@@ -134,19 +134,32 @@ export function createRouter(g) {
 
   const edgePoint = (edge, k) => g.pts[g.ptsStart[edge] + k];
 
-  /** Straight along one edge, from one point on it to another */
-  const alongEdge = (start, end) => {
-    const fwd = end.along >= start.along;
+  /** The bends in an edge on the way from one distance along it to another: [x, y, ...] */
+  const bends = (edge, from, to) => {
     const between = [];
-    const first = g.ptsStart[start.edge];
     let d = 0;
-    for (let k = first; k < g.ptsStart[start.edge + 1]; k += 2) {
-      if (k > first) d += Math.hypot(g.pts[k] - g.pts[k - 2], g.pts[k + 1] - g.pts[k - 1]);
-      if (d > Math.min(start.along, end.along) && d < Math.max(start.along, end.along)) between.push([g.pts[k], g.pts[k + 1]]);
+    for (let k = g.ptsStart[edge] + 2; k < g.ptsStart[edge + 1] - 2; k += 2) {
+      d += Math.hypot(g.pts[k] - g.pts[k - 2], g.pts[k + 1] - g.pts[k - 1]);
+      if (d > Math.min(from, to) && d < Math.max(from, to)) between.push([g.pts[k], g.pts[k + 1]]);
     }
-    if (!fwd) between.reverse();
-    return { points: new Float32Array([start.x, start.y, ...between.flat(), end.x, end.y]), length: Math.abs(end.along - start.along) };
+    if (to < from) between.reverse();
+    return between.flat();
   };
+
+  /** Does an edge stay on the map between a distance along it and its start (0) or end (its length)? */
+  const stays = (edge, along, end) => {
+    if (!(g.edgeFlags[edge] & LEAVES)) return true;
+    const node = end ? g.edgeB[edge] : g.edgeA[edge];
+    const { minX, minY, maxX, maxY } = g.bounds;
+    const line = [...bends(edge, along, end), g.nodeX[node], g.nodeY[node]];
+    return line.every((v, i) => (i % 2 ? v > minY && v < maxY : v > minX && v < maxX));
+  };
+
+  /** Straight along one edge, from one point on it to another */
+  const alongEdge = (start, end) => ({
+    points: new Float32Array([start.x, start.y, ...bends(start.edge, start.along, end.along), end.x, end.y]),
+    length: Math.abs(end.along - start.along)
+  });
 
   return function route(modeName, start, end) {
     const mode = MODE[modeName] ?? 1;
@@ -159,26 +172,29 @@ export function createRouter(g) {
       const dy = g.nodeY[i] - ty;
       return Math.sqrt(dx * dx + dy * dy); // much faster than Math.hypot
     };
-    const seed = (node, cost) => {
+    const seed = (node, cost, fwd) => {
       if (seen[node] === search && dist[node] <= cost) return;
       seen[node] = search;
       dist[node] = cost;
       prevEdge[node] = -1;
+      prevFwd[node] = fwd;
       push(cost + h(node), node);
     };
     const sFlags = g.edgeFlags[start.edge];
     const sLen = g.edgeLen[start.edge];
-    if (canTravel(sFlags, false, mode)) seed(g.edgeA[start.edge], start.along);
-    if (canTravel(sFlags, true, mode)) seed(g.edgeB[start.edge], sLen - start.along);
+    if (canTravel(sFlags, false, mode) && stays(start.edge, start.along, 0)) seed(g.edgeA[start.edge], start.along, 0);
+    if (canTravel(sFlags, true, mode) && stays(start.edge, start.along, sLen)) seed(g.edgeB[start.edge], sLen - start.along, 1);
 
     // Reaching the end point: enter its edge at a (going forward) or at b (going backward)
     const eFlags = g.edgeFlags[end.edge];
-    const goalA = canTravel(eFlags, true, mode) ? g.edgeA[end.edge] : -1;
-    const goalB = canTravel(eFlags, false, mode) ? g.edgeB[end.edge] : -1;
+    const eLen = g.edgeLen[end.edge];
+    const goalA = canTravel(eFlags, true, mode) && stays(end.edge, end.along, 0) ? g.edgeA[end.edge] : -1;
+    const goalB = canTravel(eFlags, false, mode) && stays(end.edge, end.along, eLen) ? g.edgeB[end.edge] : -1;
     const toGoalA = end.along;
-    const toGoalB = g.edgeLen[end.edge] - end.along;
+    const toGoalB = eLen - end.along;
 
     let best = -1;
+    let enter = 0; // where it goes into the end edge: the distance along it
     // On the same edge already, and allowed to go that way: no need to go by way of a junction, unless that is shorter
     const direct = start.edge === end.edge && canTravel(sFlags, end.along >= start.along, mode);
     let bestCost = direct ? Math.abs(end.along - start.along) : Infinity;
@@ -192,10 +208,12 @@ export function createRouter(g) {
       if (node === goalA && d + toGoalA < bestCost) {
         bestCost = d + toGoalA;
         best = node;
+        enter = 0;
       }
       if (node === goalB && d + toGoalB < bestCost) {
         bestCost = d + toGoalB;
         best = node;
+        enter = eLen;
       }
       for (let k = g.adjStart[node]; k < g.adjStart[node + 1]; k++) {
         const edge = g.adjEdge[k];
@@ -224,14 +242,13 @@ export function createRouter(g) {
       steps.push(prevEdge[node], prevFwd[node]);
       node = prevNode[node];
     }
-    let count = 4;
+    const first = [start.x, start.y, ...bends(start.edge, start.along, prevFwd[node] ? sLen : 0), g.nodeX[node], g.nodeY[node]];
+    const last = [...bends(end.edge, enter, end.along), end.x, end.y];
+    let count = first.length + last.length;
     for (let s = 0; s < steps.length; s += 2) count += g.ptsStart[steps[s] + 1] - g.ptsStart[steps[s]];
-    const points = new Float32Array(count + 2);
-    let o = 0;
-    points[o++] = start.x;
-    points[o++] = start.y;
-    points[o++] = g.nodeX[node]; // where the route leaves the start edge
-    points[o++] = g.nodeY[node];
+    const points = new Float32Array(count);
+    points.set(first);
+    let o = first.length;
     for (let s = steps.length - 2; s >= 0; s -= 2) {
       const edge = steps[s];
       const fwd = steps[s + 1] === 1;
@@ -242,8 +259,7 @@ export function createRouter(g) {
         points[o++] = edgePoint(edge, idx * 2 + 1);
       }
     }
-    points[o++] = end.x;
-    points[o++] = end.y;
-    return { points: o === points.length ? points : points.slice(0, o), length: bestCost };
+    points.set(last, o);
+    return { points, length: bestCost };
   };
 }
