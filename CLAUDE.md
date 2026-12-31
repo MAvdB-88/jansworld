@@ -64,6 +64,8 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   they read the session from `localStorage` (`ProgressManager`). A game that wants the player to log in sends
   them to `loginUrl('<game>')` (`src/account.js`); the games it can return to are listed in
   `src/landing/main.js`. Progress that a game keeps on the device must be saved and cleared in `logout` there.
+- After a refresh Jan's World goes on in the same level or in the level builder (`src/levelResume.js`). New progress
+  inside a level must also be in `describeLevel()` and `restoreLevel()` there.
 - A new game gets its own `<name>/index.html`, an entry in `vite.config.js` and a tile on the landing page.
 
 ## Working with several agents at the same time

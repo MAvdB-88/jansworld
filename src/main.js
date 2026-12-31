@@ -27,6 +27,7 @@ import { isTouchDevice, setLandscapeOnly } from './ui/dom.js';
 import { CustomLevel } from './editor/CustomLevel.js';
 import { EditorScene } from './editor/EditorScene.js';
 import { MyLevelsScene } from './editor/MyLevelsScene.js';
+import { keptScene, restoreLevel, watchGame } from './levelResume.js';
 import { addCustomLevelHud, showCustomLevelComplete } from './editor/customPlay.js';
 
 // Shared ProgressManager instance
@@ -43,7 +44,8 @@ class LoginScene extends Phaser.Scene {
 
   create() {
     if (progressManager.isLoggedIn()) {
-      this.scene.start('LevelSelectScene');
+      const kept = keptScene(progressManager); // where you were before a refresh
+      this.scene.start(kept?.scene ?? 'LevelSelectScene', kept?.data);
       return;
     }
     // Logging in happens on the landing page, for all games together. It comes back here afterwards.
@@ -441,6 +443,10 @@ class GameScene extends Phaser.Scene {
     // Initialize leaderboard manager and start timer
     this.leaderboardManager = new LeaderboardManager(this);
     this.leaderboardManager.startTimer();
+
+    // After a refresh: go on where you were
+    const { kept } = this.scene.settings.data ?? {};
+    if (kept) restoreLevel(this, kept);
   }
 
   nextLevel() {
@@ -1506,6 +1512,7 @@ const config = {
 };
 
 const game = new Phaser.Game(config);
+watchGame(game, progressManager);
 
 // Phaser handles the orientation event before the page has its new size, which can leave the
 // canvas sized for the previous orientation. Refresh once the new layout has settled.
