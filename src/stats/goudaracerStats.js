@@ -18,6 +18,7 @@ import { POOL } from '../goudaracer/pool.js';
 import { gammaPlan } from '../goudaracer/indoors/gammaPlan.js';
 import { jumboPlan } from '../goudaracer/indoors/jumboPlan.js';
 import { poolPlan } from '../goudaracer/indoors/poolPlan.js';
+import { GOODS, LIST, owns } from '../goudaracer/alley/goods.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
 import { slug, treasureId } from '../goudaracer/tally.js';
 import { CELL, COLS, ROWS, LEFT, TOP, countCells, hasCell } from '../goudaracer/explored.js';
@@ -31,6 +32,7 @@ const BUILDINGS = [
   { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: spinnerijPlan() },
   { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
   { id: 'pool', emoji: POOL.emoji, name: POOL.name, plan: poolPlan() },
+  { id: 'zonnetje', emoji: '☀️', name: 'Café Het Zonnetje' },
   { id: 'track', emoji: '🏟️', name: 'Atletiekbaan' },
   { id: 'shop', emoji: '🛒', name: 'Jumbo', plan: jumboPlan() },
   { id: 'gamma', emoji: '🔨', name: 'Gamma', plan: gammaPlan() },
@@ -95,7 +97,7 @@ export function goudaracerSections(p, map) {
 
   const travelled = [WALK, ...EARNED, ...CARS,
     { type: 'lelievlet', emoji: '⛵', name: 'Lelievlet' }, { type: 'jetski', emoji: '🌊', name: 'Jetski' },
-    { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }, { type: 'firetruck', emoji: '🚒', name: 'Brandweerauto' },
+    { type: 'greenwheels', emoji: '🚗', name: 'Deelauto' }, { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }, { type: 'firetruck', emoji: '🚒', name: 'Brandweerauto' },
     { type: 'police-car', emoji: '🚓', name: 'Politieauto' }].map((v) => ({ ...v, metres: stat(`m_${v.type}`) }));
 
   const overview = () => {
@@ -117,6 +119,7 @@ export function goudaracerSections(p, map) {
       ['🦈', 'Auto\'s opgegeten', stat('eaten')],
       ['🔥', 'Bomen in brand gestoken', stat('trees')],
       ['🕵️', 'Lamborghini teruggepakt', stat('takenback')],
+      ['🚗', 'Een deelauto gehuurd', stat('rentals')],
       ['🚁', 'Met de helikopter weg van je jacht', stat('helicopter')],
       ['🍦', 'Lekkers gegeten op je jacht', stat('treats')],
       ['😴', 'Geslapen op je jacht', stat('naps')],
@@ -188,7 +191,21 @@ export function goudaracerSections(p, map) {
       things.filter((c) => c.type && !ownsCar(p, c.id)).map((c) => row(c.emoji, c.name, c.earn ? `🔒 ${c.earn}` : `🔒 ${c.price} 🐉`, { off: true })))
   ];
 
+  // The secret street behind café Het Zonnetje: say nothing about it to who has not found it
+  const steeg = () => {
+    if (!p.magic?.includes('letter')) return null;
+    const mine = (kind) => GOODS.filter((g) => g.id.startsWith(`${kind}-`)).map((g) => ({ found: owns(p, g.id), text: g.name }));
+    const things = ['robe', 'owl', 'broom', 'cauldron', 'book'].flatMap(mine);
+    return group('🕯️ De Kaarslichtsteeg',
+      meter('🎒', 'Spullen voor de toverschool', LIST.filter((l) => owns(p, l.id)).length, LIST.length),
+      meter('🛍️', 'Gekocht in de winkels', have(things), things.length), finds(things),
+      row('🪙', 'Dukaten gekregen', number(p.ducatsIn)),
+      row('🛤️', 'Ritten met de molkar', times(stat('cartrides'))),
+      row('⛵', 'Meegevaren met De Goudvonk', times(stat('sails'))));
+  };
+
   const games = () => [
+    steeg(),
     group('📚 Quiz op school',
       row('🧑‍🎓', 'Lessen gedaan', times(stat('lessons'))),
       row('✅', 'Vragen goed', stat('questions') ? `${number(stat('right'))} van ${number(stat('questions'))}` : '0'),

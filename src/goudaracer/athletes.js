@@ -3,7 +3,8 @@
  * the athlete at (0, 0), y down, running to the right.
  *
  * A pose is a set of angles in radians. Legs and arms: 0 hangs straight down, positive swings forward; a knee
- * bends the lower leg back, an elbow bends the lower arm forward. lean tips the body forward.
+ * bends the lower leg back, an elbow bends the lower arm forward. lean tips the body forward, and lift is how high
+ * the pose itself comes off the ground.
  */
 
 const INK = '#2a2230';
@@ -12,6 +13,7 @@ const SHIN = 0.42;
 const TORSO = 0.55;
 const UPPER = 0.29;
 const FORE = 0.27;
+const SOLE = 0.07; // from the ankle to the ground
 
 /** You, in the orange shirt of your bike, and the children you compete with */
 export const ME = { name: 'Jij', me: true, shirt: '#f28c28', shorts: '#2f7bff', hair: '#6b4226', skin: '#f3c9a5', shoe: '#ffffff' };
@@ -21,17 +23,73 @@ export const RIVALS = [
   { name: 'Daan', shirt: '#e8443a', shorts: '#f2f2f2', hair: '#a3522a', skin: '#8d5a3b', shoe: '#46b84f' }
 ];
 
-/** Running; phase is how far they are in their stride, effort 0 (jogging) to 1 (sprinting) */
-export function runPose(phase, effort) {
-  const amp = 0.45 + 0.55 * effort;
-  const hip = (p) => 0.15 + 0.95 * amp * Math.sin(p);
-  const knee = (p) => 0.25 + 1.45 * amp * Math.max(0, Math.cos(p));
-  const other = phase + Math.PI;
-  const swing = Math.sin(phase) * 0.95 * amp;
+// One leg through a stride of two steps: [part of the stride, hip, knee]. At 0 the foot comes down in front, until
+// PUSH_OFF it pushes the ground away, then the heel swings up to the bottom and the knee comes up high in front.
+const PUSH_OFF = 0.24;
+const SPRINT = [[0, 0.5, 0.3], [0.12, 0.2, 0.42], [PUSH_OFF, -0.5, 0.15], [0.38, -0.5, 1.15], [0.54, 0.15, 2.1], [0.68, 1.0, 1.95], [0.79, 1.35, 1.5], [0.9, 1.02, 0.65]];
+const JOG = [[0, 0.38, 0.25], [0.12, 0.13, 0.42], [PUSH_OFF, -0.36, 0.2], [0.38, -0.34, 0.95], [0.54, 0.1, 1.5], [0.68, 0.6, 1.3], [0.79, 0.78, 0.95], [0.9, 0.64, 0.45]];
+
+/** A smooth line through the keys, which go round and round; column 1 is the hip, 2 the knee */
+function along(keys, u, column) {
+  const n = keys.length;
+  const key = (i) => {
+    const round = Math.floor(i / n);
+    const k = keys[i - round * n];
+    return [k[0] + round, k[column]];
+  };
+  let i = n - 1;
+  while (keys[i][0] > u) i--;
+  const [[t0, v0], [t1, v1], [t2, v2], [t3, v3]] = [key(i - 1), key(i), key(i + 1), key(i + 2)];
+  const d = t2 - t1;
+  const k = (u - t1) / d;
+  const m1 = ((v2 - v0) / (t2 - t0)) * d;
+  const m2 = ((v3 - v1) / (t3 - t1)) * d;
+  const kk = k * k;
+  const kkk = kk * k;
+  return (2 * kkk - 3 * kk + 1) * v1 + (kkk - 2 * kk + k) * m1 + (3 * kk - 2 * kkk) * v2 + (kkk - kk) * m2;
+}
+
+function runLeg(u, effort) {
+  const at = (column) => along(JOG, u, column) * (1 - effort) + along(SPRINT, u, column) * effort;
+  return { hip: at(1), knee: Math.max(0, at(2)) };
+}
+
+/** How far under the hip the ankle and the toes of a leg are */
+function reach({ hip, knee }) {
+  const shin = hip - knee;
+  const ankle = Math.cos(hip) * THIGH + Math.cos(shin) * SHIN + SOLE;
+  return { ankle, toes: ankle - Math.sin(shin) * 0.14 };
+}
+
+/** How fast the phase of runPose goes (radians per second) at v m/s: faster means quicker and longer steps */
+export const runRate = (v) => (v * Math.PI * 2) / (2.2 + 0.12 * v);
+
+/**
+ * Running; phase is how far they are in their stride, effort 0 (jogging) to 1 (sprinting). Between two steps both
+ * feet are off the ground: that is what makes it running and not walking. drive (0 to 1) leans into the start.
+ */
+export function runPose(phase, effort, drive = 0) {
+  const u = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
+  const leg1 = runLeg(u, effort);
+  const leg2 = runLeg((u + 0.5) % 1, effort);
+  // The height of the hips: over the foot on the ground, or in an arc from the push-off to the next step
+  const step = u % 0.5;
+  const under = (leg) => Math.max(...Object.values(reach(leg)));
+  let height;
+  if (step <= PUSH_OFF) height = under(u < 0.5 ? leg1 : leg2);
+  else {
+    const k = (step - PUSH_OFF) / (0.5 - PUSH_OFF);
+    height = under(runLeg(PUSH_OFF, effort)) * (1 - k) + under(runLeg(0, effort)) * k + (0.2 + 0.2 * effort) * k * (1 - k);
+  }
+  const lift = Math.max(0, height - Math.max(reach(leg1).ankle, reach(leg2).ankle));
+  // The arms go against the legs: the hand up to the chin in front, the elbow high behind
+  const swing = Math.cos((u - 0.79) * Math.PI * 2);
+  const size = 0.6 + 0.45 * effort;
   return {
-    lean: 0.08 + 0.16 * effort,
-    hip1: hip(phase), knee1: knee(phase), hip2: hip(other), knee2: knee(other),
-    arm1: -swing, elbow1: 1.5, arm2: swing, elbow2: 1.5
+    lean: 0.1 + 0.16 * effort + 0.4 * drive,
+    hip1: leg1.hip, knee1: leg1.knee, hip2: leg2.hip, knee2: leg2.knee,
+    arm1: -0.1 - swing * size, elbow1: 1.65 - 0.35 * swing, arm2: -0.1 + swing * size, elbow2: 1.65 + 0.35 * swing,
+    lift
   };
 }
 
@@ -88,14 +146,14 @@ function skeleton(pose, lift) {
   };
   const leg1 = leg(pose.hip1, pose.knee1);
   const leg2 = leg(pose.hip2, pose.knee2);
-  const low = pose.seat ? pose.seat : Math.max(leg1.foot[1], leg2.foot[1]) + 0.07;
+  const low = pose.seat ? pose.seat : Math.max(leg1.foot[1], leg2.foot[1]) + SOLE;
   const neck = [Math.sin(pose.lean) * TORSO, -Math.cos(pose.lean) * TORSO];
   const shoulder = [neck[0] * 0.88, neck[1] * 0.88];
   const arm = (a, e) => {
     const elbow = go(shoulder, a, UPPER);
     return { elbow, hand: go(elbow, a + e, FORE) };
   };
-  return { leg1, leg2, neck, shoulder, arm1: arm(pose.arm1, pose.elbow1), arm2: arm(pose.arm2, pose.elbow2), y: -low - lift };
+  return { leg1, leg2, neck, shoulder, arm1: arm(pose.arm1, pose.elbow1), arm2: arm(pose.arm2, pose.elbow2), y: -low - lift - (pose.lift || 0) };
 }
 
 /** Where the front hand is, above the ground under the athlete: { x, y } */
@@ -106,13 +164,14 @@ export function handOf(pose, lift = 0) {
 
 export function drawAthlete(ctx, look, pose, { lift = 0, happy = false } = {}) {
   const s = skeleton(pose, lift);
+  const high = lift + (pose.lift || 0);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Shadow
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
   ctx.beginPath();
-  ctx.ellipse(0, 0, Math.max(0.2, 0.42 - lift * 0.12), 0.09, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, Math.max(0.2, 0.42 - high * 0.12), 0.09, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.translate(0, s.y);
 

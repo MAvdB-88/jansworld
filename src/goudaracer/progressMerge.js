@@ -7,6 +7,7 @@
  *
  * What the statistics screen shows (tally.js) is in four fields: stats (counts and records: the highest counts),
  * times (best times: the lowest counts), seen (ids of what was discovered) and explored (parts of the town).
+ * Of the Kaarslichtsteeg (alley/goods.js) everything you own there is kept, and the highest number of dukaten got and spent.
  */
 
 import { cleanExplored, mergeExplored } from './explored.js';
@@ -16,13 +17,14 @@ const FLAGS = ['license', 'licenseShown', 'hintShown', 'endlessDragons'];
 const MAX_MISSIONS = 100;
 const MAX_DRAGONS = 600;
 const MAX_CARS = 20;
-// With their maximum. The last three are records on the athletics track: mm/s, cm and cm
+// With their maximum. The records on the athletics track are in mm/s, cm and cm
 const COUNTERS = {
   flightPacks: 1000, flightUsed: 1000000, quizDragons: 1000000, lostDragons: 1000000, rocketBest: 1e12,
-  runBest: 20000, jumpBest: 2000, putBest: 5000
+  runBest: 20000, jumpBest: 2000, putBest: 5000, ducatsIn: 1000000, ducatsOut: 1000000
 };
 const MAX_CATCHES = 100000; // of one dragon
 const MAX_SEEN = 1000;
+const MAX_MAGIC = 200;
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DRAGON_ID = /^[a-z]{1,20}-\d{1,4}$/;
 
@@ -54,6 +56,7 @@ export function cleanProgress(p) {
   out.stats = cleanCounts(p?.stats);
   out.times = cleanCounts(p?.times);
   out.seen = cleanIds(p?.seen, MAX_SEEN);
+  out.magic = cleanIds(p?.magic, MAX_MAGIC);
   out.explored = cleanExplored(p?.explored);
   return out;
 }
@@ -75,6 +78,7 @@ export function mergeProgress(a, b) {
   out.stats = mergeCounts(x.stats, y.stats, Math.max);
   out.times = mergeCounts(x.times, y.times, Math.min);
   out.seen = cleanIds([...x.seen, ...y.seen], MAX_SEEN);
+  out.magic = cleanIds([...x.magic, ...y.magic], MAX_MAGIC);
   out.explored = mergeExplored(x.explored, y.explored);
   return out;
 }

@@ -10,7 +10,7 @@
  * is better, as progressMerge.js needs), jumpBest and putBest (cm).
  */
 
-import { ME, RIVALS, POSES, drawAthlete, handOf, runPose, cheerPose, mixPose } from './athletes.js';
+import { ME, RIVALS, POSES, drawAthlete, handOf, runPose, runRate, cheerPose, mixPose } from './athletes.js';
 import { Stadium, text } from './stadium.js';
 import { roundRect } from './vehicle.js';
 
@@ -121,9 +121,9 @@ export class RunEvent {
     const slower = shuffle([0, 0.7, 1.5]);
     this.runners = RIVALS.map((look, i) => {
       const time = best + slower[i] + rand(-0.15, 0.15);
-      return { look, x: 0, v: 0, phase: i, lane: i, time: null, wobble: rand(0, 6), full: DISTANCE / (time - RIVAL_START) };
+      return { look, x: 0, v: 0, effort: 0, phase: i, lane: i, time: null, wobble: rand(0, 6), full: DISTANCE / (time - RIVAL_START) };
     });
-    this.me = { look: ME, x: 0, v: 0, phase: 0, lane: 3, time: null };
+    this.me = { look: ME, x: 0, v: 0, effort: 0, phase: 0, lane: 3, time: null };
     this.runners.push(this.me);
     this.state = 'marks';
     this.t = 0; // in this state
@@ -173,7 +173,8 @@ export class RunEvent {
     r.v = v;
     const before = r.x;
     r.x += v * dt;
-    r.phase += v * dt * 1.45;
+    r.phase += runRate(v) * dt;
+    r.effort += (clamp(v / 9) - r.effort) * Math.min(1, dt * 6); // smooth, though every tap is a jump in speed
     if (r.time === null && r.x >= DISTANCE) r.time = this.clock - (v > 0 ? ((r.x - DISTANCE) / (r.x - before)) * dt : 0);
   }
 
@@ -271,7 +272,8 @@ export class RunEvent {
     if (this.state === 'marks') return POSES.marks;
     if (this.state === 'set') return mixPose(POSES.marks, POSES.set, this.t * 5);
     if (r.v < 0.4) return this.state === 'after' && r.time !== null ? cheerPose(time) : POSES.stand;
-    const running = runPose(r.phase, clamp(r.v / 9));
+    // Low out of the start, and up straight in the first seconds
+    const running = runPose(r.phase, r.effort, this.state === 'run' ? clamp(1 - this.t / 1.8) : 0);
     return this.state === 'run' && this.t < 0.35 ? mixPose(POSES.set, running, this.t / 0.35) : running;
   }
 
@@ -474,12 +476,12 @@ export class JumpEvent extends FieldEvent {
     if (this.state === 'run') {
       this.v = Math.min(this.top, this.v + 5.5 * dt);
       this.x += this.v * dt;
-      this.phase += this.v * dt * 1.45;
+      this.phase += runRate(this.v) * dt;
       if (this.x > LINE_GRACE) this.next('foul');
     } else if (this.state === 'foul') {
       this.v = Math.max(0, this.v - 9 * dt);
       this.x += this.v * dt;
-      this.phase += this.v * dt * 1.45;
+      this.phase += runRate(this.v) * dt;
       if (this.t > 0.7) this.score(0);
     } else if (this.state === 'air') {
       const k = Math.min(1, this.t / AIR);
