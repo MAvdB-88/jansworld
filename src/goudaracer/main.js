@@ -9,6 +9,7 @@ import { MapTiles } from './tiles.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Theft } from './theft.js';
+import { CarShare, RENT } from './carShare.js';
 import { Vehicle, onTwoWheels, wrapAngle } from './vehicle.js';
 import { collide, touching } from './crash.js';
 import { Rules, offenceMessage } from './rules.js';
@@ -134,6 +135,7 @@ let tiles;
 let lights;
 let traffic;
 let theft; // steals the Lamborghini when you leave it alone
+let carShare; // the car to rent when you have none with you
 let rules;
 let cameras;
 let police;
@@ -254,6 +256,7 @@ function wordsFor({ type, isBike }) {
   if (type === 'ducati') return { emoji: '🏍️', your: 'je Ducati', free: '🏍️ Vrij motorrijden' };
   if (type === 'dragoncar') return { emoji: '🐲', your: 'je draakauto', free: '🐲 Vrij rijden' };
   if (type === LAMBORGHINI.type) return { emoji: LAMBORGHINI.emoji, your: 'je Lamborghini', free: `${LAMBORGHINI.emoji} Vrij rijden` };
+  if (type === 'greenwheels') return { emoji: '🚗', your: 'je deelauto', free: '🚗 Deelauto' };
   if (type === 'step') return { emoji: '🛴', your: 'je step', free: '🛴 Vrij steppen' };
   if (type === 'scooter') return { emoji: '🛵', your: 'je scooter', free: '🛵 Vrij scooteren' };
   if (type === 'fatbike') return { emoji: '🚴', your: 'je fatbike', free: '🚴 Vrij fatbiken' };
@@ -751,8 +754,10 @@ const travel = () => {
 
 const STEP_IN = 3.2; // metres from the side of your vehicle
 
+const withinStep = (v) => Math.hypot(v.x - player.x, v.y - player.y) < STEP_IN + v.spec.length / 2;
+
 /** Is your parked vehicle within reach? */
-const canStepIn = () => !!parked && (parked.inReach ? parked.inReach(player) : Math.hypot(parked.x - player.x, parked.y - player.y) < STEP_IN + parked.spec.length / 2);
+const canStepIn = () => !!parked && (parked.inReach ? parked.inReach(player) : withinStep(parked));
 
 let wasAfloat = false;
 let sailingTold = false;
@@ -784,8 +789,10 @@ function stepAction() {
   if (building) return { icon: building.place.emoji, label: building.place.enter || 'NAAR BINNEN', run: () => goInside(building) };
   const atGamma = player.onFoot && !mission && gamma.action(player, enterGamma);
   if (atGamma) return atGamma;
+  if (player.onFoot && carShare.car && withinStep(carShare.car)) return { icon: '🚗', label: `HUUR ${RENT} 🐉`, run: rentCar }; // before the yacht: that is within reach from further away
   if (player.onFoot && canStepIn()) return { icon: wordsFor(parked).emoji, label: parked.type === 'yacht' ? 'AAN BOORD' : parked.twoWheeled ? 'OPSTAPPEN' : 'INSTAPPEN', run: stepIn };
-  if (player.onFoot) return anchored?.inReach(player) ? { icon: '🛥️', label: 'AAN BOORD', run: boardAnchored } : null;
+  if (player.onFoot && anchored?.inReach(player)) return { icon: '🛥️', label: 'AAN BOORD', run: boardAnchored };
+  if (player.onFoot) return null;
   if (sprint || flight.state !== 'street') return null;
   return { icon: '🚶', label: player.twoWheeled ? 'AFSTAPPEN' : 'UITSTAPPEN', run: () => (leaving = true) };
 }
@@ -858,7 +865,7 @@ function tellAboutTheft() {
   if (!theft.news) return;
   theft.news = false;
   sound.alarm();
-  toast('🚨 Je Lamborghini is gestolen!<small>Zoek de dief 🕵️ op het kaartje. Haal een ander voertuig bij een garage, zet het voor de Lamborghini en pak hem terug. Of koop daar een nieuwe!</small>', 7);
+  toast('🚨 Je Lamborghini is gestolen!<small>Zoek de dief 🕵️ op het kaartje. Huur een rode deelauto of haal iets bij een garage, zet het voor de Lamborghini en pak hem terug. Of koop daar een nieuwe!</small>', 7);
 }
 
 function updateTheft(dt) {
@@ -885,7 +892,43 @@ function takeBack() {
   player.passenger = !!mission?.passenger;
   if (mission) $('mission-label').textContent = missionLabel(mission);
   sound.fanfare();
-  toast(`🎉 Je hebt je Lamborghini terug!<small>De dief rent hard weg.${left ? ` ${yourFirst(left)} staat weer in de garage.` : ''}</small>`, 4);
+  toast(`🎉 Je hebt je Lamborghini terug!<small>De dief rent hard weg.${!left ? '' : left.type === 'greenwheels' ? ' Je deelauto is weer ingeleverd.' : ` ${yourFirst(left)} staat weer in de garage.`}</small>`, 4);
+}
+
+// ---------- The share car ----------
+
+const LEFT_BEHIND = 150; // metres from your parked vehicle: too far to walk back
+
+/** On foot, without a vehicle to drive on with? Only with a licence, and where you may choose a car yourself */
+const stranded = () => player.onFoot && !!progress.license && !sprint && !garage && (!mission || mission.vehicle === 'car')
+  && (!parked || !!parked.spec.boat || Math.hypot(parked.x - player.x, parked.y - player.y) > LEFT_BEHIND);
+
+function updateCarShare(dt) {
+  if (flight.state !== 'street') return; // hanging under the drone
+  carShare.update(dt, player, stranded());
+  if (!carShare.car || carShare.told || toastTimer > 0) return;
+  carShare.told = true;
+  toast(`🚗 Er staat een deelauto in de buurt!<small>Loop naar de rode auto 🚗. Huren kost ${RENT} draken.</small>`, 5);
+}
+
+function rentCar() {
+  const short = RENT - wallet(progress);
+  if (short > 0) {
+    sound.beep();
+    toast(`🔒 Huren kost ${RENT} draken.<small>Je hebt er nog ${short} nodig. Zoek ze op de kaart!</small>`, 3);
+    return;
+  }
+  loseDragons(progress, RENT);
+  tally.count('rentals');
+  storeProgress();
+  if (parked?.type === 'yacht') { // it waits for you, as when you take the jet ski
+    anchored = parked;
+    anchored.empty = false;
+  }
+  parked = carShare.take();
+  stepIn();
+  player.passenger = !!mission?.passenger;
+  toast(`🚗 Gehuurd voor ${RENT} draken!<small>Je hebt nog 🐉 ${walletText(progress)}. Goede reis!</small>`, 3);
 }
 
 // ---------- The guitar car and the transformer ----------
@@ -1395,8 +1438,11 @@ function magicButton(which) {
 input.bindHoldButton($('spell-btn'), () => magicButton('wandButton'));
 input.bindHoldButton($('broom-btn'), () => magicButton('broomButton'));
 
+/** What stands along the street: your parked vehicle, and the car you can rent */
+const standing = () => [parked, carShare.car].filter((v) => v && !v.spec.boat);
+
 /** A parked vehicle for crash.collide: it does not give way to someone walking */
-const parkedBody = () => ({ ...parked.body(renderer), mass: 1e9, move: () => false, push: () => {} });
+const parkedBody = (v) => ({ ...v.body(renderer), mass: 1e9, move: () => false, push: () => {} });
 
 /** Puts the player on the nearest road, for when you landed somewhere without a way out */
 function backToRoad() {
@@ -1656,6 +1702,7 @@ function start(m, vehicleType, fromPlace = null, quiet = false) {
   cam.y = player.y;
   traffic.reset();
   theft.reset();
+  carShare.reset();
   rockWaves.reset();
   bites.reset();
   people.reset();
@@ -1872,6 +1919,7 @@ function putIn(vehicle) {
   cam.y = player.y;
   rotation.snap(player);
   traffic.reset();
+  carShare.reset();
   people.reset();
   police.reset();
   rules.reset();
@@ -2325,7 +2373,7 @@ const onStreet = () => player.z < 2 && !player.afloat && !player.spec.hovers;
 function playerObstacles() {
   const list = [];
   if (onStreet()) list.push({ x: player.x, y: player.y, angle: player.angle, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
-  if (parked && !parked.spec.boat) list.push({ x: parked.x, y: parked.y, angle: parked.angle, length: parked.spec.length, halfWidth: parked.spec.width / 2 });
+  for (const v of standing()) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
   for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
   if (mode === 'play') for (const v of together.onStreet) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
   for (const v of duty?.vehicles || []) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
@@ -2339,7 +2387,7 @@ function movers() {
   const add = (x, y, angle, speed, slideX, slideY, length, width) => list.push({
     x, y, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
   });
-  if (parked && !parked.spec.boat) add(parked.x, parked.y, parked.angle, 0, 0, 0, parked.spec.length, parked.spec.width);
+  for (const v of standing()) add(v.x, v.y, v.angle, 0, 0, 0, v.spec.length, v.spec.width);
   if (onStreet() && !player.onFoot) add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
   for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
   for (const v of duty?.vehicles || []) add(v.x, v.y, v.angle, v.speed, v.slideX, v.slideY, v.spec.length, v.spec.width);
@@ -2419,7 +2467,7 @@ function update(dt) {
       collide({ ...v.body(renderer), move: () => false, push: () => {} }, traffic.body(car));
     }
   }
-  if (parked && !parked.spec.boat) collide(player.body(renderer), parkedBody());
+  for (const v of standing()) collide(player.body(renderer), parkedBody(v));
   for (const yacht of [parked, anchored]) yacht?.settle?.(dt); // a soft hull wobbles on
   if (flyHome && !flyHome.update(dt)) flyHome = null;
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
@@ -2430,6 +2478,7 @@ function update(dt) {
   traffic.update(dt, player, playerObstacles());
   people.update(dt, player, movers());
   updateTheft(dt);
+  updateCarShare(dt);
 
   // No traffic rules in the air, on roofs or on the water
   if (flight.state !== 'street' || player.afloat) rules.leaveRoad();
@@ -2583,8 +2632,13 @@ function drawRouteOnRoad(view) {
 
 /** Drawn in HUD units: the context is scaled by `ui` */
 function drawTargetArrow(scale) {
-  if (!target || (navigating && !flight.flying)) return; // on the road you follow the drone
-  const [px, py] = rotation.toScreen(target.x, target.y, width, height, cam, scale);
+  if (target && !(navigating && !flight.flying)) drawArrowTo(target, scale); // on the road you follow the drone
+  if (carShare.car) drawArrowTo({ x: carShare.car.x, y: carShare.car.y, emoji: '🚗' }, scale);
+}
+
+/** An arrow at the edge of the screen to a place ({ x, y, emoji }) that is not in view */
+function drawArrowTo(to, scale) {
+  const [px, py] = rotation.toScreen(to.x, to.y, width, height, cam, scale);
   const sx = px / ui;
   const sy = py / ui;
   const w = width / ui;
@@ -2612,13 +2666,13 @@ function drawTargetArrow(scale) {
   ctx.strokeStyle = '#3a2304';
   ctx.stroke();
   ctx.restore();
-  const dist = Math.hypot(target.x - player.x, target.y - player.y);
+  const dist = Math.hypot(to.x - player.x, to.y - player.y);
   ctx.font = 'bold 18px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-  const label = `${target.emoji} ${dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist / 10) * 10 + ' m'}`;
+  const label = `${to.emoji} ${dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist / 10) * 10 + ' m'}`;
   const lx = x - Math.cos(a) * 46;
   const ly = y - Math.sin(a) * 46;
   ctx.strokeText(label, lx, ly);
@@ -2687,6 +2741,7 @@ function drawMinimap() {
     ctx.strokeStyle = '#fff';
     ctx.stroke();
   }
+  carShare.drawOnMinimap(ctx, toMini, time);
   theft.drawOnMinimap(ctx, toMini, cx, cy, MINI_RADIUS, time);
   if (Math.floor(time * 4) % 2 === 0) {
     for (const u of police.units) {
@@ -2796,6 +2851,7 @@ function draw(dt) {
   if (playing) together.draw(ctx, time, rotation.angle, flight);
   anchored?.draw(ctx, time);
   parked?.draw(ctx, time);
+  carShare.draw(ctx, time, rotation.angle);
   flight.drawUnder(ctx);
   rockWaves.draw(ctx, rotation.angle);
   lasers.drawBeams(ctx);
@@ -3106,6 +3162,7 @@ async function init() {
   lights = new TrafficLights(map);
   traffic = new Traffic(map, lights, renderer);
   theft = new Theft(progress, traffic);
+  carShare = new CarShare(map, renderer, traffic);
   rockWaves = new RockWaves(traffic);
   lasers = new Lasers(renderer);
   dragonFire = new DragonFire(lasers, treeOnFire);
@@ -3215,7 +3272,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, magic, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, carShare, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, magic, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
   }
 };
 
