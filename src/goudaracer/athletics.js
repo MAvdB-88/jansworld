@@ -18,7 +18,7 @@ const INK = '#2a2230';
 
 /** Where you go in on the map: at the end of the track near the cycle path, the shortest walk from the road */
 export const TRACK = {
-  name: 'Atletiekbaan AV Gouda', emoji: '🏃', the: 'de atletiekbaan', gate: 'de poort', sign: '🏟️', enter: 'NAAR DE BAAN',
+  id: 'track', name: 'Atletiekbaan AV Gouda', emoji: '🏃', the: 'de atletiekbaan', gate: 'de poort', sign: '🏟️', enter: 'NAAR DE BAAN',
   lat: 52.0268021, lon: 4.6873464,
   angle: 0.42 // the way you walk out
 };
@@ -870,7 +870,7 @@ export function rank(results) {
 
 export class Athletics {
   /**
-   * deps: canvas, progress, sound, showDialog(html, handlers), play() closes the dialog and goes on, hold() stops the
+   * deps: canvas, progress, tally, sound, showDialog(html, handlers), play() closes the dialog and goes on, hold() stops the
    * game for a dialog, playing(): are you on the track and is the game going?, earn(dragons), save(), exit(), menu()
    */
   constructor(deps) {
@@ -989,6 +989,8 @@ export class Athletics {
       record = saved > (progress[kind.record] || 0);
       if (record) progress[kind.record] = saved;
     }
+    this.deps.tally.count(`n_${kind.id}`);
+    if (prize) this.deps.tally.count(['gold', 'silver', 'bronze'][place]);
     if (prize) this.deps.earn(prize);
     this.deps.save();
     if (place === 0) sound.fanfare();

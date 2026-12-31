@@ -76,7 +76,8 @@ const starsForSpare = (share) => (share >= 0.45 ? 3 : share >= 0.22 ? 2 : 1);
 
 /**
  * The part that both kinds of missions share: one call after the other, each with a clock for the way there and one for the
- * job itself. game: { map, world (the MapRenderer), traffic, routes, sound, toast(html, seconds), done(stars), failed(text) }.
+ * job itself. game: { map, world (the MapRenderer), traffic, routes, sound, toast(html, seconds), finishedCall(), done(stars),
+ * failed(text) }.
  * A subclass has begin(player), which prepares the call this.call and sets the first clock, and step(dt, player); and
  * keptCall and goOnCall(kept) for the call as plain data and back.
  */
@@ -137,6 +138,7 @@ export class Duty {
   /** This call is finished; on to the next one after a moment */
   finishCall() {
     this.stopClock();
+    this.game.finishedCall();
     this.target = null;
     this.siren = false;
     this.wait = 3;

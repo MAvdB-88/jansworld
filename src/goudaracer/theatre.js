@@ -48,7 +48,7 @@ function trouble(err) {
 }
 
 export class DramaClub {
-  /** deps: showDialog(html, handlers), hideDialog(), earn(dragons), done() when you step off the stage */
+  /** deps: showDialog(html, handlers), hideDialog(), earn(dragons), tally, done() when you step off the stage */
   constructor(root, deps) {
     this.deps = deps;
     this.root = root;
@@ -190,6 +190,7 @@ export class DramaClub {
 
   bravo() {
     this.done++;
+    this.deps.tally.see(`role_${this.emotion.id}`);
     this.photos.push({ emotion: this.emotion, src: this.photo() });
     Object.assign(this, { phase: 'bravo', time: 0 });
     sound.correct(); // you also hear it with your eyes closed
@@ -219,6 +220,8 @@ export class DramaClub {
     const { done, photos } = this;
     const stars = starsFor(done);
     const earned = DRAGONS[stars];
+    this.deps.tally.count('shows');
+    this.deps.tally.best('stars_show', stars);
     this.close();
     if (earned) {
       this.deps.earn(earned);

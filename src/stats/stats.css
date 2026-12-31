@@ -1,0 +1,101 @@
+/* The statistics screen "Mijn voortgang" (openStats.js) */
+
+.st-card {
+  width: min(100%, 46em);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.st-card .ui-title { font-size: 1.7em; margin: 0.1em 0 0.3em; }
+.st-emoji { font-size: 1.25em; line-height: 1; }
+
+.st-bar {
+  position: sticky;
+  top: calc(-1 * max(12px, env(safe-area-inset-top, 0px)));
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35em;
+  margin: 0 -0.5em;
+  padding: 0.5em;
+  background: #333366;
+}
+.st-bar > .ui-btn { flex: none; padding: 0; }
+.st-tabs { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.35em; }
+.st-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0.35em 0.1em;
+  font: inherit;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #ffffff;
+  background: #444477;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.st-tab[aria-selected="true"] { background: #222244; border-color: #ffd23f; }
+.st-tab:focus-visible, .st-fold summary:focus-visible { outline: 3px solid #ffdd00; outline-offset: 2px; }
+
+.st-tabs.few { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.st-games { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35em; }
+.st-game { min-height: 48px; font-size: 1em; }
+.st-link { display: inline-flex; align-items: center; text-decoration: none; }
+
+.st-body { padding: 0.4em 0 1em; text-align: left; }
+
+.st-hero { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 0 0.5em; margin: 0.2em 0 0.5em; }
+.st-hero b { font-size: 3.2em; line-height: 1.1; color: #ffffff; }
+.st-hero span { font-size: 1.15em; font-weight: 700; color: #ccccee; }
+
+.st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.2em, 1fr)); gap: 0.5em; margin: 0.4em 0; }
+.st-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15em;
+  padding: 0.6em 0.4em;
+  text-align: center;
+  background: #222244;
+  border-radius: 12px;
+}
+.st-tile b { font-size: 1.3em; line-height: 1.15; }
+.st-tile span:last-child { font-size: 0.8em; color: #ccccee; }
+
+.st-group { margin-top: 0.9em; padding: 0.6em 0.8em 0.7em; background: #2a2a55; border-radius: 12px; }
+.st-group h2 { margin: 0 0 0.35em; font-size: 1.1em; line-height: 1.3; }
+.st-group .st-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.st-row, .st-meter { display: grid; grid-template-columns: 1.8em minmax(0, 1fr) auto; align-items: center; gap: 0.1em 0.4em; padding: 0.4em 0; }
+.st-row + .st-row { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.st-label { overflow-wrap: anywhere; }
+.st-label small { display: block; font-size: 0.78em; color: #ccccee; }
+.st-value { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.st-row.off .st-emoji { filter: grayscale(1); opacity: 0.6; }
+.st-row.off .st-label, .st-row.off .st-value { color: #b9b9d8; }
+
+.st-track { grid-column: 2 / -1; height: 0.5em; background: #171733; border-radius: 4px; overflow: hidden; }
+.st-fill { height: 100%; background: #ffd23f; border-radius: 0 4px 4px 0; }
+
+.st-chips { display: flex; flex-wrap: wrap; gap: 0.35em; padding: 0.3em 0 0.5em; }
+.st-chip { padding: 0.2em 0.65em; font-size: 0.85em; background: #4a4a8c; border-radius: 999px; }
+.st-chip.off { background: none; color: #ccccee; box-shadow: inset 0 0 0 1px #6b6ba5; }
+
+.st-fold summary { min-height: 44px; list-style: none; cursor: pointer; touch-action: manipulation; }
+.st-fold summary::-webkit-details-marker { display: none; }
+.st-fold .st-label::after { content: " ▸"; color: #ccccee; }
+.st-fold[open] .st-label::after { content: " ▾"; }
+.st-fold .st-chips { padding-left: 2.2em; }
+
+.st-map { display: block; width: 100%; height: auto; border-radius: 8px; }
+.st-note { margin: 0.5em 0 0.2em; font-size: 0.85em; color: #ccccee; }
+
+@media (max-width: 560px) {
+  .st-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .st-tab { min-height: 48px; }
+}

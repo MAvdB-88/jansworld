@@ -184,7 +184,7 @@ export function makeLesson() {
 export class Quiz {
   /**
    * deps: showDialog(html, handlers), earn(dragons) for every right answer, done() when the lesson is over or
-   * you get up, sound: { right, wrong, win }
+   * you get up, tally counts it for the statistics, sound: { right, wrong, win }
    */
   constructor(deps) {
     this.deps = deps;
@@ -229,7 +229,9 @@ export class Quiz {
   answer(i) {
     const good = i === this.questions[this.at].right;
     this.results.push(good);
+    this.deps.tally.count('questions');
     if (good) {
+      this.deps.tally.count('right');
       this.earned += PER_ANSWER;
       this.deps.earn(PER_ANSWER);
       this.deps.sound.right();
@@ -247,7 +249,9 @@ export class Quiz {
     }
     const good = this.results.filter(Boolean).length;
     const all = good === this.questions.length;
+    this.deps.tally.count('lessons');
     if (all) {
+      this.deps.tally.count('perfect');
       this.earned += BONUS;
       this.deps.earn(BONUS);
     }

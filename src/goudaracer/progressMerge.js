@@ -4,7 +4,13 @@
  * are kept; of everything that is counted (flight distance bought and flown, dragons won in lessons and lost
  * to an angry teacher or a thief, how often each dragon was caught) the highest count of either. (What you ride on is not merged: that stays on each device.) Used by the browser and
  * by the API (functions/jansworld/api/goudaracer/progress.js), so it must not touch browser objects.
+ *
+ * What the statistics screen shows (tally.js) is in four fields: stats (counts and records: the highest counts),
+ * times (best times: the lowest counts), seen (ids of what was discovered) and explored (parts of the town).
  */
+
+import { cleanExplored, mergeExplored } from './explored.js';
+import { cleanCounts, mergeCounts } from '../stats/counts.js';
 
 const FLAGS = ['license', 'licenseShown', 'hintShown', 'endlessDragons'];
 const MAX_MISSIONS = 100;
@@ -16,8 +22,11 @@ const COUNTERS = {
   runBest: 20000, jumpBest: 2000, putBest: 5000
 };
 const MAX_CATCHES = 100000; // of one dragon
+const MAX_SEEN = 1000;
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DRAGON_ID = /^[a-z]{1,20}-\d{1,4}$/;
+
+const cleanIds = (list, max) => [...new Set((Array.isArray(list) ? list : []).filter((d) => typeof d === 'string' && ID.test(d)))].sort().slice(0, max);
 
 /** Turns anything into valid progress: unknown fields dropped, stars 1 to 3 */
 export function cleanProgress(p) {
@@ -42,6 +51,10 @@ export function cleanProgress(p) {
   out.cars = [...new Set(cars.filter((c) => typeof c === 'string' && ID.test(c)))].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = !!p?.[f];
   for (const [f, max] of Object.entries(COUNTERS)) out[f] = Math.min(max, Math.max(0, Math.round(Number(p?.[f])) || 0));
+  out.stats = cleanCounts(p?.stats);
+  out.times = cleanCounts(p?.times);
+  out.seen = cleanIds(p?.seen, MAX_SEEN);
+  out.explored = cleanExplored(p?.explored);
   return out;
 }
 
@@ -59,6 +72,10 @@ export function mergeProgress(a, b) {
   out.cars = [...new Set([...x.cars, ...y.cars])].sort().slice(0, MAX_CARS);
   for (const f of FLAGS) out[f] = x[f] || y[f];
   for (const f of Object.keys(COUNTERS)) out[f] = Math.max(x[f], y[f]);
+  out.stats = mergeCounts(x.stats, y.stats, Math.max);
+  out.times = mergeCounts(x.times, y.times, Math.min);
+  out.seen = cleanIds([...x.seen, ...y.seen], MAX_SEEN);
+  out.explored = mergeExplored(x.explored, y.explored);
   return out;
 }
 

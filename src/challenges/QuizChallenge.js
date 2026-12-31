@@ -71,6 +71,10 @@ export class QuizChallenge extends Challenge {
     const questionsToShow = this.isRetryRound ? this.incorrectQuestions : this.questions;
     const question = questionsToShow[this.currentQuestionIndex];
     const isCorrect = question.checkAnswer(answer);
+    if (!this.isRetryRound) {
+      this.scene.tally?.count('questions');
+      if (isCorrect) this.scene.tally?.count('right');
+    }
     
     if (!isCorrect && !this.isRetryRound) {
       // Eerste ronde: sla foute vragen op voor retry
@@ -140,6 +144,7 @@ export class QuizChallenge extends Challenge {
       this.ui = null;
       
       if (passed) {
+        this.scene.tally?.count('quizzes');
         this.complete();
       } else {
         this.fail();

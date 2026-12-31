@@ -41,6 +41,7 @@ function openPauseMenu(scene) {
   if (scene.levelFinished || scene.challengeActive || !scene.scene.isActive()) return;
 
   const pausedAt = Date.now();
+  scene.pausedAt = pausedAt; // the clock stands still, also when the page is refreshed now
   scene.scene.pause();
   scene.input.keyboard.enabled = false;
 
@@ -50,6 +51,7 @@ function openPauseMenu(scene) {
   const leave = (action) => {
     if (done) return;
     done = true;
+    scene.pausedAt = null;
     overlay.close();
     scene.input.keyboard.enabled = true;
     scene.scene.resume();
