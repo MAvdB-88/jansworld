@@ -15,6 +15,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.21",
     "phaser": "^3.90.0"
   },
   "devDependencies": {
