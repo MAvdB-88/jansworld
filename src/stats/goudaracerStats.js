@@ -83,7 +83,7 @@ export function goudaracerSections(p, map) {
 
   const travelled = [WALK, ...EARNED, ...CARS,
     { type: 'lelievlet', emoji: '⛵', name: 'Lelievlet' }, { type: 'jetski', emoji: '🌊', name: 'Jetski' },
-    { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }, { type: 'firetruck', emoji: '🚒', name: 'Brandweerauto' },
+    { type: 'greenwheels', emoji: '🚗', name: 'Deelauto' }, { type: 'helicopter', emoji: '🚁', name: 'Helikopter' }, { type: 'firetruck', emoji: '🚒', name: 'Brandweerauto' },
     { type: 'police-car', emoji: '🚓', name: 'Politieauto' }].map((v) => ({ ...v, metres: stat(`m_${v.type}`) }));
 
   const overview = () => {
@@ -105,6 +105,7 @@ export function goudaracerSections(p, map) {
       ['🦈', 'Auto\'s opgegeten', stat('eaten')],
       ['🔥', 'Bomen in brand gestoken', stat('trees')],
       ['🕵️', 'Lamborghini teruggepakt', stat('takenback')],
+      ['🚗', 'Een deelauto gehuurd', stat('rentals')],
       ['🚁', 'Met de helikopter weg van je jacht', stat('helicopter')],
       ['🍦', 'Lekkers gegeten op je jacht', stat('treats')],
       ['😴', 'Geslapen op je jacht', stat('naps')],
