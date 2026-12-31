@@ -64,6 +64,7 @@ async function logout() {
     await putAwayAliens(progressManager);
     localStorage.removeItem('goudaracer.rocket'); // the rocket you were building (gamma.js)
     localStorage.removeItem('goudaracer.resume'); // where you were (resume.js)
+    localStorage.removeItem('goudaracer.alley'); // what you wear in the Kaarslichtsteeg (alley/index.js)
     progressManager.logout();
     refresh();
     return;
