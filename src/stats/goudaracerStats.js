@@ -10,7 +10,8 @@ import { SONGS } from '../goudaracer/drums.js';
 import { EMOTIONS } from '../goudaracer/emotions.js';
 import { SCHOOL } from '../goudaracer/school.js';
 import { schoolPlan } from '../goudaracer/indoors/schoolPlan.js';
-import { SPINNERIJ, SPINNERIJ_PLAN } from '../goudaracer/spinnerij.js';
+import { SPINNERIJ } from '../goudaracer/spinnerij.js';
+import { spinnerijPlan } from '../goudaracer/indoors/spinnerijPlan.js';
 import { CHOCOLATE } from '../goudaracer/chocolate.js';
 import { chocolatePlan } from '../goudaracer/indoors/chocolatePlan.js';
 import { GOODS, LIST, owns } from '../goudaracer/alley/goods.js';
@@ -24,7 +25,7 @@ import catalog from '../goudaracer/catalog.json';
 // Buildings you can go into; plan: the rooms there are to see, and small things to find (indoors/building.js)
 const BUILDINGS = [
   { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: schoolPlan() },
-  { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: SPINNERIJ_PLAN },
+  { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: spinnerijPlan() },
   { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
   { id: 'pool', emoji: '🏊', name: 'Groenhovenbad' },
   { id: 'zonnetje', emoji: '☀️', name: 'Café Het Zonnetje' },
@@ -216,6 +217,12 @@ export function goudaracerSections(p, map) {
     group('🍫 In de Chocoladefabriek',
       row('🍫', 'Repen gemaakt', number(stat('bars'))), row('🖨️', 'Posters gedrukt', number(stat('prints'))),
       row('🎬', 'Voor het groene scherm gestaan', times(stat('greenscreen'))), row('🥽', 'VR-werelden leeggespeeld', number(stat('vr')))),
+    group('🧵 In de Garenspinnerij',
+      row('🧵', 'Het Garenweb', p.times?.garenweb ? `⏱️ ${raceTime(p.times.garenweb)}` : 'Nog niet gehaald', { note: stat('webs') ? `${times(stat('webs'))} bij de gouden klos` : '', off: !p.times?.garenweb }),
+      row('🎭', 'Voorstellingen in het theater', times(stat('stageshows'))), row('🎸', 'De zaal uit zijn dak bij StudioGonz', times(stat('gigs'))),
+      row('🕺', 'Dansen uitgedanst', times(stat('dances'))), row('🧶', 'Truien gemaakt', number(stat('jumpers'))),
+      [['🚂', 'De stoommachine aangezet', 'steam'], ['🫏', 'Op de witte ezel gereden', 'donkey'], ['🚡', 'Met de kabelbaan', 'cable']]
+        .filter(([, , id]) => stat(id)).map(([emoji, label, id]) => row(emoji, label, times(stat(id))))),
     group('🥁 Drumles',
       SONGS.map((s) => row(s.emoji, s.name, stars(Math.min(3, stat(`stars_${s.id}`))), { note: stat(`n_${s.id}`) ? `${times(stat(`n_${s.id}`))} gespeeld` : 'Nog niet gespeeld', off: !stat(`n_${s.id}`) })),
       row('🎯', 'Slagen raak', number(stat('drumhits'))),

@@ -30,7 +30,7 @@ GoudaRacer. Ticked items are in the game.
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan in `indoors/`, see CLAUDE.md.)
 - [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym) and the
-  Chocoladefabriek (three floors, roof terraces). Next: Garenspinnerij,
+  Chocoladefabriek (three floors, roof terraces) and the Garenspinnerij (theatre, steam engine, attic with a cable car). Next:
   Groenhovenbad, Gamma, Jumbo and the garage hall
 - [x] **A secret street**: through café Het Zonnetje in the Keizerstraat, with the right spell for the stone sun in its garden, to the
   Kaarslichtsteeg: shops of wizards (all of them animals), a bank with a cart ride to your vault, and money of its own. (Ideas: lessons at
