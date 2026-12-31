@@ -18,7 +18,7 @@ const KEEP_EVERY = 2000; // ms
 const SEAT_KEPT = 60000; // ms: how long a race room keeps your place (workers/goudaracer-race)
 
 export class Resume {
-  /** name(): the account that plays, or null; snapshot(): the game as plain data, null when there is none, undefined to leave the last one */
+  /** name: the account the page was loaded with, or null (someone else may log in in another tab); snapshot(): the game as plain data, null when there is none, undefined to leave the last one */
   constructor(name, snapshot) {
     this.name = name;
     this.snapshot = snapshot;
@@ -35,7 +35,7 @@ export class Resume {
   keep() {
     try {
       const game = this.snapshot();
-      if (game) localStorage.setItem(RESUME_KEY, JSON.stringify({ ...game, name: this.name(), at: Date.now() }));
+      if (game) localStorage.setItem(RESUME_KEY, JSON.stringify({ ...game, name: this.name, at: Date.now() }));
       else if (game === null) localStorage.removeItem(RESUME_KEY);
     } catch (err) {
       console.warn('GoudaRacer: the game is not kept', err); // storage full or disabled
@@ -46,7 +46,7 @@ export class Resume {
   load() {
     try {
       const game = JSON.parse(localStorage.getItem(RESUME_KEY));
-      if (!game || (game.name && game.name !== this.name()) || !isPose(game.player)) return null;
+      if (!game || (game.name && game.name !== this.name) || !isPose(game.player)) return null;
       if (Date.now() - game.at > SEAT_KEPT) game.room = null;
       return game;
     } catch {

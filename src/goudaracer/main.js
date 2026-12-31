@@ -3053,7 +3053,7 @@ function rejoinSprint(sp, s) {
   ({ frozen } = s);
 }
 
-const resume = new Resume(() => cloud.playerName, snapshot);
+const resume = new Resume(cloud.playerName, snapshot);
 
 // ---------- Start ----------
 
