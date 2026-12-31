@@ -59,7 +59,7 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
 - Buildings you can go into are being rebuilt with their real floor plan, in `src/goudaracer/indoors/`: `building.js` (walking,
   stairs, lifts, drawing), `floor.js` (rooms, doors and walls in real metres) and things to put in it (`furniture.js`, `play.js`,
   `gadgets.js`, `folk.js`, `lesson.js`). `schoolPlan.js` is the example. What stands still goes in `paint` and is painted once on
-  tiles; only what moves goes in `draw` or `over`. The spinnerij, the library and the yacht still use the older `interior.js`.
+  tiles; only what moves goes in `draw` or `over`. The spinnerij and the yacht still use the older `interior.js`.
 - GoudaRacer's secret street, the Kaarslichtsteeg behind café Het Zonnetje, is in `src/goudaracer/alley/`; `index.js` puts it
   together. It is a magic world of our own, set in Gouda: never use names, characters, looks, lines or music from Harry Potter or
   other existing stories there. You pay with dukaten, not with dragons: 150 in the vault and at most 200 in your purse, so
