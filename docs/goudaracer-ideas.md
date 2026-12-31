@@ -32,6 +32,10 @@ GoudaRacer. Ticked items are in the game.
 - [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym) and the
   Chocoladefabriek (three floors, roof terraces) and the Garenspinnerij (theatre, steam engine, attic with a cable car). Next:
   Groenhovenbad, Gamma, Jumbo and the garage hall
+- [x] **A secret street**: through café Het Zonnetje in the Keizerstraat, with the right spell for the stone sun in its garden, to the
+  Kaarslichtsteeg: shops of wizards (all of them animals), a bank with a cart ride to your vault, and money of its own. (Ideas: lessons at
+  Toverschool Goudvonk when the holidays are over, brewing in your cauldron, letters by owl, a way to earn De Gierzwaluw.)
+- [x] **Share car**: on foot without a vehicle (and with a licence), a red Greenwheels car stands a short walk away, for 5 dragons.
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
   higher it goes, the more dragons; every launch leaves a scorch mark on the street.
 - [x] **Sail at the scouting**: a lelievlet at the jetty, with wind that turns: into the wind the scouts row.

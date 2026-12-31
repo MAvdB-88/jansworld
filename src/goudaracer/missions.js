@@ -77,6 +77,7 @@ export function emptyProgress() {
     runBest: 0, jumpBest: 0, putBest: 0, // records on the athletics track (athletics.js)
     sport: {}, // your level in each event there, kept on this device only
     stats: {}, times: {}, seen: [], explored: '', // for the statistics screen (tally.js, progressMerge.js)
+    magic: [], ducatsIn: 0, ducatsOut: 0, // in the Kaarslichtsteeg: what you own and what happened, dukaten you got and spent (alley/goods.js)
     rivalSkill: 0 // 0: not raced yet
   };
 }
@@ -112,6 +113,9 @@ export function readProgress(player = null) {
         seen: Array.isArray(p.seen) ? p.seen : [],
         explored: typeof p.explored === 'string' ? p.explored : '',
         sport: p.sport && typeof p.sport === 'object' ? p.sport : {},
+        magic: Array.isArray(p.magic) ? p.magic.filter((m) => typeof m === 'string') : [],
+        ducatsIn: Number.isFinite(p.ducatsIn) ? p.ducatsIn : 0,
+        ducatsOut: Number.isFinite(p.ducatsOut) ? p.ducatsOut : 0,
         rivalSkill: Number.isFinite(p.rivalSkill) ? p.rivalSkill : 0
       };
     }
