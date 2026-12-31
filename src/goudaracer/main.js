@@ -3038,6 +3038,7 @@ function updateHud() {
 
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that the game goes on after an error in one frame
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   update(dt);
@@ -3047,7 +3048,6 @@ function frame(now) {
   updateRock(dt);
   magic.music(inside === magic);
   sound.setRotor(mode === 'play' && !inside && !!player?.spec.hovers);
-  requestAnimationFrame(frame);
 }
 
 // ---------- Going on after the page was loaded again (resume.js) ----------
