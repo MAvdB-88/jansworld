@@ -10,8 +10,15 @@ import { SONGS } from '../goudaracer/drums.js';
 import { EMOTIONS } from '../goudaracer/emotions.js';
 import { SCHOOL } from '../goudaracer/school.js';
 import { schoolPlan } from '../goudaracer/indoors/schoolPlan.js';
-import { SPINNERIJ, SPINNERIJ_PLAN } from '../goudaracer/spinnerij.js';
-import { CHOCOLATE, CHOCOLATE_PLAN } from '../goudaracer/chocolate.js';
+import { SPINNERIJ } from '../goudaracer/spinnerij.js';
+import { spinnerijPlan } from '../goudaracer/indoors/spinnerijPlan.js';
+import { CHOCOLATE } from '../goudaracer/chocolate.js';
+import { chocolatePlan } from '../goudaracer/indoors/chocolatePlan.js';
+import { POOL } from '../goudaracer/pool.js';
+import { garagePlan } from '../goudaracer/indoors/garagePlan.js';
+import { gammaPlan } from '../goudaracer/indoors/gammaPlan.js';
+import { jumboPlan } from '../goudaracer/indoors/jumboPlan.js';
+import { poolPlan } from '../goudaracer/indoors/poolPlan.js';
 import { GOODS, LIST, owns } from '../goudaracer/alley/goods.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
 import { slug, treasureId } from '../goudaracer/tally.js';
@@ -23,14 +30,14 @@ import catalog from '../goudaracer/catalog.json';
 // Buildings you can go into; plan: the rooms there are to see, and small things to find (indoors/building.js)
 const BUILDINGS = [
   { id: 'school', emoji: SCHOOL.emoji, name: SCHOOL.name, plan: schoolPlan() },
-  { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: SPINNERIJ_PLAN },
-  { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: CHOCOLATE_PLAN },
-  { id: 'pool', emoji: '🏊', name: 'Groenhovenbad' },
+  { id: 'spinnerij', emoji: SPINNERIJ.emoji, name: SPINNERIJ.name, plan: spinnerijPlan() },
+  { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
+  { id: 'pool', emoji: POOL.emoji, name: POOL.name, plan: poolPlan() },
   { id: 'zonnetje', emoji: '☀️', name: 'Café Het Zonnetje' },
   { id: 'track', emoji: '🏟️', name: 'Atletiekbaan' },
-  { id: 'shop', emoji: '🛒', name: 'Supermarkt' },
-  { id: 'gamma', emoji: '🔨', name: 'Gamma' },
-  { id: 'garage', emoji: '🔧', name: 'Een garage' },
+  { id: 'shop', emoji: '🛒', name: 'Jumbo', plan: jumboPlan() },
+  { id: 'gamma', emoji: '🔨', name: 'Gamma', plan: gammaPlan() },
+  { id: 'garage', emoji: '🔧', name: 'Garage', plan: garagePlan() },
   { id: 'yacht', emoji: '🛥️', name: 'Superjacht' }
 ];
 
@@ -212,6 +219,15 @@ export function goudaracerSections(p, map) {
       [['⚽', 'Doelpunten', 'goals'], ['🏀', 'In de basket', 'baskets'], ['🥞', 'Pannenkoeken gebakken', 'pancakes'], ['🌋', 'Vulkaan laten uitbarsten', 'volcano'],
         ['📢', 'Iets omgeroepen', 'announced'], ['🐈', 'De kat teruggebracht', 'catfound'], ['👻', 'Een spook gezien', 'ghost']]
         .filter(([, , id]) => stat(id)).map(([emoji, label, id]) => row(emoji, label, times(stat(id))))),
+    group('🍫 In de Chocoladefabriek',
+      row('🍫', 'Repen gemaakt', number(stat('bars'))), row('🖨️', 'Posters gedrukt', number(stat('prints'))),
+      row('🎬', 'Voor het groene scherm gestaan', times(stat('greenscreen'))), row('🥽', 'VR-werelden leeggespeeld', number(stat('vr')))),
+    group('🧵 In de Garenspinnerij',
+      row('🧵', 'Het Garenweb', p.times?.garenweb ? `⏱️ ${raceTime(p.times.garenweb)}` : 'Nog niet gehaald', { note: stat('webs') ? `${times(stat('webs'))} bij de gouden klos` : '', off: !p.times?.garenweb }),
+      row('🎭', 'Voorstellingen in het theater', times(stat('stageshows'))), row('🎸', 'De zaal uit zijn dak bij StudioGonz', times(stat('gigs'))),
+      row('🕺', 'Dansen uitgedanst', times(stat('dances'))), row('🧶', 'Truien gemaakt', number(stat('jumpers'))),
+      [['🚂', 'De stoommachine aangezet', 'steam'], ['🫏', 'Op de witte ezel gereden', 'donkey'], ['🚡', 'Met de kabelbaan', 'cable']]
+        .filter(([, , id]) => stat(id)).map(([emoji, label, id]) => row(emoji, label, times(stat(id))))),
     group('🥁 Drumles',
       SONGS.map((s) => row(s.emoji, s.name, stars(Math.min(3, stat(`stars_${s.id}`))), { note: stat(`n_${s.id}`) ? `${times(stat(`n_${s.id}`))} gespeeld` : 'Nog niet gespeeld', off: !stat(`n_${s.id}`) })),
       row('🎯', 'Slagen raak', number(stat('drumhits'))),
@@ -228,9 +244,17 @@ export function goudaracerSections(p, map) {
     group('🚀 Raketten bouwen',
       row('🏆', 'Hoogste raket', p.rocketBest ? heightText(p.rocketBest) : 'Nog geen raket', { off: !p.rocketBest }),
       row('🔥', 'Raketten gelanceerd', times(stat('rockets')))),
-    group('🛒 Supermarkt en 🏊 zwembad',
-      row('🥛', 'Boodschappen gevonden', number(stat('groceries'))),
-      row('🛝', 'Van de glijbaan', times(stat('slides'))))
+    group('🏊 In het zwembad',
+      row('🛝', 'Van de glijbaan', times(stat('slides'))), row('🤸', 'Beste sprong van de plank', stat('dive') ? `${number(stat('dive'))} van de 30 punten` : 'Nog niet gesprongen', { off: !stat('dive') }),
+      row('🤿', 'Alle ringen opgedoken', times(stat('rings'))), row('🤽', 'Doelpunten met waterpolo', number(stat('pologoals')))),
+    group('🔨 In de Gamma',
+      row('🏁', 'De karrenrace', p.times?.gammarace ? `⏱️ ${raceTime(p.times.gammarace)}` : 'Nog niet gereden', { off: !p.times?.gammarace }),
+      row('💪', 'De Kop van Jut', stat('hammer') ? `${number(stat('hammer'))} van de 100 punten` : 'Nog niet geslagen', { off: !stat('hammer') }),
+      row('🎨', 'Verf gemengd', times(stat('paints'))), row('🖼️', 'De proefvloer vol gekleurd', times(stat('paintfloors'))), row('💡', 'Alle lampen aan', times(stat('lamps'))), row('🪚', 'Planken gezaagd', number(stat('planks')))),
+    group('🔧 In de garage',
+      row('🏁', 'De pitstop', p.times?.pitstop ? `⏱️ ${raceTime(p.times.pitstop)}` : 'Nog niet gedaan', { off: !p.times?.pitstop }), row('🚿', 'Door de wasstraat', times(stat('washes')))),
+    group('🛒 In de Jumbo',
+      row('🥛', 'Boodschappen gevonden', number(stat('groceries'))), row('🐧', 'Alle pinguïns terug in de iglo', times(stat('penguins'))), row('🧸', 'Uit de grijpmachine', number(stat('toys'))), row('♻️', 'Lege flessen ingeleverd', number(stat('bottles'))))
   ];
 
   const discovered = () => {

@@ -36,14 +36,16 @@ import { GarageStops } from './garageStops.js';
 import { GarageHall } from './garageHall.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
-import { Interior } from './interior.js';
 import { SCHOOL } from './school.js';
 import { schoolPlan } from './indoors/schoolPlan.js';
 import { Building } from './indoors/building.js';
+import { SPINNERIJ } from './spinnerij.js';
 import { Magic, ZONNETJE } from './alley/index.js';
-import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
-import { CHOCOLATE, CHOCOLATE_PLAN } from './chocolate.js';
-import { POOL, SwimmingPool, poolEvents } from './pool.js';
+import { CHOCOLATE } from './chocolate.js';
+import { chocolatePlan } from './indoors/chocolatePlan.js';
+import { spinnerijPlan } from './indoors/spinnerijPlan.js';
+import { poolPlan } from './indoors/poolPlan.js';
+import { POOL } from './pool.js';
 import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
 import { Jetty } from './lelievlet.js';
@@ -156,7 +158,7 @@ let yachtInside; // on board the superyacht
 let anchored = null; // the superyacht, while you are away on its jet ski or with its helicopter
 let flyHome = null; // the helicopter on its way back, after it brought you to a garage
 let buildings = []; // the ones you can go into: { place, door (on the map), interior, hello, bell, told }
-let shop; // the supermarket of the first mission, like one of the buildings
+let shop; // the supermarket of the first mission, one of the buildings
 let trackOnMap; // the athletics track, drawn over the grass
 let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
@@ -600,7 +602,8 @@ function showGarage(message = '') {
 }
 
 /** What you can do inside a garage */
-const garageEvents = {
+const garageEvents = () => ({
+  ...buildingEvents({ name: 'Garage' }, () => {}),
   take: (item) => {
     if (!EARNED.includes(item) && !progress.license) {
       sound.beep();
@@ -626,7 +629,7 @@ const garageEvents = {
     }, 300);
   },
   exit: leaveGarage
-};
+});
 
 /** Out of the garage, on what you chose there */
 function rideOut() {
@@ -1249,7 +1252,7 @@ function goInside(building) {
 }
 
 function goOutside() {
-  const { door } = inside === gamma.store ? gamma : [shop, ...buildings].find((b) => b.interior === inside);
+  const { door } = inside === gamma.store ? gamma : buildings.find((b) => b.interior === inside);
   inside = null;
   const p = door.step;
   player.x = p.x;
@@ -1284,16 +1287,25 @@ const theatre = new DramaClub($('theatre'), { ...lessonDeps, hideDialog });
 const reading = new Reading($('reading'), { ...lessonDeps, turn: sound.page });
 
 /** In the supermarket: the mission ends when you have paid */
-const shopEvents = {
+const shopEvents = () => ({
+  ...buildingEvents(SUPERMARKET, () => {}),
   found: (item, complete) => {
     sound.correct();
     tally.count('groceries');
     if (complete) toast('🎉 Je hebt alles!<small>Ga naar de kassa om te betalen.</small>', 4);
     else toast(`👍 Je hebt ${item.name}!`, 1.6);
   },
-  pay: () => finishMission(),
-  exit: goOutside
-};
+  pay: () => {
+    if (mission) {
+      finishMission();
+      return false;
+    }
+    lessonDeps.earn(3);
+    sound.fanfare();
+    toast('💶 Betaald! +3 🐉<small>Je boodschappen worden thuisbezorgd. Bij de balie krijg je een nieuw lijstje.</small>', 4.5);
+    return true;
+  }
+});
 
 /** On the way to the groceries: here is the door */
 function tellAboutShop() {
@@ -1305,7 +1317,7 @@ function tellAboutShop() {
 /** What happens inside a building with lessons; startLesson(room): when you sit down in your own class, or at a reading table */
 const insideEvents = (place, startLesson) => ({
   chased: (room) => {
-    sound.angry();
+    sound[place.alarm || 'angry']();
     toast(place.chased(room), 2.5);
   },
   caught: (room) => {
@@ -1347,19 +1359,6 @@ const buildingEvents = (place, startLesson) => ({
     tally.see(id);
     keeper.keep();
   }
-});
-
-const swimEvents = poolEvents({
-  toast,
-  sound,
-  tally,
-  lose: () => {
-    tally.count('teachercaught');
-    const lost = loseDragons(progress, TEACHER_FINE);
-    storeProgress();
-    return lost;
-  },
-  exit: goOutside
 });
 
 const athletics = new Athletics({
@@ -1426,6 +1425,7 @@ const gammaGame = {
   },
   play: rideOn,
   exit: goOutside,
+  inside: buildingEvents(SUPERMARKET, () => {}),
   best: () => progress.rocketBest || 0,
   reward: (n, metres) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
@@ -2852,7 +2852,6 @@ function draw(dt) {
   lasers.drawTrees(ctx, view, time, rotation.angle);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   for (const { door } of buildings) door.draw(ctx, view, time, rotation.angle, player);
-  if (mission?.shop) shop.door.draw(ctx, view, time, rotation.angle, player);
   gamma.draw(ctx, view, time, rotation.angle, player);
   jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
   if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
@@ -3043,6 +3042,7 @@ function updateHud() {
 
 let last = performance.now();
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that the game goes on after an error in one frame
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   update(dt);
@@ -3052,7 +3052,6 @@ function frame(now) {
   updateRock(dt);
   magic.music(inside === magic);
   sound.setRotor(mode === 'play' && !inside && !!player?.spec.hovers);
-  requestAnimationFrame(frame);
 }
 
 // ---------- Going on after the page was loaded again (resume.js) ----------
@@ -3203,11 +3202,11 @@ async function init() {
   jetty = new Jetty(map);
   garages = new GarageStops(map, garageSpot);
   trackOnMap = new TrackOnMap(map);
-  garageHall = new GarageHall(progress, garageEvents);
+  garageHall = new GarageHall(progress, garageEvents());
   yachtInside = new YachtInside(yachtEvents, () => player.type === 'yacht');
   shop = {
-    place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents), bell: sound.door,
-    hello: 'Zoek alles van je lijstje in de schappen. Betaal daarna bij de kassa.'
+    place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents()), bell: sound.door,
+    hello: 'Zoek alles van je lijstje. Vraag het personeel waar het ligt, en betaal bij de kassa.'
   };
   magic = new Magic(magicGame());
   buildings = [
@@ -3216,18 +3215,18 @@ async function init() {
       hello: 'Jouw klas is boven: groep 6. Kom niet in de andere klassen, daar zijn ze met les bezig!'
     },
     {
-      place: POOL, door: new FrontDoor(map, POOL), interior: new SwimmingPool(swimEvents), bell: sound.door,
-      hello: 'Jouw badje is rechts, met de glijbaan. In de andere baden is zwemles: daar mag je niet in!'
+      place: POOL, door: new FrontDoor(map, POOL), interior: new Building(poolPlan, buildingEvents(POOL, () => rideOn())), bell: sound.door,
+      hello: 'Jouw badje is de Trefkuil. Buiten is een glijbaan, en binnen een duikplank! Maar zwem niet door de zwemles…'
     },
     {
       place: SPINNERIJ, door: new FrontDoor(map, SPINNERIJ), bell: sound.door,
-      interior: new Interior(SPINNERIJ_PLAN, insideEvents(SPINNERIJ, () => drums.choose())),
+      interior: new Building(spinnerijPlan, buildingEvents(SPINNERIJ, () => drums.choose())),
       hello: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!'
     },
     {
       place: CHOCOLATE, door: new FrontDoor(map, CHOCOLATE), bell: sound.door,
-      interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
-      hello: 'Lees een boek aan een leestafel 📖, of neem de trap naar toneelclub Mirakel!'
+      interior: new Building(chocolatePlan, buildingEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
+      hello: 'Maak je eigen reep chocolade 🍫, lees een boek 📖, of ga met de lift naar toneelclub Mirakel!'
     },
     {
       place: ZONNETJE, door: new FrontDoor(map, ZONNETJE), interior: magic, bell: sound.door,
@@ -3236,9 +3235,12 @@ async function init() {
     {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,
       mission: 'athletics', join: 'Meedoen met de training! 🏅'
-    }
+    },
+    shop
   ];
   for (const { place, interior } of buildings) interior.building = place.id;
+  gamma.store.building = 'gamma';
+  garageHall.building = 'garage';
   const home = placePoint(PLACES.home);
   player = newPlayer(chosenRide(progress).type, home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);

@@ -251,7 +251,7 @@ export function curve(ctx, points, parts = points.length * 8) {
 }
 
 /**
- * A slide through the points, in metres of the floor. look: { time (seconds), wide, color, inside, water: true for
+ * A slide through the points, in metres of the floor. look: { time (seconds, or a function that gives them), wide, color, inside, water: true for
  * running water, tube, start: metres around its top where you can step on it, done(building) }
  */
 export function slide(points, look = {}) {
@@ -290,7 +290,7 @@ export function slide(points, look = {}) {
       b.events.sound.fall();
       b.act = {
         update: (step) => {
-          t = Math.min(1, t + step / time);
+          t = Math.min(1, t + step / (typeof time === 'function' ? time() : time));
           const [u, v] = along(points, t * t * (2 - t)); // faster and faster
           if (Math.hypot(u - b.me.x, v - b.me.y) > 0.001) b.me.angle = Math.atan2(v - b.me.y, u - b.me.x);
           Object.assign(b.me, { x: u, y: v, speed: 0 });

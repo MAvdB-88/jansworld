@@ -390,7 +390,6 @@ export const catOwner = {
 
 const BALLS = 4;
 
-/** The game in the attic: three pyramids of tins and a golden one. room: where it is; the tins stand on the right */
 /** A glass marble with a twist of colour in it; every one is another colour */
 export function marble(ctx, t, time) {
   const hue = (t.x * 47 + t.y * 31) % 360;
@@ -416,6 +415,7 @@ export function marble(ctx, t, time) {
   disc(ctx, -0.13, -0.15, 0.08, 'rgba(255,255,255,0.95)', 0);
 }
 
+/** The game in the attic: three pyramids of tins and a golden one. room: where it is; the tins stand on the right */
 export function canThrow(floor, room) {
   const x = room.right - 2.1; // the tins
   const top = room.y + 3.2;
@@ -453,7 +453,7 @@ export function canThrow(floor, room) {
         b.events.sound.snap();
         b.burst(x, k.y, { n: 5 + hit.length * 3, icon: hit.some((c) => c.gold) ? '⭐' : '💥', speed: 3 });
       } else b.events.sound.bump();
-      if (this.balls === 0 || this.cans.every((c) => c.fall)) this.over = b.time + 0.8;
+      if (this.balls === 0 || this.cans.every((c) => c.fall)) this.endsAt = b.time + 0.8; // not "over": that is something to draw
     },
     aim(b) {
       const p = (Math.sin(b.time * 1.7) + Math.sin(b.time * 1.7 * 0.61 + 1) * 0.35) / 1.35;
@@ -498,7 +498,7 @@ export function canThrow(floor, room) {
     spot: {
       r: 2.2, icon: '🥎', label: 'GOOI!', when: (b, t) => !t.on,
       run(b, t) {
-        Object.assign(t, { cans: fresh(), balls: BALLS, ball: null, on: true, over: 0 });
+        Object.assign(t, { cans: fresh(), balls: BALLS, ball: null, on: true, endsAt: 0 });
         Object.assign(b.me, { x: from.x, y: from.y, angle: 0, speed: 0 });
         let time = 0;
         b.act = {
@@ -513,10 +513,10 @@ export function canThrow(floor, room) {
             time += dt;
             b.me.angle = Math.atan2(t.aim(b) - from.y, x - from.x);
             const away = time > 1 && ctrl.throttle > 0.4 && !t.ball;
-            if (!away && !(t.over && b.time > t.over)) return false;
+            if (!away && !(t.endsAt && b.time > t.endsAt)) return false;
             t.on = false;
             const n = t.cans.filter((c) => c.fall).length;
-            if (t.over) {
+            if (t.endsAt) {
               const won = n === t.cans.length ? 5 : n >= 7 ? 2 : n >= 4 ? 1 : 0;
               if (won) b.events.earn(won);
               b.events.tally?.best('cans', n);

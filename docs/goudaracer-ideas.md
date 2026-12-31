@@ -29,8 +29,10 @@ GoudaRacer. Ticked items are in the game.
   police (box in a getaway car and arrest the crook). (Ideas: an ambulance, rescuing a cat from a tree, a colleague who helps to box in, on duty with a friend.)
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan in `indoors/`, see CLAUDE.md.)
-- [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym). Next: Chocoladefabriek, Garenspinnerij,
-  Groenhovenbad, Gamma, Jumbo and the garage hall
+- [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym) and the
+  Chocoladefabriek (three floors, roof terraces) and the Garenspinnerij (theatre, steam engine, attic with a cable car)
+  and the Groenhovenbad (all its pools, the slide outside, a cellar),
+  the Gamma and the Jumbo (real outline; the departments are made up), and the garage
 - [x] **A secret street**: through café Het Zonnetje in the Keizerstraat, with the right spell for the stone sun in its garden, to the
   Kaarslichtsteeg: shops of wizards (all of them animals), a bank with a cart ride to your vault, and money of its own. (Ideas: lessons at
   Toverschool Goudvonk when the holidays are over, brewing in your cauldron, letters by owl, a way to earn De Gierzwaluw.)

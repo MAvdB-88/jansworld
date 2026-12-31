@@ -5,7 +5,7 @@
  * Whoever walks finds the way with a distance field (building.js): how many steps every bit of floor is from the goal.
  */
 
-import { drawWalker } from '../figures.js';
+import { drawWalker, drawSwimmer } from '../figures.js';
 import { text } from '../interior.js';
 import { chance } from './surfaces.js';
 
@@ -93,7 +93,12 @@ export class Walker {
     return true;
   }
 
-  draw(ctx) {
+  draw(ctx, b) {
+    if (b?.floor.roomAt(this.x, this.y)?.water) {
+      const { hair, skin = '#f3c9a5' } = this.look;
+      drawSwimmer(ctx, this.x, this.y, this.a, this.walking > 0 ? this.stride * 1.6 : b.time * 2 + this.phase, { cap: this.look.cap || hair, skin, size: this.size / 1.9, float: this.float });
+      return;
+    }
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.a);
@@ -134,7 +139,7 @@ export class Wanderer extends Walker {
       this.arrived = false;
       this.icon = null;
     }
-    this.goal.way ||= b.distances(this.goal.x, this.goal.y);
+    this.goal.way ||= b.distances(this.goal.x, this.goal.y, true);
     if (b.follow(this, this.goal.way, this.speed, dt) <= 0) {
       this.arrived = true;
       this.wait = (this.goal.wait ?? 3) + Math.random() * 3;
@@ -224,6 +229,12 @@ export class Sitter extends Walker {
     this.a = this.facing + Math.sin(b.time * 1.3 + this.phase) * 0.12;
   }
 
+  /** plays: the instrument in their hands */
+  draw(ctx, b) {
+    super.draw(ctx, b);
+    if (this.plays) text(ctx, this.plays, this.x + Math.cos(this.a) * 0.5, this.y + Math.sin(this.a) * 0.5 + Math.sin(b.time * 5 + this.phase) * 0.05, 0.62);
+  }
+
   over(ctx, b) {
     const upset = this.teacher?.angry;
     const beat = (b.time * 0.22 + this.phase * 0.61) % 6;
@@ -231,7 +242,9 @@ export class Sitter extends Walker {
     if (upset) {
       if (this.phase > 5) text(ctx, this.phase > 7.5 ? '😂' : '😮', this.x, above, 0.8);
     } else if (this.icon || (b.glad && b.time < b.glad.until)) super.over(ctx, b);
-    else if (this.teacher && beat < 0.5) text(ctx, '✋', this.x + 0.5, this.y - 0.45, 0.65);
+    else if (this.plays) {
+      if (beat < 2) text(ctx, '🎵', this.x + Math.sin(beat * 4) * 0.2, above - beat * 0.4, 0.5);
+    } else if (this.teacher && beat < 0.5) text(ctx, '✋', this.x + 0.5, this.y - 0.45, 0.65);
   }
 }
 

@@ -6,6 +6,7 @@
  * treasure: { icon, one, many, draw }, lesson(room) }:
  * - stairs: { x, y, w, h, up: 'n', 'e', 's' or 'w', low: the level it starts from }. You walk up them for real: halfway you
  *   are on the next floor, in the same place.
+ * - map: [width, height]: the most pixels the map in the corner may take.
  * - lifts: { x, y (its middle), w, h, levels }: rooms made by addLift().
  * - treasure: small things hidden all over the building (floor.treasures: [x, y]); each is found once, for a dragon. With
  *   draw(ctx, t, time) you draw them yourself; otherwise you see the icon.
@@ -174,7 +175,7 @@ export class Building {
       const x = ((i % floor.cols) + 0.5) * CELL;
       const y = (Math.floor(i / floor.cols) + 0.5) * CELL;
       if (floor.roomAt(x, y)?.closed) continue; // people do not go there: a pool, the street
-      cells[i] = around.every(([dx, dy]) => !floor.solid(x + dx, y + dy)) ? 1 : 0;
+      if (around.every(([dx, dy]) => !floor.solid(x + dx, y + dy))) cells[i] = floor.roomAt(x, y)?.water ? 2 : 1;
     }
     floor.cells = cells;
     return cells;
@@ -184,9 +185,14 @@ export class Building {
     return Math.floor(y / CELL) * this.floor.cols + Math.floor(x / CELL);
   }
 
-  /** Steps from every cell to the one nearest to (x, y); -1 where you cannot get */
-  distances(x, y) {
-    const cells = this.walkable;
+  /** How fast somebody goes there: slower in the water */
+  paceAt(who) {
+    return this.floor.roomAt(who.x, who.y)?.water ? 0.62 : 1;
+  }
+
+  /** Steps from every cell to the one nearest to (x, y); -1 where you cannot get. dry: not through the water */
+  distances(x, y, dry = false) {
+    const cells = dry ? this.walkable.map((c) => (c === 1 ? 1 : 0)) : this.walkable;
     const { cols } = this.floor;
     const dist = new Int16Array(cells.length).fill(-1);
     let start = -1;
@@ -651,6 +657,7 @@ export class Building {
     ctx.setTransform(ppm, 0, 0, ppm, -left, -top);
     const view = { x: left / ppm, y: top / ppm, w: W / ppm, h: H / ppm };
     this.view = view;
+    this.lens = { ppm, left, top }; // from metres to pixels of the canvas
     this.drawMoving(ctx, view);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawPlan(ctx, width, height, dpr);
@@ -882,7 +889,8 @@ export class Building {
   drawPlan(ctx, width, height, dpr) {
     const { floor, me } = this;
     const u = Math.min(width, height) <= 520 ? 0.62 : 1;
-    const k = Math.min((210 * u) / floor.width, (150 * u) / floor.height);
+    const [wide, high] = this.plan.map || [210, 150]; // the most room there is for it
+    const k = Math.min((wide * u) / floor.width, (high * u) / floor.height);
     const w = floor.width * k;
     const h = floor.height * k;
     if (!floor.chart || floor.chartSize !== k * dpr) {
@@ -893,6 +901,7 @@ export class Building {
     const x = width - w - pad * 2 - 12 * u;
     const y = 12 * u;
     const foot = this.plan.treasure ? 24 * u : 0;
+    this.chartAt = { x: x + pad, y: y + pad, k, u };
     roundRect(ctx, x, y, w + pad * 2, h + pad * 2 + foot, 12 * u);
     ctx.fillStyle = 'rgba(255,250,238,0.9)';
     ctx.fill();
