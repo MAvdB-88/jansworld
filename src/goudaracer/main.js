@@ -36,6 +36,7 @@ import { Person } from './person.js';
 import { Interior } from './interior.js';
 import { SCHOOL, SCHOOL_PLAN } from './school.js';
 import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
+import { CHOCOLATE, CHOCOLATE_PLAN } from './chocolate.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
 import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
@@ -46,6 +47,8 @@ import { Helicopter, FlyHome } from './helicopter.js';
 import { drawWind, drawWindDial, windAngle } from './wind.js';
 import { Quiz } from './quiz.js';
 import { DrumLesson } from './drums.js';
+import { DramaClub } from './theatre.js';
+import { Reading } from './reading.js';
 import { Gamma } from './gamma.js';
 import { SUPERMARKET, Supermarket } from './supermarket.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
@@ -453,7 +456,7 @@ function showMenu() {
     <button class="btn" id="free"><span class="emoji">${ride.emoji}</span><span class="label">${ride.free || `Vrij rijden in ${theName(ride)}`}</span></button>
     <button class="btn ${progress.license ? '' : 'locked'}" id="garage"><span class="emoji">${progress.license ? '🔧' : '🔒'}</span><span class="label">Rij naar een garage<small style="display:block;font-weight:600;font-size:15px;line-height:1.25;margin-top:3px">Daar koop of wissel je je voertuig</small></span><span class="stars">🐉 ${walletText(progress)}</span></button>
     <a class="btn small" href="${import.meta.env.BASE_URL}">← Jan's spellen</a>
-    <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL) · Drums gitaarauto: DrumGizmo.org (CC BY 4.0)</div>
+    <div class="credits">Kaart: © OpenStreetMap-bijdragers (ODbL) · Drums gitaarauto: DrumGizmo.org (CC BY 4.0) · Toverspiegel: MediaPipe (Apache 2.0)</div>
   `, handlers);
 }
 
@@ -1180,6 +1183,8 @@ const lessonDeps = {
 };
 const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
 const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
+const theatre = new DramaClub($('theatre'), { ...lessonDeps, hideDialog });
+const reading = new Reading({ ...lessonDeps, turn: () => sound.swish() });
 
 /** In the supermarket: the mission ends when you have paid */
 const shopEvents = {
@@ -1199,7 +1204,7 @@ function tellAboutShop() {
   toast('🛒 Hier is de supermarkt!<small>Loop naar de deur en druk op NAAR BINNEN.</small>', 4);
 }
 
-/** What happens inside a building with lessons; startLesson: when you sit down in your own class */
+/** What happens inside a building with lessons; startLesson(room): when you sit down in your own class, or at a reading table */
 const insideEvents = (place, startLesson) => ({
   chased: (room) => {
     sound.angry();
@@ -1217,10 +1222,10 @@ const insideEvents = (place, startLesson) => ({
     sound.chime();
     toast(place.mine, 4);
   },
-  lesson: () => {
+  lesson: (room) => {
     mode = 'paused';
     // After a moment, so the finger that walked here does not press an answer
-    setTimeout(() => mode === 'paused' && inside && startLesson(), 300);
+    setTimeout(() => mode === 'paused' && inside && startLesson(room), 300);
   },
   stairs: () => sound.door(),
   kick: () => sound.boing(),
@@ -2485,7 +2490,7 @@ function draw(dt) {
     gamma.stage.draw(dt);
     return;
   }
-  if (drums.open) return; // it fills the screen
+  if (drums.open || theatre.open) return; // it fills the screen
   if (inside) {
     inside.draw(ctx, width, height, dpr, dt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2754,6 +2759,11 @@ async function init() {
       hello: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!'
     },
     {
+      place: CHOCOLATE, door: new FrontDoor(map, CHOCOLATE), bell: sound.door,
+      interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
+      hello: 'Lees een boek aan een leestafel 📖, of neem de trap naar toneelclub Mirakel!'
+    },
+    {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,
       mission: 'athletics', join: 'Meedoen met de training! 🏅'
     }
@@ -2800,7 +2810,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, cam, map, renderer, tiles, traffic, theft, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, people, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, par, elapsed };
   }
 };
 
