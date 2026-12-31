@@ -15,6 +15,8 @@ import { spinnerijPlan } from '../goudaracer/indoors/spinnerijPlan.js';
 import { CHOCOLATE } from '../goudaracer/chocolate.js';
 import { chocolatePlan } from '../goudaracer/indoors/chocolatePlan.js';
 import { POOL } from '../goudaracer/pool.js';
+import { gammaPlan } from '../goudaracer/indoors/gammaPlan.js';
+import { jumboPlan } from '../goudaracer/indoors/jumboPlan.js';
 import { poolPlan } from '../goudaracer/indoors/poolPlan.js';
 import { heightText } from '../goudaracer/rocketLaunch.js';
 import { slug, treasureId } from '../goudaracer/tally.js';
@@ -30,8 +32,8 @@ const BUILDINGS = [
   { id: 'chocolate', emoji: CHOCOLATE.emoji, name: 'Chocoladefabriek', plan: chocolatePlan() },
   { id: 'pool', emoji: POOL.emoji, name: POOL.name, plan: poolPlan() },
   { id: 'track', emoji: '🏟️', name: 'Atletiekbaan' },
-  { id: 'shop', emoji: '🛒', name: 'Supermarkt' },
-  { id: 'gamma', emoji: '🔨', name: 'Gamma' },
+  { id: 'shop', emoji: '🛒', name: 'Jumbo', plan: jumboPlan() },
+  { id: 'gamma', emoji: '🔨', name: 'Gamma', plan: gammaPlan() },
   { id: 'garage', emoji: '🔧', name: 'Een garage' },
   { id: 'yacht', emoji: '🛥️', name: 'Superjacht' }
 ];
@@ -227,7 +229,12 @@ export function goudaracerSections(p, map) {
     group('🏊 In het zwembad',
       row('🛝', 'Van de glijbaan', times(stat('slides'))), row('🤸', 'Beste sprong van de plank', stat('dive') ? `${number(stat('dive'))} van de 30 punten` : 'Nog niet gesprongen', { off: !stat('dive') }),
       row('🤿', 'Alle ringen opgedoken', times(stat('rings'))), row('🤽', 'Doelpunten met waterpolo', number(stat('pologoals')))),
-    group('🛒 Supermarkt', row('🥛', 'Boodschappen gevonden', number(stat('groceries'))))
+    group('🔨 In de Gamma',
+      row('🏁', 'De karrenrace', p.times?.gammarace ? `⏱️ ${raceTime(p.times.gammarace)}` : 'Nog niet gereden', { off: !p.times?.gammarace }),
+      row('💪', 'De Kop van Jut', stat('hammer') ? `${number(stat('hammer'))} van de 100 punten` : 'Nog niet geslagen', { off: !stat('hammer') }),
+      row('🎨', 'Verf gemengd', times(stat('paints'))), row('🖼️', 'De proefvloer vol gekleurd', times(stat('paintfloors'))), row('💡', 'Alle lampen aan', times(stat('lamps'))), row('🪚', 'Planken gezaagd', number(stat('planks')))),
+    group('🛒 In de Jumbo',
+      row('🥛', 'Boodschappen gevonden', number(stat('groceries'))), row('🐧', 'Alle pinguïns terug in de iglo', times(stat('penguins'))), row('🧸', 'Uit de grijpmachine', number(stat('toys'))), row('♻️', 'Lege flessen ingeleverd', number(stat('bottles'))))
   ];
 
   const discovered = () => {

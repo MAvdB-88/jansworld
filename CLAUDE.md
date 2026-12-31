@@ -59,7 +59,7 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
 - Buildings you can go into are being rebuilt with their real floor plan, in `src/goudaracer/indoors/`: `building.js` (walking,
   stairs, lifts, drawing), `floor.js` (rooms, doors and walls in real metres) and things to put in it (`furniture.js`, `play.js`,
   `gadgets.js`, `folk.js`, `lesson.js`). `schoolPlan.js` is the example. What stands still goes in `paint` and is painted once on
-  tiles; only what moves goes in `draw` or `over`. The shops, the garage hall and the yacht still use the older `interior.js`.
+  tiles; only what moves goes in `draw` or `over`. The garage hall and the yacht still use the older `interior.js`.
 - The books in GoudaRacer's library (`public/goudaracer/books.json`, drawings in `books/`) are made by
   `scripts/goudaracer/build-books.mjs`. Only add texts and drawings whose writer, translator and illustrator all died
   more than 70 years ago.

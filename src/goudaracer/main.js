@@ -155,7 +155,7 @@ let yachtInside; // on board the superyacht
 let anchored = null; // the superyacht, while you are away on its jet ski or with its helicopter
 let flyHome = null; // the helicopter on its way back, after it brought you to a garage
 let buildings = []; // the ones you can go into: { place, door (on the map), interior, hello, bell, told }
-let shop; // the supermarket of the first mission, like one of the buildings
+let shop; // the supermarket of the first mission, one of the buildings
 let trackOnMap; // the athletics track, drawn over the grass
 let gamma; // the shop where you build a rocket, and the street where you launch it
 let inside = null; // the building you walk around in, or null
@@ -1205,7 +1205,7 @@ function goInside(building) {
 }
 
 function goOutside() {
-  const { door } = inside === gamma.store ? gamma : [shop, ...buildings].find((b) => b.interior === inside);
+  const { door } = inside === gamma.store ? gamma : buildings.find((b) => b.interior === inside);
   inside = null;
   const p = door.step;
   player.x = p.x;
@@ -1240,16 +1240,25 @@ const theatre = new DramaClub($('theatre'), { ...lessonDeps, hideDialog });
 const reading = new Reading($('reading'), { ...lessonDeps, turn: sound.page });
 
 /** In the supermarket: the mission ends when you have paid */
-const shopEvents = {
+const shopEvents = () => ({
+  ...buildingEvents(SUPERMARKET, () => {}),
   found: (item, complete) => {
     sound.correct();
     tally.count('groceries');
     if (complete) toast('🎉 Je hebt alles!<small>Ga naar de kassa om te betalen.</small>', 4);
     else toast(`👍 Je hebt ${item.name}!`, 1.6);
   },
-  pay: () => finishMission(),
-  exit: goOutside
-};
+  pay: () => {
+    if (mission) {
+      finishMission();
+      return false;
+    }
+    lessonDeps.earn(3);
+    sound.fanfare();
+    toast('💶 Betaald! +3 🐉<small>Je boodschappen worden thuisbezorgd. Bij de balie krijg je een nieuw lijstje.</small>', 4.5);
+    return true;
+  }
+});
 
 /** On the way to the groceries: here is the door */
 function tellAboutShop() {
@@ -1369,6 +1378,7 @@ const gammaGame = {
   },
   play: rideOn,
   exit: goOutside,
+  inside: buildingEvents(SUPERMARKET, () => {}),
   best: () => progress.rocketBest || 0,
   reward: (n, metres) => {
     progress.quizDragons = (progress.quizDragons || 0) + n;
@@ -2756,7 +2766,6 @@ function draw(dt) {
   lasers.drawTrees(ctx, view, time, rotation.angle);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
   for (const { door } of buildings) door.draw(ctx, view, time, rotation.angle, player);
-  if (mission?.shop) shop.door.draw(ctx, view, time, rotation.angle, player);
   gamma.draw(ctx, view, time, rotation.angle, player);
   jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
   if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
@@ -3098,8 +3107,8 @@ async function init() {
   garageHall = new GarageHall(progress, garageEvents);
   yachtInside = new YachtInside(yachtEvents, () => player.type === 'yacht');
   shop = {
-    place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents), bell: sound.door,
-    hello: 'Zoek alles van je lijstje in de schappen. Betaal daarna bij de kassa.'
+    place: SUPERMARKET, door: new FrontDoor(map, SUPERMARKET), interior: new Supermarket(shopEvents()), bell: sound.door,
+    hello: 'Zoek alles van je lijstje. Vraag het personeel waar het ligt, en betaal bij de kassa.'
   };
   buildings = [
     {
@@ -3123,9 +3132,11 @@ async function init() {
     {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,
       mission: 'athletics', join: 'Meedoen met de training! 🏅'
-    }
+    },
+    shop
   ];
   for (const { place, interior } of buildings) interior.building = place.id;
+  gamma.store.building = 'gamma';
   const home = placePoint(PLACES.home);
   player = newPlayer(chosenRide(progress).type, home.x, home.y, Math.atan2(home.dy, home.dx));
   flight = new Flight(renderer, { left: () => flightLeft(progress), use: burnFlight }, flightEvent);

@@ -707,3 +707,31 @@ export function duck(ctx, t, time) {
   disc(ctx, 0.25, -0.26, 0.05, INK, 0);
   slab(ctx, 0.38, -0.23, 0.24, 0.13, 0.05, '#ff7a2d', 0.04);
 }
+
+/** A shower that starts when you stand under it */
+export const shower = (x, y) => ({
+  x, y, reach: 1.6, on: 0,
+  paint(ctx) {
+    disc(ctx, 0, 0, 0.75, 'rgba(60,140,170,0.25)', 0);
+    slab(ctx, -0.75, -0.16, 0.5, 0.32, 0.1, '#c9d3da', 0.05);
+  },
+  update(dt, b) {
+    const under = Math.hypot(b.me.x - x, b.me.y - y) < 0.9;
+    if (under && this.on <= 0) b.events.sound.waterJet();
+    this.on = under ? 1 : Math.max(0, this.on - dt * 2);
+    if (under && Math.random() < dt * 20) b.burst(b.me.x, b.me.y, { n: 1, color: '#dff4ff', speed: 1.6, size: 0.3 });
+  },
+  over(ctx, b) {
+    if (this.on <= 0) return;
+    ctx.strokeStyle = 'rgba(190,235,255,0.9)';
+    ctx.lineWidth = 0.06;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const t = (b.time * 3 + i * 0.31) % 1;
+      const u = -0.5 + (i % 6) * 0.2;
+      ctx.moveTo(u, -0.9 + t * 1.2);
+      ctx.lineTo(u + 0.03, -0.65 + t * 1.2);
+    }
+    ctx.stroke();
+  }
+});

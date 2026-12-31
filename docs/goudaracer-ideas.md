@@ -31,7 +31,8 @@ GoudaRacer. Ticked items are in the game.
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan in `indoors/`, see CLAUDE.md.)
 - [ ] **Buildings with their real floor plan**: done: the school (three floors, yard, gym) and the
   Chocoladefabriek (three floors, roof terraces) and the Garenspinnerij (theatre, steam engine, attic with a cable car)
-  and the Groenhovenbad (all its pools, the slide outside, a cellar). Next: Gamma, Jumbo and the garage hall
+  and the Groenhovenbad (all its pools, the slide outside, a cellar),
+  the Gamma and the Jumbo (real outline; the departments are made up). Next: the garage hall
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
   higher it goes, the more dragons; every launch leaves a scorch mark on the street.
 - [x] **Sail at the scouting**: a lelievlet at the jetty, with wind that turns: into the wind the scouts row.
