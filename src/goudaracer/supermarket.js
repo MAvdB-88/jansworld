@@ -59,6 +59,16 @@ export class Supermarket extends ShopFloor {
     this.have.length = 0;
   }
 
+  /** The list as plain data, and back: to go on with it after the page was loaded again */
+  get list() {
+    return { goods: this.goods.map((g) => g.id), have: [...this.have] };
+  }
+
+  set list({ goods, have }) {
+    this.goods = GROCERIES.filter((g) => goods.includes(g.id));
+    this.have.splice(0, Infinity, ...have);
+  }
+
   get label() {
     return this.complete ? '🛒 Naar de kassa!' : `🛒 Boodschappen · ${this.have.length} van ${this.goods.length}`;
   }

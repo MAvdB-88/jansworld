@@ -199,6 +199,22 @@ export class PoliceDuty extends Duty {
     }
   }
 
+  get keptCall() {
+    const { crook, box, boxed, arrested } = this;
+    const { x, y, angle } = crook.v;
+    return { x, y, angle, to: crook.path.at(crook.path.length), fleeing: crook.fleeing, box, boxed, arrested };
+  }
+
+  /** The crook flees on to where they were going. An arrest that was going on starts again */
+  goOnCall({ x, y, angle, to, fleeing, box, boxed, arrested }) {
+    const { map } = this.game;
+    const points = map.route(x, y, to.x, to.y, 'police-car')?.points;
+    this.crook = new Crook(this.game, this.call, x, y, angle, points?.length >= 6 ? this.trim(points) : Float32Array.of(x, y, to.x, to.y));
+    Object.assign(this.crook, { fleeing, caught: boxed || arrested });
+    Object.assign(this, { box, boxed, arrested });
+    if (boxed && !arrested) this.siren = true;
+  }
+
   /** Without points on top of each other at the start, so the first piece has a direction */
   trim(points) {
     let i = 2;

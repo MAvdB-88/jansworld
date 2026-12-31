@@ -85,6 +85,17 @@ export class Flight {
     this.setLook();
   }
 
+  /** After reset(): goes on in the state it was in before the page was loaded again, at this height */
+  resume(state, z) {
+    // The drone had put it down where it picked it up (kept): see snapshot() in main.js
+    if (!['air', 'landing', 'fall', 'roof', 'loose'].includes(state)) return;
+    this.state = state === 'air' && !this.canTakeOff ? 'landing' : state;
+    this.v.z = state === 'roof' ? ROOF : state === 'loose' ? 0 : Math.max(0, z || 0);
+    this.warned = this.fuel.left() <= LOW;
+    this.spread = this.winged && (state === 'air' || state === 'landing') ? 1 : 0;
+    this.setLook();
+  }
+
   get flying() {
     return this.state === 'air' || this.state === 'hover' || this.state === 'landing' || this.state === 'fall' || this.lifted;
   }

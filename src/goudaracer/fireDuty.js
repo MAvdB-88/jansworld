@@ -80,6 +80,20 @@ export class FireDuty extends Duty {
     toast(`🔥 ${this.counter('Brand')}${street.name}!<small>${this.round ? 'Snel door naar de volgende brand!' : 'Rij er snel naartoe. Auto\'s gaan voor je opzij.'}</small>`, 4);
   }
 
+  get keptCall() {
+    const { buildings } = this.game.map;
+    return { there: this.there, fires: this.fires.map(({ building, flames, out }) => ({ building: buildings.indexOf(building), flames, out })) };
+  }
+
+  goOnCall({ there, fires }) {
+    const { buildings } = this.game.map;
+    this.there = there;
+    this.fires = fires.map((f) => ({ ...f, building: buildings[f.building] }));
+    // On a newer map it can be another house
+    const { building, flames } = this.fire;
+    if (!pointInRings(building.rings, flames[0].x, flames[0].y)) throw new Error('This fire is not on the map any more');
+  }
+
   /** A house along a street, at the right distance; every time another one */
   findFire({ x, y, angle }) {
     const { map } = this.game;
