@@ -8,6 +8,7 @@ import { Vehicle, drawVehicle, wrapAngle } from './vehicle.js';
 import { TERRAIN } from './render.js';
 import { windAngle, offWind } from './wind.js';
 import { boomFor } from './lelievletLook.js';
+import { canFloat } from './water.js';
 
 /** On the bank of the canal, across the road from the building; angle is the way out over the water */
 export const JETTY = { lat: 52.02094, lon: 4.7459, angle: Math.atan2(-0.6585, 0.7526) };
@@ -17,7 +18,6 @@ const MOOR = 9; // or for the boat to moor
 const TURN_RATE = 1.7;
 const ROW = 0.4; // rowing, as a share of the top speed
 const NO_GO = 0.6; // radians from straight into the wind where the sails do not work
-const EDGE = 12; // metres to stay away from the edge of the map
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -44,10 +44,7 @@ export class Lelievlet extends Vehicle {
   /** The other way round from a car: only water is free, and what is under a bridge */
   blocked(world, x, y, a) {
     const pts = this.outline(x, y, a);
-    for (let i = 0; i < pts.length; i += 2) {
-      if (!world.map.inBounds(pts[i], pts[i + 1], EDGE)) return true;
-      if (world.terrainAt(pts[i], pts[i + 1]) !== TERRAIN.WATER && !world.bridgeAt(pts[i], pts[i + 1])) return true;
-    }
+    for (let i = 0; i < pts.length; i += 2) if (!canFloat(world, pts[i], pts[i + 1])) return true;
     return false;
   }
 

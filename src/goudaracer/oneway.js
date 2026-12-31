@@ -39,11 +39,11 @@ export function noEntrySigns(map) {
 
 /**
  * Is a vehicle at (x, y), moving in direction (dx, dy), going the wrong way? Only when every road under it
- * forbids that direction; crossing a one-way street is fine.
+ * forbids that direction; crossing a one-way street is fine. level: see levels.js
  */
-export function goingWrongWay(map, x, y, dx, dy, mode) {
+export function goingWrongWay(map, x, y, dx, dy, mode, level) {
   const usable = (e) => (mode === 'car' ? e.road.carOK : e.road.bikeOK);
-  const hits = map.edgeHitsAt(x, y).filter((h) => usable(h.edge));
+  const hits = map.edgeHitsAt(x, y, level).filter((h) => usable(h.edge));
   if (!hits.length) return false;
   return hits.every((h) => {
     const along = dx * h.dx + dy * h.dy;

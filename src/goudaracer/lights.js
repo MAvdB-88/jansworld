@@ -63,10 +63,10 @@ export class TrafficLights {
     return t < GREEN + 4 ? 'green' : t < GREEN + 4 + YELLOW ? 'yellow' : 'red';
   }
 
-  /** Draws the light poles in view; ctx is in world metres */
-  draw(ctx, map, view) {
+  /** Draws the light poles in view; ctx is in world metres; shown: as in traffic.js */
+  draw(ctx, map, view, shown = () => true) {
     for (const s of map.stops) {
-      if (s.x < view.minX - 10 || s.x > view.maxX + 10 || s.y < view.minY - 10 || s.y > view.maxY + 10) continue;
+      if (s.x < view.minX - 10 || s.x > view.maxX + 10 || s.y < view.minY - 10 || s.y > view.maxY + 10 || !shown(s)) continue;
       const state = this.state(s);
       const color = state === 'green' ? '#3ee05a' : state === 'yellow' ? '#ffc21a' : '#ff3b30';
       ctx.save();

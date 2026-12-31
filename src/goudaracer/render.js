@@ -11,12 +11,14 @@ import {
 } from './style.js';
 import { noEntrySigns } from './oneway.js';
 import { buildRoadShapes, offsetLine, shapeAt, shapeLine, shapePieces, traceBand } from './roadShape.js';
+import { CELL, Levels, REACH, isSlim, rampWalls, strip } from './levels.js';
 
 export const CHUNK = 80; // metres per chunk side
 const PPM = 12; // texture pixels per metre
 export const TILE_PX = CHUNK * PPM;
 const TERRAIN_PPM = 2; // terrain cells per metre
 const MAX_TERRAIN = 400;
+const WALL_CELLS = 1.1; // metres: the walls along a ramp are wide enough here to have no holes
 // Trees and ducks: metres between the points where one can be, and how many of those have a tree
 const SPACING = 6;
 const DENSITY = { terrace: 0, wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
@@ -28,6 +30,11 @@ const ROAD_ORDER = ['steps', 'path', 'footway', 'bridleway', 'track', 'pedestria
   'living_street', 'residential', 'unclassified', 'tertiary_link', 'tertiary', 'secondary_link', 'secondary',
   'primary_link', 'primary', 'trunk_link', 'trunk', 'motorway_link', 'motorway'];
 const CAR_ROAD_MIN = ROAD_ORDER.indexOf('service');
+
+// What a terrain cell is seen from above
+const FROM_ABOVE = Uint8Array.from({ length: 256 }, (_, cell) => (cell & CELL.DECK ? TERRAIN.ROAD : cell & CELL.ROOF ? TERRAIN.BLOCKED : cell & CELL.GROUND));
+const LOOK = 0.4; // metres between the points where levelAfter looks
+const TIGHT = 5; // metres: how wide the road is on a bridge that is tight for a truck
 
 function roadFill(road) {
   switch (road.kind) {
@@ -88,13 +95,15 @@ export class MapRenderer {
     map.crossings.forEach((c) => add('crossings', c, pointBox(c.x, c.y, c.width)));
     map.stops.forEach((s) => add('stops', s, pointBox(s.x, s.y, 12)));
     noEntrySigns(map).forEach((s) => add('signs', s, pointBox(s.x, s.y, 1.5)));
+    this.levels = new Levels(map);
+    for (const list of ['mouths', 'ramps', 'covers']) this.levels[list].forEach((item) => add(list, item, item.bbox));
 
     this.terrainCanvas = createCanvas(CHUNK * TERRAIN_PPM, CHUNK * TERRAIN_PPM);
     this.terrainCtx = this.terrainCanvas.getContext('2d', { willReadFrequently: true });
   }
 
   bucket(key) {
-    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [], joints: [], signs: [] });
+    if (!this.buckets.has(key)) this.buckets.set(key, { areas: [], lines: [], roads: [], buildings: [], crossings: [], stops: [], joints: [], signs: [], mouths: [], ramps: [], covers: [] });
     return this.buckets.get(key);
   }
 
@@ -315,34 +324,19 @@ export class MapRenderer {
     return true;
   }
 
-  /** Is there a bridge over water at a point: for the road, or for the railway? A water bus sails under it */
+  /** Can a boat go here, though it is no open water: under a bridge for the road or the railway? */
   bridgeAt(x, y) {
-    const type = this.areaTypeAt(x, y);
-    if (type === 'bridge') return true;
-    let found = false;
-    this.map.forEdgesNear(x, y, 8, (edge, i) => {
-      if (found || !(edge.road.flags & F.BRIDGE)) return;
-      const { pts } = edge;
-      const ax = pts[i * 2];
-      const ay = pts[i * 2 + 1];
-      const dx = pts[i * 2 + 2] - ax;
-      const dy = pts[i * 2 + 3] - ay;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-      found = Math.hypot(x - ax - dx * t, y - ay - dy * t) < this.totalWidth(edge.road) / 2 + 0.7;
-    });
-    if (found) return true;
-    if (type !== 'water') return false;
+    const cell = this.cellAt(x, y);
+    if (cell < 0 || (cell & CELL.GROUND) !== TERRAIN.BLOCKED) return false;
+    if (cell & (CELL.DECK | CELL.ROOF)) return true;
+    if (this.areaTypeAt(x, y) !== 'water') return false;
     // The railway over the water; a building in the water is not a bridge
-    const b = this.map.bounds;
-    const bucket = this.buckets.get(Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK));
-    return !bucket.buildings.some((bld) => pointInRings(bld.rings, x, y));
+    return !this.bucketAt(x, y).buildings.some((bld) => pointInRings(bld.rings, x, y));
   }
 
   /** The topmost area type at a point (using the bucket of the chunk the point is in) */
   areaTypeAt(x, y) {
-    const b = this.map.bounds;
-    const key = Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK);
-    const bucket = this.buckets.get(key);
+    const bucket = this.bucketAt(x, y);
     if (!bucket) return null;
     for (let i = bucket.areas.length - 1; i >= 0; i--) {
       const a = bucket.areas[i];
@@ -699,9 +693,10 @@ export class MapRenderer {
 
   // ---------- Terrain for collisions ----------
 
-  terrainAt(x, y) {
+  /** What is at a point on every level (CELL in levels.js), or -1 outside the map */
+  cellAt(x, y) {
     const b = this.map.bounds;
-    if (x <= b.minX || y <= b.minY || x >= b.maxX || y >= b.maxY) return TERRAIN.BLOCKED;
+    if (x <= b.minX || y <= b.minY || x >= b.maxX || y >= b.maxY) return -1;
     const cx = Math.floor((x - b.minX) / CHUNK);
     const cy = Math.floor((y - b.minY) / CHUNK);
     const key = cy * this.cols + cx;
@@ -710,6 +705,98 @@ export class MapRenderer {
     const ix = Math.min(size - 1, Math.floor((x - b.minX - cx * CHUNK) * TERRAIN_PPM));
     const iy = Math.min(size - 1, Math.floor((y - b.minY - cy * CHUNK) * TERRAIN_PPM));
     return cells[iy * size + ix];
+  }
+
+  /** The terrain seen from above: on a bridge that is the bridge, not what is under it */
+  terrainAt(x, y) {
+    const cell = this.cellAt(x, y);
+    return cell < 0 ? TERRAIN.BLOCKED : FROM_ABOVE[cell];
+  }
+
+  /** The terrain for someone on a level (levels.js); slim: on foot or on two wheels */
+  terrainOn(level, x, y, slim = true) {
+    const cell = this.cellAt(x, y);
+    if (cell < 0) return TERRAIN.BLOCKED;
+    if (cell & CELL.MOUTH && (slim || !(cell & (CELL.SLIM | CELL.SLIM_TUNNEL)))) return TERRAIN.ROAD;
+    if (level > 0) return cell & CELL.DECK && (slim || !(cell & CELL.SLIM)) ? TERRAIN.ROAD : TERRAIN.BLOCKED;
+    if (level < 0) return cell & CELL.TUNNEL && (slim || !(cell & CELL.SLIM_TUNNEL)) ? TERRAIN.ROAD : TERRAIN.BLOCKED;
+    return !slim && cell & CELL.SLIM && !(cell & CELL.DECK) ? TERRAIN.BLOCKED : cell & CELL.GROUND;
+  }
+
+  bucketAt(x, y) {
+    const b = this.map.bounds;
+    return this.buckets.get(Math.floor((y - b.minY) / CHUNK) * this.cols + Math.floor((x - b.minX) / CHUNK));
+  }
+
+  /** Is there an entrance of a bridge or tunnel near a point? */
+  nearMouth(x, y) {
+    const mouths = this.bucketAt(x, y)?.mouths;
+    if (!mouths) return false;
+    for (const m of mouths) if (Math.abs(m.x - x) < REACH && Math.abs(m.y - y) < REACH) return true;
+    return false;
+  }
+
+  /** Is this on or near a bridge or tunnel where a truck only just fits? */
+  isTight(x, y) {
+    return !!this.bucketAt(x, y)?.roads.some(({ level, width, bbox }) => level && width < TIGHT
+      && x > bbox.minX - 6 && x < bbox.maxX + 6 && y > bbox.minY - 6 && y < bbox.maxY + 6);
+  }
+
+  /** The level you are on after going straight from (x0, y0) to (x1, y1): another one when you go through a mouth */
+  levelAfter(level, x0, y0, x1, y1) {
+    if (!this.nearMouth(x0, y0)) return level;
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / LOOK) || 1;
+    let mouth = false;
+    for (let i = 0; i <= n; i++) {
+      const cell = this.cellAt(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
+      if (cell < 0) break;
+      if (cell & CELL.MOUTH) mouth = true;
+      else if (mouth) {
+        level = cell & CELL.DECK ? 1 : cell & CELL.TUNNEL ? -1 : 0;
+        mouth = false;
+      }
+    }
+    return level;
+  }
+
+  /** Can a touch b (each { x, y, level }): are they on the same level, or is there only an entrance between them? */
+  meets(a, b) {
+    const [p, q] = [a.level || 0, b.level || 0];
+    return p === q || this.levelAfter(p, a.x, a.y, b.x, b.y) === q || this.levelAfter(q, b.x, b.y, a.x, a.y) === p;
+  }
+
+  /** The level of what you see at a point from above */
+  levelAt(x, y) {
+    return this.cellAt(x, y) & CELL.DECK ? 1 : 0;
+  }
+
+  /** The level to go on with at a point, when that can be another place than before: put down there, say */
+  settleLevel(level, x, y, floats = false) {
+    const cell = this.cellAt(x, y);
+    if (cell < 0) return 0;
+    if (level < 0 && cell & CELL.TUNNEL) return level;
+    if (!(cell & CELL.DECK)) return 0;
+    if (cell & CELL.MOUTH) return Math.max(0, level);
+    const ground = cell & CELL.GROUND;
+    return level > 0 || ground === TERRAIN.BLOCKED || (ground === TERRAIN.WATER && !floats) ? 1 : 0;
+  }
+
+  /** Is there something above someone on this level? */
+  isUnder(level, x, y) {
+    if (level < 0) return true;
+    if (level > 0) return !!this.bucketAt(x, y)?.covers.some((c) => c.over > 0 && pointInRings(c.outline, x, y));
+    const cell = this.cellAt(x, y);
+    return cell >= 0 && !(cell & CELL.MOUTH) && !!(cell & (CELL.DECK | CELL.ROOF));
+  }
+
+  /** Is what is in the way at (x, y) low, so that a big vehicle at (x0, y0) can stick out over it: a railing, a wall along a ramp, or water next to a bridge? */
+  isRailing(level, x, y, x0, y0) {
+    if (level) return true;
+    const cell = this.cellAt(x, y);
+    if (cell < 0) return false;
+    const wall = (cell & CELL.GROUND) === TERRAIN.BLOCKED;
+    if (wall && !(cell & (CELL.DECK | CELL.SLIM))) return false;
+    return this.nearMouth(x0, y0);
   }
 
   /** The terrain grid of a chunk */
@@ -725,52 +812,153 @@ export class MapRenderer {
     return cells;
   }
 
-  buildTerrain(key) {
+  /** Paints something in terrain cells instead of pixels; fn(ctx) paints it. Returns its red, green, blue values */
+  paintCells(o, fn) {
     const ctx = this.terrainCtx;
     const size = CHUNK * TERRAIN_PPM;
-    const o = this.chunkOrigin(key);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, size, size);
-    const bucket = this.buckets.get(key);
-    const cells = new Uint8Array(size * size);
-    if (!bucket) return cells;
     ctx.setTransform(TERRAIN_PPM, 0, 0, TERRAIN_PPM, -o.x * TERRAIN_PPM, -o.y * TERRAIN_PPM);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const WATER = '#00ff00';
-    const ROAD = '#0000ff';
-    const WALL = '#ff0000';
-    const paved = ['plaza', 'terrace', 'parking', 'platform'];
-    for (const a of bucket.areas) {
-      if (a.type === 'water' || paved.includes(a.type)) this.fillArea(ctx, a, a.type === 'water' ? WATER : ROAD);
-    }
-    for (const l of bucket.lines) {
-      ctx.beginPath();
-      tracePath(ctx, l.pts, false);
-      ctx.strokeStyle = l.type === 'water' ? WATER : WALL;
-      ctx.lineWidth = l.type === 'water' ? l.width : 2.6;
-      ctx.stroke();
-    }
-    const strokeRoads = (roads) => {
-      for (const r of roads) this.pave(ctx, r, this.totalWidth(r) - r.width, ROAD);
-    };
-    strokeRoads(bucket.roads.filter((r) => !(r.flags & F.BRIDGE)));
-    for (const bld of bucket.buildings) {
-      traceRings(ctx, bld.rings);
-      ctx.fillStyle = bld.style === ROOF_DECK ? ROAD : WALL;
-      ctx.fill('evenodd');
-    }
-    strokeRoads(bucket.roads.filter((r) => r.flags & F.COVERED));
-    for (const a of bucket.areas) if (a.type === 'bridge') this.fillArea(ctx, a, ROAD);
-    strokeRoads(bucket.roads.filter((r) => r.flags & F.BRIDGE));
+    fn(ctx);
+    return ctx.getImageData(0, 0, size, size).data;
+  }
 
-    const data = ctx.getImageData(0, 0, size, size).data;
+  buildTerrain(key) {
+    const size = CHUNK * TERRAIN_PPM;
+    const o = this.chunkOrigin(key);
+    const bucket = this.buckets.get(key);
+    const cells = new Uint8Array(size * size);
+    if (!bucket) return cells;
+    const [RED, GREEN, BLUE] = ['#ff0000', '#00ff00', '#0000ff'];
+    const line = (ctx, pts, width, color) => {
+      ctx.beginPath();
+      tracePath(ctx, pts, false);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    const shape = (ctx, polygons, color) => {
+      ctx.fillStyle = color;
+      for (const polygon of polygons) {
+        ctx.beginPath();
+        tracePath(ctx, polygon, true);
+        ctx.fill();
+      }
+    };
+    const walls = (ctx, color) => {
+      ctx.lineCap = 'butt';
+      for (const ramp of bucket.ramps) for (const wall of rampWalls(ramp, offsetLine, WALL_CELLS)) line(ctx, wall, WALL_CELLS, color);
+    };
+    const pave = (ctx, roads, pad, color, round = false) => {
+      ctx.lineCap = 'butt';
+      for (const r of roads) {
+        const width = this.totalWidth(r) + pad;
+        this.pave(ctx, r, width - r.width, color);
+        if (!round) continue;
+        ctx.beginPath();
+        [0, r.pts.length - 2].forEach((i, end) => {
+          if (r.flat?.[end]) return;
+          ctx.moveTo(r.pts[i], r.pts[i + 1]);
+          ctx.arc(r.pts[i], r.pts[i + 1], width / 2, 0, Math.PI * 2);
+        });
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      ctx.lineCap = 'round';
+    };
+    const ground = bucket.roads.filter((r) => !r.level);
+    const passages = ground.filter((r) => r.flags & F.PASSAGE);
+
+    // On the ground: red is a wall, green water and blue road
+    const paved = ['plaza', 'terrace', 'parking', 'platform'];
+    let data = this.paintCells(o, (ctx) => {
+      for (const a of bucket.areas) {
+        if (a.type === 'water' || paved.includes(a.type)) this.fillArea(ctx, a, a.type === 'water' ? GREEN : BLUE);
+      }
+      for (const l of bucket.lines) if (!l.level) line(ctx, l.pts, l.type === 'water' ? l.width : 2.6, l.type === 'water' ? GREEN : RED);
+      walls(ctx, RED);
+      pave(ctx, ground, 0, BLUE, true);
+      for (const bld of bucket.buildings) {
+        traceRings(ctx, bld.rings);
+        ctx.fillStyle = bld.style === ROOF_DECK ? BLUE : RED;
+        ctx.fill('evenodd');
+      }
+      pave(ctx, ground.filter((r) => r.flags & F.COVERED), 0, BLUE, true);
+      pave(ctx, passages, 0.4, BLUE);
+      shape(ctx, bucket.mouths.map((mouth) => mouth.apron), BLUE);
+      shape(ctx, bucket.mouths.filter((mouth) => mouth.head).map((mouth) => mouth.head), RED);
+    });
     for (let i = 0; i < cells.length; i++) {
-      const r = data[i * 4];
-      const g = data[i * 4 + 1];
-      const bl = data[i * 4 + 2];
-      cells[i] = r > 127 ? TERRAIN.BLOCKED : bl > 127 ? TERRAIN.ROAD : g > 127 ? TERRAIN.WATER : TERRAIN.GROUND;
+      cells[i] = data[i * 4] > 127 ? TERRAIN.BLOCKED : data[i * 4 + 2] > 127 ? TERRAIN.ROAD : data[i * 4 + 1] > 127 ? TERRAIN.WATER : TERRAIN.GROUND;
+    }
+
+    // Bridges, tunnels and what else is above the ground
+    const decks = bucket.roads.filter((r) => r.level > 0);
+    const tunnels = bucket.roads.filter((r) => r.level < 0);
+    const rails = bucket.lines.filter((l) => l.type === 'rail' && l.level);
+    if (decks.length || tunnels.length || rails.length || passages.length || bucket.ramps.length) {
+      const mark = (fn, red, green, blue) => {
+        data = this.paintCells(o, (ctx) => {
+          ctx.globalCompositeOperation = 'lighter';
+          fn(ctx);
+          ctx.globalCompositeOperation = 'source-over';
+        });
+        for (let i = 0; i < cells.length; i++) cells[i] |= (data[i * 4] > 127 ? red : 0) | (data[i * 4 + 1] > 127 ? green : 0) | (data[i * 4 + 2] > 127 ? blue : 0);
+      };
+      mark((ctx) => {
+        for (const r of decks) shape(ctx, r.floor, RED);
+        for (const r of tunnels) shape(ctx, r.floor, GREEN);
+        for (const l of rails) shape(ctx, l.outline, BLUE);
+        for (const r of passages) {
+          ctx.save();
+          ctx.beginPath();
+          tracePath(ctx, r.outline[0], true);
+          ctx.clip();
+          for (const bld of bucket.buildings) {
+            traceRings(ctx, bld.rings);
+            ctx.fillStyle = BLUE;
+            ctx.fill('evenodd');
+          }
+          ctx.restore();
+        }
+      }, CELL.DECK, CELL.TUNNEL, CELL.ROOF);
+      mark((ctx) => {
+        pave(ctx, passages.filter(isSlim), 0.4, RED);
+        for (const r of decks) if (isSlim(r)) shape(ctx, r.floor, RED);
+        for (const r of tunnels) if (isSlim(r)) shape(ctx, r.floor, GREEN);
+        // Where a path comes onto a wide bridge, that is wide
+        ctx.globalCompositeOperation = 'multiply';
+        for (const r of decks) if (!isSlim(r)) shape(ctx, r.floor, '#00ffff');
+        for (const r of tunnels) if (!isSlim(r)) shape(ctx, r.floor, '#ff00ff');
+        ctx.globalCompositeOperation = 'lighter';
+        shape(ctx, bucket.mouths.flatMap((mouth) => mouth.zone), BLUE);
+      }, CELL.SLIM, CELL.SLIM_TUNNEL, CELL.MOUTH);
+      // Red: under a bridge you can only go where a road or water goes, the rest is wall. Green: the walls of ramps,
+      // blue: a ramp to a narrow tunnel is narrow too
+      data = this.paintCells(o, (ctx) => {
+        for (const r of decks) shape(ctx, r.outline, RED);
+        for (const l of rails) shape(ctx, l.outline, RED);
+        pave(ctx, ground, 2, '#000');
+        ctx.globalCompositeOperation = 'lighter';
+        walls(ctx, GREEN);
+        for (const ramp of bucket.ramps) if (ramp.slim) shape(ctx, [strip(ramp.pts, ramp.left, ramp.right)], BLUE);
+        ctx.globalCompositeOperation = 'source-over';
+      });
+      for (let i = 0; i < cells.length; i++) {
+        const [under, wall, ramp] = [data[i * 4] > 127, data[i * 4 + 1] > 127, data[i * 4 + 2] > 127];
+        const side = under && (cells[i] & CELL.GROUND) === TERRAIN.GROUND;
+        if (side) cells[i] |= TERRAIN.BLOCKED;
+        if (!(cells[i] & CELL.DECK)) {
+          // (the railing of a bridge is a low wall)
+          if ((cells[i] & CELL.GROUND) === TERRAIN.BLOCKED ? wall || (side && !(cells[i] & CELL.ROOF)) : ramp) cells[i] |= CELL.SLIM;
+          else if (!(cells[i] & CELL.ROOF)) cells[i] &= ~CELL.SLIM; // before a narrow passage there is room
+        }
+        // A mouth is where both levels are
+        if (!(cells[i] & (CELL.DECK | CELL.TUNNEL))) cells[i] &= ~CELL.MOUTH;
+      }
     }
     return cells;
   }

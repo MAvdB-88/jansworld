@@ -48,7 +48,7 @@ export class Traffic {
   constructor(map, lights, world) {
     this.map = map;
     this.lights = lights;
-    this.world = world; // for terrainAt: a knocked car does not slide into buildings or water
+    this.world = world; // the MapRenderer: a knocked car does not slide into buildings or water, nor off a bridge
     this.cars = [];
     this.spawnTimer = 0;
   }
@@ -145,8 +145,8 @@ export class Traffic {
   }
 
   /** A car that stood at (x, y) drives off from there, over the nearest road. Returns it, or null without a road */
-  driveOff(type, x, y, angle) {
-    const hit = this.map.nearestEdge(x, y, 60, (e) => e.road.trafficWeight > 0 && e.len > 8 && this.map.canTravel(e, true, 'car'));
+  driveOff(type, x, y, angle, level = 0) {
+    const hit = this.map.nearestEdge(x, y, 60, (e) => e.road.trafficWeight > 0 && e.len > 8 && e.road.level === level && this.map.canTravel(e, true, 'car'));
     if (!hit) return null;
     const ahead = hit.dx * Math.cos(angle) + hit.dy * Math.sin(angle) >= 0;
     const fwd = !!(hit.edge.road.flags & F.ONEWAY) || ahead;
@@ -156,6 +156,7 @@ export class Traffic {
 
   placeCar(car, snap) {
     const { edge, fwd } = car.route[0];
+    car.level = edge.road.level;
     const p = this.map.travelPoint(edge, fwd, car.s);
     const off = this.offsetFor(car);
     const tx = p.x - p.dy * off;
@@ -182,14 +183,17 @@ export class Traffic {
 
   /** Number of points of the car's outline (and its centre) on buildings or water */
   blockedPoints(car, x, y, a) {
-    if (!this.world) return 0;
+    const { world } = this;
+    if (!world) return 0;
     const c = Math.cos(a);
     const s = Math.sin(a);
     let n = 0;
     for (const [u, v] of [[0, 0], [0.45, 0.45], [0.45, -0.45], [-0.45, 0.45], [-0.45, -0.45]]) {
       const lu = u * car.length;
       const lv = v * car.width;
-      const t = this.world.terrainAt(x + c * lu - s * lv, y + s * lu + c * lv);
+      const px = x + c * lu - s * lv;
+      const py = y + s * lu + c * lv;
+      const t = world.terrainOn(world.levelAfter(car.level, car.x, car.y, px, py), px, py);
       if (t === TERRAIN.BLOCKED || t === TERRAIN.WATER) n++;
     }
     return n;
@@ -323,15 +327,15 @@ export class Traffic {
       }
       if (side > wide + car.width / 2 + 0.1) continue;
       const d = along - car.length / 2 - half;
-      if (d < gap) gap = d;
+      if (d < gap && this.world.meets(car, o)) gap = d;
     }
     return gap;
   }
 
   /** Where a car is, to put it back there when it cannot take its next step */
   snapshot(car) {
-    const { s, x, y, angle, bx, by, ba, kx, ky, ka, knocked, from } = car;
-    return { s, x, y, angle, bx, by, ba, kx, ky, ka, knocked, from, route: car.route.slice() };
+    const { s, x, y, level, angle, bx, by, ba, kx, ky, ka, knocked, from } = car;
+    return { s, x, y, level, angle, bx, by, ba, kx, ky, ka, knocked, from, route: car.route.slice() };
   }
 
   /** What the step from `before` to where the car is now took it into (or deeper into), or null */
@@ -345,7 +349,7 @@ export class Traffic {
     for (const o of obstacles) {
       if (o.ref === car || o.angle === undefined) continue;
       const reach = (car.length + o.length) / 2 + 2;
-      if (Math.abs(o.x - car.x) > reach || Math.abs(o.y - car.y) > reach) continue;
+      if (Math.abs(o.x - car.x) > reach || Math.abs(o.y - car.y) > reach || !this.world.meets(car, o)) continue;
       const other = { x: o.x, y: o.y, angle: o.angle, length: o.length, width: o.halfWidth * 2 - GRAZE };
       if (deeper(other, NOSE_ROOM) || deeper(other, 0)) return o;
     }
@@ -402,7 +406,7 @@ export class Traffic {
     }
 
     const obstacles = [
-      ...this.cars.map((c) => ({ x: c.x, y: c.y, angle: c.angle, length: c.length, halfWidth: c.width / 2, ref: c })),
+      ...this.cars.map((c) => ({ x: c.x, y: c.y, level: c.level, angle: c.angle, length: c.length, halfWidth: c.width / 2, ref: c })),
       ...extraObstacles
     ];
     obstacles.forEach((o) => {
@@ -492,6 +496,7 @@ export class Traffic {
       if (car.obstacle) {
         car.obstacle.x = car.x;
         car.obstacle.y = car.y;
+        car.obstacle.level = car.level;
         car.obstacle.angle = car.angle;
       }
     }
@@ -500,7 +505,7 @@ export class Traffic {
     for (const car of this.cars) {
       if (!car.knocked) continue;
       for (const other of this.cars) {
-        if (other === car || Math.abs(other.x - car.x) > 12 || Math.abs(other.y - car.y) > 12) continue;
+        if (other === car || Math.abs(other.x - car.x) > 12 || Math.abs(other.y - car.y) > 12 || !this.world.meets(car, other)) continue;
         collide(this.body(car), this.body(other));
         // The round shapes in crash.js miss the corners: ease those apart too
         if (overlap(car, other) <= GRAZE) continue;
@@ -513,9 +518,10 @@ export class Traffic {
     }
   }
 
-  draw(ctx, view, time) {
+  /** shown(car): draw it now, or in another round (below.js)? */
+  draw(ctx, view, time, shown = () => true) {
     for (const car of this.cars) {
-      if (car.x < view.minX - 12 || car.x > view.maxX + 12 || car.y < view.minY - 12 || car.y > view.maxY + 12) continue;
+      if (car.x < view.minX - 12 || car.x > view.maxX + 12 || car.y < view.minY - 12 || car.y > view.maxY + 12 || !shown(car)) continue;
       ctx.globalAlpha = Math.max(0, 1 - car.fade / FADE);
       drawVehicle(ctx, car.type === 'ai' ? 'ai' : car.type, car.x, car.y, car.angle, { time, color: car.color, speed: car.speed, squash: car.squash });
       ctx.globalAlpha = 1;

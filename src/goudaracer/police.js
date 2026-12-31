@@ -53,6 +53,7 @@ export class Police {
       if (!hit) continue;
       const angle = Math.atan2(player.y - hit.y, player.x - hit.x);
       const unit = new Vehicle(type, hit.x, hit.y, angle);
+      unit.level = hit.edge.road.level;
       if (unit.blocked(this.world, hit.x, hit.y, angle)) continue;
       // Just a little faster than you, whether you are on the kick scooter or on the motor scooter
       if (player.isBike) unit.spec = { ...unit.spec, maxSpeed: player.spec.maxSpeed * FASTER };
@@ -78,13 +79,15 @@ export class Police {
     for (const u of this.units) {
       const dist = Math.hypot(player.x - u.x, player.y - u.y);
       nearest = Math.min(nearest, dist);
+      // You on a bridge and they under it, or the other way round: they have to go the long way
+      const apart = !this.world.meets(u, player);
 
       // Plan a route over the roads every few seconds (in the route worker; meanwhile keep driving)
       u.repath -= dt;
-      if (u.repath <= 0 && dist > 25 && !u.routing) {
+      if (u.repath <= 0 && (dist > 25 || apart) && !u.routing) {
         u.repath = 2;
         u.routing = true;
-        this.routes.request(u.x, u.y, player.x, player.y, u.isBike ? 'police-bike' : 'police-car').then((route) => {
+        this.routes.request(u.x, u.y, player.x, player.y, u.isBike ? 'police-bike' : 'police-car', u.level, player.level).then((route) => {
           u.routing = false;
           if (!this.units.includes(u)) return;
           u.path = route ? route.points : null;
@@ -93,14 +96,14 @@ export class Police {
       }
       let tx = player.x;
       let ty = player.y;
-      if (dist > 22 && u.path) {
+      if ((dist > 22 || apart) && u.path) {
         while (u.wp < u.path.length / 2 - 1 && Math.hypot(u.path[u.wp * 2] - u.x, u.path[u.wp * 2 + 1] - u.y) < 7) u.wp++;
         tx = u.path[u.wp * 2];
         ty = u.path[u.wp * 2 + 1];
       }
       const ctrl = { targetAngle: Math.atan2(ty - u.y, tx - u.x), throttle: 1 };
       // Ease off when right behind the player, so the police do not ram you
-      if (dist < 8) ctrl.throttle = Math.max(0.15, Math.min(1, Math.abs(player.speed) / u.spec.maxSpeed + 0.2));
+      if (dist < 8 && !apart) ctrl.throttle = Math.max(0.15, Math.min(1, Math.abs(player.speed) / u.spec.maxSpeed + 0.2));
       if (u.backUp > 0) {
         u.backUp -= dt;
         u.update(dt, { steer: 0.6, back: true }, this.world);
@@ -120,7 +123,7 @@ export class Police {
       }
 
       // Up in the air or on a roof they cannot reach you
-      u.catch = player.z < 3 && dist < (player.isBike || player.onFoot ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
+      u.catch = !apart && player.z < 3 && dist < (player.isBike || player.onFoot ? 2.8 : 4.5) ? u.catch + dt : Math.max(0, u.catch - dt);
       if (u.catch > CATCH_TIME) {
         this.reset();
         return 'caught';
@@ -134,7 +137,8 @@ export class Police {
     return null;
   }
 
-  draw(ctx, time) {
-    for (const u of this.units) u.draw(ctx, time);
+  /** shown: as in traffic.js */
+  draw(ctx, time, shown = () => true) {
+    for (const u of this.units) if (shown(u)) u.draw(ctx, time);
   }
 }

@@ -17,7 +17,9 @@ export const F = {
   NO_BIKES: 64,
   TUNNEL: 128,
   SERVICE_MINOR: 256,
-  COVERED: 512
+  COVERED: 512,
+  PASSAGE: 1024, // through a building, at street level
+  VIADUCT: 2048 // a bridge with a road, path or railway under it
 };
 
 export const SIDE = { CYCLE_LEFT: 1, CYCLE_RIGHT: 2, WALK_LEFT: 4, WALK_RIGHT: 8 };
@@ -36,6 +38,7 @@ const TRAFFIC_WEIGHT = {
 };
 
 const GRID = 40; // metres per spatial grid cell for edge lookups
+const SAME_LEVEL = 12; // metres within which a route starts and ends on the level where you are
 
 export async function loadMap(url, options) {
   const res = await fetch(url, options);
@@ -101,11 +104,15 @@ export class GoudaMap {
         limit: maxspeed || KIND_LIMIT[kind] || 30,
         carOK: !(flags & F.NO_CARS),
         bikeOK: !(flags & F.NO_BIKES),
-        trafficWeight: flags & (F.NO_CARS | F.SERVICE_MINOR) ? 0 : TRAFFIC_WEIGHT[kind] || 0
+        trafficWeight: flags & (F.NO_CARS | F.SERVICE_MINOR) ? 0 : TRAFFIC_WEIGHT[kind] || 0,
+        level: flags & F.BRIDGE ? 1 : flags & F.TUNNEL ? -1 : 0 // see levels.js
       };
       road.bbox = bboxOf(pts, road.width / 2 + 4);
       return road;
     });
+    // How far the edges of a bridge's deck are from the middle of the road
+    const decks = d.decks || [];
+    for (let i = 0; i < decks.length; i += 4) this.roads[decks[i]].deck = { left: decks[i + 1] / 10, right: decks[i + 2] / 10, closed: decks[i + 3] };
     // Lanes per direction and their turn arrows: lists of lanes from left to right, each a list of turns
     const turns = (d.turns || []).map((t) => (t ? t.split('|').map((lane) => lane.split(';').filter((x) => x && x !== 'none')) : null));
     const lanes = d.lanes || [];
@@ -122,7 +129,8 @@ export class GoudaMap {
     this.lines = d.lines.map((l) => {
       const pts = decodeDelta(l, 2);
       const width = l[1] / 10;
-      return { type: d.lineTypes[l[0]], width, pts, bbox: bboxOf(pts, width) };
+      const [, type, level] = d.lineTypes[l[0]].match(/^(\D+)(\d?)$/); // rail1: a railway on a viaduct at level 1
+      return { type, level: +level, width, pts, bbox: bboxOf(pts, width) };
     });
 
     this.buildings = d.buildings.map((b, i) => {
@@ -307,13 +315,13 @@ export class GoudaMap {
     return best;
   }
 
-  /** Edges whose paved surface covers (x, y) */
-  edgesAt(x, y) {
-    return this.edgeHitsAt(x, y).map((hit) => hit.edge);
+  /** Edges whose paved surface covers (x, y); level: only those on that level (levels.js), if there are any */
+  edgesAt(x, y, level) {
+    return this.edgeHitsAt(x, y, level).map((hit) => hit.edge);
   }
 
   /** Like edgesAt, with the edge's direction there: [{ edge, dx, dy }] */
-  edgeHitsAt(x, y) {
+  edgeHitsAt(x, y, level) {
     const found = new Map();
     this.forEdgesNear(x, y, 1, (edge, i) => {
       if (found.has(edge)) return;
@@ -329,7 +337,10 @@ export class GoudaMap {
         found.set(edge, { edge, dx: dx / l, dy: dy / l });
       }
     });
-    return [...found.values()];
+    const hits = [...found.values()];
+    if (level === undefined) return hits;
+    const same = hits.filter((hit) => hit.edge.road.level === level);
+    return same.length ? same : hits;
   }
 
   // ---------- Traffic lights ----------
@@ -348,7 +359,7 @@ export class GoudaMap {
       const y = this.ny[node];
       const l = Math.hypot(x - this.nx[from], y - this.ny[from]) || 1;
       const stop = {
-        id: this.stops.length, edge, fwd, along, x, y,
+        id: this.stops.length, edge, fwd, along, x, y, level: edge.road.level,
         dx: (x - this.nx[from]) / l, dy: (y - this.ny[from]) / l,
         road: edge.road, light: null
       };
@@ -388,11 +399,16 @@ export class GoudaMap {
     return this._router;
   }
 
-  /** The nearest usable roads to the start and end points, as { start, end } of { edge (id), along, x, y } */
-  routeEnds(x0, y0, x1, y1, mode) {
+  /**
+   * The nearest usable roads to the start and end points, as { start, end } of { edge (id), along, x, y }. With their
+   * levels (levels.js) that is the road you are on, and not the one that crosses over or under it
+   */
+  routeEnds(x0, y0, x1, y1, mode, level0, level1) {
     const allowed = (e) => (mode === 'car' || mode === 'police-car' ? e.road.carOK : e.road.bikeOK);
-    const start = this.nearestEdge(x0, y0, 80, allowed);
-    const end = this.nearestEdge(x1, y1, 80, allowed);
+    const near = (x, y, level) => (level !== undefined && this.nearestEdge(x, y, SAME_LEVEL, (e) => allowed(e) && e.road.level === level)) ||
+      this.nearestEdge(x, y, 80, allowed);
+    const start = near(x0, y0, level0);
+    const end = near(x1, y1, level1);
     if (!start || !end) return null;
     const pick = (hit) => ({ edge: hit.edge.id, along: hit.along, x: hit.x, y: hit.y });
     return { start: pick(start), end: pick(end) };
@@ -402,8 +418,8 @@ export class GoudaMap {
    * Shortest route from (x0, y0) to (x1, y1) for a travel mode, found on the main thread.
    * Returns { points: Float32Array [x, y, ...], length } or null. Use RouteService for repeated routes.
    */
-  route(x0, y0, x1, y1, mode) {
-    const ends = this.routeEnds(x0, y0, x1, y1, mode);
+  route(x0, y0, x1, y1, mode, level0, level1) {
+    const ends = this.routeEnds(x0, y0, x1, y1, mode, level0, level1);
     return ends ? this.router(mode, ends.start, ends.end) : null;
   }
 }

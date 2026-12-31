@@ -157,7 +157,7 @@ export class Rival {
       const d = (stop.x - v.x) * stop.dx + (stop.y - v.y) * stop.dy;
       if (d < 0.5 || d > 38) continue;
       const side = -(v.x - stop.x) * stop.dy + (v.y - stop.y) * stop.dx;
-      if (side < stop.from - 1 || side > stop.to + 1) continue;
+      if (side < stop.from - 1 || side > stop.to + 1 || !this.world.meets(v, stop)) continue;
       const state = this.lights.state(stop);
       if (state === 'red' || (state === 'yellow' && d > Math.abs(v.speed) * 1.2)) {
         limit = Math.min(limit, Math.sqrt(2 * 5 * Math.max(0, d - 2.5)));
@@ -170,7 +170,7 @@ export class Rival {
   roadLimit() {
     if (this.v.isBike) return Infinity;
     let limit = 0;
-    for (const e of this.map.edgesAt(this.v.x, this.v.y)) if (e.road.carOK) limit = Math.max(limit, e.road.limit);
+    for (const e of this.map.edgesAt(this.v.x, this.v.y, this.v.level)) if (e.road.carOK) limit = Math.max(limit, e.road.limit);
     return limit ? (limit + 5) / 3.6 : Infinity;
   }
 
@@ -208,7 +208,7 @@ export class Rival {
       const along = rx * c + ry * s;
       const side = -rx * s + ry * c;
       const room = (v.spec.width + other.spec.width) / 2 + 0.8;
-      if (along > 0 && along < 12 && Math.abs(side) < room) {
+      if (along > 0 && along < 12 && Math.abs(side) < room && this.world.meets(v, other)) {
         // Aim beside the player, on the side Sem is already on
         const dir = side > 0 ? -1 : 1;
         aim.x = other.x - s * dir * room * 1.3 + c * 3;
@@ -251,11 +251,17 @@ export class Rival {
   skipAhead(d) {
     const v = this.v;
     const s = this.progress + d;
-    const p = this.path.at(s);
     const a = this.path.heading(s);
-    if (v.blocked(this.world, p.x, p.y, a)) return;
-    v.x = p.x;
-    v.y = p.y;
+    const { x, y, level } = v;
+    // Along the route, which may go onto a bridge or into a tunnel
+    for (let at = this.progress; at < s; at += 1) {
+      const p = this.path.at(Math.min(s, at + 1));
+      v.shift(this.world, p.x - v.x, p.y - v.y);
+    }
+    if (v.blocked(this.world, v.x, v.y, a)) {
+      Object.assign(v, { x, y, level });
+      return;
+    }
     v.angle = a;
     v.speed = 2;
     this.progress = s;

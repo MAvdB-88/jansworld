@@ -8,6 +8,10 @@
 // `turns`, which holds OSM turn:lanes strings ("left|through|through;right"), lanes listed left to right.
 // Buildings: [style * 16 + levels, ...outline]; courtyards: [building index, ...outline of the hole].
 // Solar panels on roofs: [building index, ...outline].
+// Decks: flat [road, left, right, closed, ...]: for the bridges, how far (dm) the edges of the deck are from the middle
+// of the road; closed: 1 when it starts with a jetty in the water, 2 when it ends with one, 3 both.
+// Bridges and tunnels start and end exactly where you change from one level to the other (structures.mjs).
+// Lines rail1 and rail2 are railways on a viaduct at that level.
 // Places (special buildings with an emblem): [kind, x, y, emblem radius, building index or -1, name].
 // Coordinates are projected to metres around ORIGIN (x east, y south, so north is up on screen) and
 // stored as whole decimetres. Polygons and lines are delta-encoded: [x0, y0, dx1, dy1, ...].
@@ -16,6 +20,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { PLACE_KINDS, placeKind, locatePlaces, pointInRing, ringArea } from './places.mjs';
 import { BUILDING_CORRECTIONS } from './corrections.mjs';
+import { F_BRIDGE, F_TUNNEL, F_PASSAGE, fitStructures, sortTunnels, waterMap, waterUnder } from './structures.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -178,7 +183,7 @@ function areaType(tags) {
 
 // Draw order of areas, lowest first
 const AREA_ORDER = ['residential', 'commercial', 'industrial', 'farmland', 'allotments', 'cemetery', 'grass', 'wetland',
-  'park', 'wood', 'sports', 'pitch', 'playground', 'terrace', 'water', 'parking', 'plaza', 'platform', 'bridge'];
+  'park', 'wood', 'sports', 'pitch', 'playground', 'terrace', 'water', 'parking', 'plaza', 'platform'];
 
 const areas = [];
 for (const way of ways.values()) {
@@ -202,7 +207,9 @@ for (const rel of relations) {
 areas.sort((a, b) => AREA_ORDER.indexOf(a.type) - AREA_ORDER.indexOf(b.type));
 const areaTypes = table();
 AREA_ORDER.forEach((t) => areaTypes.id(t));
-const areaOut = areas.map((a) => [areaTypes.id(a.type), ...a.rings.map((r) => deltaEncode(simplifyRing(r, 3).slice(0, -1)))]);
+// The outlines of bridges only tell how wide their decks are: the game draws the decks along the roads
+const bridgeOutlines = areas.filter((a) => a.type === 'bridge').map((a) => a.rings[0]);
+const areaOut = areas.filter((a) => a.type !== 'bridge').map((a) => [areaTypes.id(a.type), ...a.rings.map((r) => deltaEncode(simplifyRing(r, 3).slice(0, -1)))]);
 
 // ---------- Buildings ----------
 
@@ -224,8 +231,7 @@ function buildingStyle(tags) {
 // Schielands Hoge Zeedijk). layer=1 alone is not enough: in Gouda it is also on houses and a windmill.
 const isElevated = (tags) => tags.building === 'bridge';
 
-// A large building with a short covered road under it, such as the hospital, stays: the game draws the road
-// (flag F_COVERED) over the building and lets you drive through.
+// A large building with a short covered road under it, such as the hospital, stays: that road is a passage.
 const KEEP_OVER_ROAD = 1000; // square metres
 
 // Roads at layer 1 or higher that are not bridges are on a roof: the car park on the Bloemendaal shopping centre.
@@ -348,15 +354,12 @@ const names = table();
 names.id('');
 
 const F_ONEWAY = 1;
-const F_BRIDGE = 2;
 const F_ROUNDABOUT = 4;
 const F_BIKE_CONTRAFLOW = 8;
 const F_STONES = 16;
 const F_NO_CARS = 32;
 const F_NO_BIKES = 64;
-const F_TUNNEL = 128;
 const F_SERVICE_MINOR = 256;
-const F_COVERED = 512; // runs under a building
 
 function defaultWidth(kind, tags, oneway) {
   const turnLanes = (key) => (tags[key] ? tags[key].split('|').length : 0);
@@ -426,12 +429,38 @@ function addLanes(roadIndex, tags, oneway, reversed) {
   laneInfo.push(roadIndex, Math.min(fwd, 8), Math.min(bwd, 8), turnTable.id(turnFwd), turnTable.id(turnBwd));
 }
 
-const roads = [];
-const roadWayOf = new Map(); // OSM way id -> road nodes (in stored order), for traffic lights
+// Buildings by the squares of 40 m they are in; without those you drive on top of
+const SQUARE = 400;
+const shapesIn = new Map();
+keptShapes.forEach((shape, i) => {
+  if (buildings[i][0] >> 4 === ROOF_DECK) return;
+  const [xs, ys] = [0, 1].map((k) => shape.rings[0].map((p) => Math.floor(p[k] / SQUARE)));
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x++) {
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y++) (shapesIn.get(`${x},${y}`) || shapesIn.set(`${x},${y}`, []).get(`${x},${y}`)).push(shape);
+  }
+});
+/** Metres that a line (points in dm) runs through buildings */
+function metresIndoors(pts) {
+  const STEP = 5;
+  let steps = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [[x0, y0], [x1, y1]] = [pts[i - 1], pts[i]];
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / STEP));
+    for (let k = 0; k < n; k++) {
+      const p = [x0 + ((x1 - x0) * (k + 0.5)) / n, y0 + ((y1 - y0) * (k + 0.5)) / n];
+      const near = shapesIn.get(`${Math.floor(p[0] / SQUARE)},${Math.floor(p[1] / SQUARE)}`) || [];
+      if (near.some((shape) => shape.rings.filter((ring) => pointInRing(p, ring)).length % 2 === 1)) steps++;
+    }
+  }
+  return (steps * STEP) / 10;
+}
+
+const roadList = [];
 for (const way of ways.values()) {
   const tags = way.tags || {};
   let kind = tags.highway;
   if (!ROAD_KINDS.includes(kind) || tags.area === 'yes' || way.nodes.length < 2) continue;
+  if (kind === 'steps' && tags.indoor === 'yes') continue; // to another floor
   if (kind === 'path' && tags.bicycle === 'designated') kind = 'cycleway';
   let ids = [...way.nodes];
   const oneway = tags.oneway === 'yes' || tags.oneway === '1' || tags.oneway === '-1' || tags.junction === 'roundabout' || (kind.startsWith('motorway') && tags.oneway !== 'no');
@@ -448,7 +477,10 @@ for (const way of ways.values()) {
   let flags = 0;
   if (oneway) flags |= F_ONEWAY;
   if (tags.bridge && tags.bridge !== 'no') flags |= F_BRIDGE;
-  if (tags.tunnel && tags.tunnel !== 'no') flags |= F_TUNNEL;
+  // A passage goes through a building at street level: a gate, or a gallery. (On top of the car parks it is a road)
+  const indoors = metresIndoors(wayPoints(way));
+  if (tags.tunnel && !['no', 'building_passage'].includes(tags.tunnel)) flags |= F_TUNNEL;
+  else if (tags.tunnel === 'building_passage' || (indoors > 1.5 && !(flags & F_BRIDGE))) flags |= F_PASSAGE;
   if (tags.junction === 'roundabout') flags |= F_ROUNDABOUT;
   if (tags['oneway:bicycle'] === 'no') flags |= F_BIKE_CONTRAFLOW;
   if (['sett', 'paving_stones', 'cobblestone', 'unhewn_cobblestone', 'bricks', 'paving_stones:30'].includes(tags.surface)) flags |= F_STONES;
@@ -456,14 +488,70 @@ for (const way of ways.values()) {
   if (!carKind || kind === 'busway' || isNo(tags.motor_vehicle) || isNo(tags.motorcar) || isNo(tags.vehicle) || isNo(tags.access)) flags |= F_NO_CARS;
   if (kind.startsWith('motorway') || kind.startsWith('trunk') || tags.bicycle === 'no' || kind === 'steps') flags |= F_NO_BIKES;
   if (kind === 'service' && ['driveway', 'parking_aisle', 'drive-through', 'alley'].includes(tags.service)) flags |= F_SERVICE_MINOR;
-  if (tags.covered === 'yes' && !(flags & (F_TUNNEL | F_NO_CARS))) flags |= F_COVERED;
   const w = parseFloat(String(tags.width || '').replace(',', '.'));
   const width = w >= 1 && w <= 30 ? w : defaultWidth(kind, tags, oneway);
   const maxspeed = parseInt(tags.maxspeed, 10) || 0;
   const name = names.id(tags.name || tags['bridge:name'] || '');
-  if (carKind && !(flags & F_NO_CARS)) addLanes(roads.length, tags, oneway, tags.oneway === '-1');
-  roads.push([kindTable.id(kind), Math.round(width * 10), flags, maxspeed, name, (left ? 1 : 0) | (right ? 2 : 0) | (walkLeft ? 4 : 0) | (walkRight ? 8 : 0), ...ids.map(nodeIdx)]);
-  roadWayOf.set(way.id, ids);
+  roadList.push({
+    kind, width: Math.round(width * 10), flags, maxspeed, name, ids, reversed: tags.oneway === '-1',
+    layer: parseInt(tags.layer, 10) || (flags & F_BRIDGE ? 1 : 0), indoors: indoors > 0,
+    sides: (left ? 1 : 0) | (right ? 2 : 0) | (walkLeft ? 4 : 0) | (walkRight ? 8 : 0),
+    laneTags: carKind && !(flags & F_NO_CARS) ? tags : null
+  });
+}
+
+// ---------- Lines: waterways and railways ----------
+
+const lineTypes = table();
+const lines = [];
+const streams = [];
+const rails = [];
+for (const way of ways.values()) {
+  const tags = way.tags || {};
+  if (tags.tunnel && tags.tunnel !== 'no') continue;
+  if (tags.railway === 'rail') {
+    const level = tags.bridge && tags.bridge !== 'no' ? Math.max(1, Math.min(2, parseInt(tags.layer, 10) || 1)) : 0;
+    // (Sidings and yards are left out, except on a viaduct)
+    if (tags.service && tags.service !== 'main' && !level) continue;
+    rails.push({ level, points: wayPoints(way) });
+  } else if (['river', 'canal', 'stream', 'ditch', 'drain'].includes(tags.waterway)) {
+    const width = parseFloat(tags.width) || { river: 25, canal: 8, stream: 3, ditch: 2, drain: 2 }[tags.waterway];
+    lines.push([lineTypes.id('water'), Math.round(width * 10), ...deltaEncode(simplify(wayPoints(way), 3))]);
+    streams.push({ points: wayPoints(way), width });
+  }
+}
+
+// ---------- Bridges and tunnels ----------
+
+let newNode = 0;
+const at = (id) => nodes.get(id).xy;
+const water = areas.filter((a) => a.type === 'water').map((a) => a.rings);
+const waterNear = waterMap(water, streams);
+sortTunnels(roadList, at, [...rails.map((r) => r.points), ...streams.map((s) => s.points), ...water.flat()]);
+const fitted = fitStructures(roadList, {
+  at,
+  addNode: (x, y) => {
+    nodes.set(--newNode, { xy: [x, y] });
+    return newNode;
+  },
+  rails, outlines: bridgeOutlines, isWater: (x, y) => waterNear([x, y, x, y])(x, y)
+});
+const roads = [];
+const decks = [];
+for (const r of fitted) {
+  if (r.laneTags) addLanes(roads.length, r.laneTags, !!(r.flags & F_ONEWAY), r.reversed);
+  if (r.deck) decks.push(roads.length, Math.round(r.deck.left * 10), Math.round(r.deck.right * 10), r.deck.closed);
+  roads.push([kindTable.id(r.kind), r.width, r.flags, r.maxspeed, r.name, r.sides, ...r.ids.map(nodeIdx)]);
+}
+const patches = waterUnder(fitted.filter((r) => r.deck), at, waterNear);
+const dryFrom = areaOut.findIndex((a) => AREA_ORDER.indexOf(areaTypes.list[a[0]]) > AREA_ORDER.indexOf('water'));
+areaOut.splice(dryFrom, 0, ...patches.map((ring) => [areaTypes.id('water'), deltaEncode(simplifyRing([...ring, ring[0]], 2).slice(0, -1))]));
+console.log(`Water under bridges filled in: ${patches.length}`);
+for (const { level, points } of rails) {
+  lines.push([lineTypes.id(level ? `rail${level}` : 'rail'), 32, ...deltaEncode(simplify(points, 3))]);
+}
+for (const { slide } of Object.values(BUILDING_CORRECTIONS)) {
+  if (slide) lines.push([lineTypes.id('slide'), 13, ...deltaEncode(toDm(slide))]);
 }
 
 // ---------- Traffic lights and crossings ----------
@@ -472,14 +560,12 @@ for (const way of ways.values()) {
 const signals = [];
 const crossings = [];
 const signalSeen = new Set();
-for (const [id, ids] of roadWayOf) {
-  const way = ways.get(id);
+for (const { ids, reversed } of fitted) {
   ids.forEach((nid, i) => {
     const tags = nodes.get(nid).tags;
     if (!tags) return;
     if (tags.highway === 'traffic_signals') {
       // traffic_signals:direction is relative to the OSM way's direction; ids may have been reversed
-      const reversed = ids[0] !== way.nodes[0];
       let dir = tags['traffic_signals:direction'];
       if (reversed && dir === 'forward') dir = 'backward';
       else if (reversed && dir === 'backward') dir = 'forward';
@@ -502,29 +588,6 @@ for (const [id, ids] of roadWayOf) {
   });
 }
 
-// ---------- Lines: waterways and railways ----------
-
-const lineTypes = table();
-const lines = [];
-for (const way of ways.values()) {
-  const tags = way.tags || {};
-  if (tags.tunnel && tags.tunnel !== 'no') continue;
-  let type = null;
-  let width = 0;
-  if (tags.waterway && ['river', 'canal', 'stream', 'ditch', 'drain'].includes(tags.waterway)) {
-    type = 'water';
-    width = parseFloat(tags.width) || { river: 25, canal: 8, stream: 3, ditch: 2, drain: 2 }[tags.waterway];
-  } else if (tags.railway === 'rail' && !(tags.service && tags.service !== 'main')) {
-    type = 'rail';
-    width = 3.2;
-  }
-  if (!type) continue;
-  lines.push([lineTypes.id(type), Math.round(width * 10), ...deltaEncode(simplify(wayPoints(way), 3))]);
-}
-for (const { slide } of Object.values(BUILDING_CORRECTIONS)) {
-  if (slide) lines.push([lineTypes.id('slide'), 13, ...deltaEncode(toDm(slide))]);
-}
-
 // ---------- Output ----------
 
 const [minX, maxY] = project(BBOX.south, BBOX.west);
@@ -545,6 +608,7 @@ const map = {
   crossings,
   turns: turnTable.list,
   lanes: laneInfo,
+  decks,
   areas: areaOut,
   lines,
   buildings,

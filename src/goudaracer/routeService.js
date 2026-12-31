@@ -35,9 +35,9 @@ export class RouteService {
     }
   }
 
-  /** Promise of { points, length } or null */
-  request(x0, y0, x1, y1, mode) {
-    const ends = this.map.routeEnds(x0, y0, x1, y1, mode);
+  /** Promise of { points, length } or null; level0 and level1: see GoudaMap.routeEnds */
+  request(x0, y0, x1, y1, mode, level0, level1) {
+    const ends = this.map.routeEnds(x0, y0, x1, y1, mode, level0, level1);
     if (!ends) return Promise.resolve(null);
     if (!this.worker) return Promise.resolve(this.map.router(mode, ends.start, ends.end));
     const id = this.nextId++;

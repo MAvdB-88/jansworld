@@ -25,6 +25,7 @@ export class Person extends Vehicle {
   update(dt, ctrl, world) {
     this.bumped += dt;
     this.hop = Math.max(0, this.hop - dt);
+    if (world.settleLevel) this.level = world.settleLevel(this.level, this.x, this.y);
     const go = ctrl.targetAngle !== undefined && ctrl.throttle > 0.05;
     const want = go ? this.spec.maxSpeed * (ctrl.speedFactor ?? 1) * Math.max(0.35, ctrl.throttle) : 0;
     this.speed += Math.max(-ACCEL * dt, Math.min(ACCEL * dt, want - this.speed));
@@ -35,10 +36,7 @@ export class Person extends Vehicle {
     if (this.blocked(world, this.x, this.y, this.angle)) {
       // Pushed into a wall by a car, say: out the shortest way
       const out = this.findFree(world, this.x, this.y, this.angle, 4);
-      if (out) {
-        this.x += out.x;
-        this.y += out.y;
-      }
+      if (out) this.shift(world, out.x, out.y);
     }
     const { x, y } = this;
     const dir = go ? ctrl.targetAngle : this.angle;
