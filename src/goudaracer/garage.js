@@ -93,7 +93,7 @@ export const CARS = [
   },
   {
     id: 'sharktruck', type: 'sharktruck', emoji: '🦈', name: 'Haaiensnaaier', price: 1500, free: 'Vrij rijden in de haaiensnaaier',
-    text: 'Een enorme vrachtwagen met een haaienkop. Hap! Hij eet alle auto\'s op die voor zijn bek komen. Tot 90 km/u.'
+    text: 'Een enorme vrachtwagen met een haaienkop. Hap! Hij eet alle auto\'s op die voor zijn bek komen, en voor elke auto krijg je een draak. Tot 90 km/u.'
   },
   {
     id: 'yacht', type: 'yacht', emoji: '🛥️', name: 'Superjacht', het: true, water: true, price: 2500, free: 'Vrij varen met het superjacht', together: 'Samen varen met het superjacht',
