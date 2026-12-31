@@ -5,7 +5,10 @@
 // - Dead ends that hardly come out from the road that they are on: a bump in the edge of that road.
 // - The little hook with which a path or street often leaves a junction, before it goes in the direction that it has.
 // - A cycle lane or pavement on a few metres of a street only.
+// - A street or path that is there twice, such as once for each direction.
 // - The line of a canal that has a shape too: that would give it two banks beside each other.
+// - Walls, and thin parts that stick out of a building, such as the sails of a windmill: in the game those would be black
+//   bars, even across the street.
 
 const SHORT = 10; // decimetres
 const STICKS_OUT = 18; // decimetres: dead ends that come out less than this from the road they are on are left out
@@ -15,6 +18,10 @@ const HOOK_TURN = 0.35; // radians: smaller bends can stay
 const STUB = 120; // decimetres: a piece of street that is shorter has the same sides as the rest of the street
 const INTO = 30; // decimetres that the line of a canal goes on into the shape of a water
 const STEP = 10;
+const DOUBLE = 0.75; // two lines that stay closer together than this part of their width are the same road
+const THIN = 5.5; // decimetres: a wall, not a building
+const POINT = 0.07; // radians: ... or a spike
+const STICKING_OUT = 10; // decimetres: shorter parts can stay
 
 /**
  * roads: [{ ids, deck, flags }], changed in place; at(id): [x, y] in decimetres; hasTags(id): does the node mean something
@@ -133,6 +140,74 @@ export function unhook(roads, { at, hasTags, isFixed }) {
     }
   }
   console.log(`Hooks at junctions made straight: ${count}`);
+}
+
+/** One road where there are two on top of each other, for both directions when each has its own. oneWay: that flag. (For the arguments see tidyPieces) */
+export function joinDoubles(roads, { at, hasTags, isFixed }, oneWay) {
+  const seen = new Map(); // the nodes where it starts and ends -> road
+  const uses = new Map(); // node -> how many roads are there
+  for (const road of roads) for (const id of new Set(road.ids)) uses.set(id, (uses.get(id) || 0) + 1);
+  const isPlain = ({ ids }) => ids.slice(1, -1).every((id) => uses.get(id) === 1 && !hasTags(id));
+  const distance = ([x, y], ids) => Math.min(...ids.slice(1).map((id, i) => {
+    const [[ax, ay], [bx, by]] = [at(ids[i]), at(id)];
+    const [dx, dy] = [bx - ax, by - ay];
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+  }));
+  const gone = new Set();
+  for (const road of roads) {
+    const { ids, kind, width, flags } = road;
+    if (isFixed(road)) continue;
+    const [from, to] = [ids[0], ids[ids.length - 1]];
+    const [same, back] = [seen.get(`${from},${to}`), seen.get(`${to},${from}`)];
+    const other = same || back;
+    if (!other) seen.set(`${from},${to}`, road);
+    if (!other || from === to || other.kind !== kind || other.flags !== flags) continue;
+    const most = DOUBLE * Math.min(width, other.width);
+    if (ids.some((id) => distance(at(id), other.ids) > most) || other.ids.some((id) => distance(at(id), ids) > most)) continue;
+    const drop = isPlain(road) ? road : isPlain(other) ? other : null;
+    if (!drop) continue;
+    gone.add(drop);
+    const stays = drop === road ? other : road;
+    if (!same) stays.flags &= ~oneWay;
+    // Both went around the same middle: straight on
+    if (isPlain(stays) && stays.ids.every((id) => distance(at(id), [from, to]) < most)) stays.ids.splice(1, stays.ids.length - 2);
+  }
+  console.log(`Roads that were there twice: ${gone.size} joined`);
+  return roads.filter((road) => !gone.has(road));
+}
+
+/** The outline of a building (closed list of points) without thin parts that stick out; null when all of it is thin */
+export function withoutThinParts(ring) {
+  let pts = ring.slice(0, -1);
+  const apart = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  for (let i = 0; i < pts.length && pts.length > 3; i++) {
+    const [a, b, c, d] = [-1, 0, 1, 2].map((k) => pts[(i + k + pts.length) % pts.length]);
+    const angle = (p, q, r, s) => Math.PI - Math.abs(Math.atan2((q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0]), (q[0] - p[0]) * (s[0] - r[0]) + (q[1] - p[1]) * (s[1] - r[1])));
+    // Out along ab and back along bc (a spike), or out along ab and back along cd (a bar)
+    const spike = Math.min(apart(a, b), apart(b, c)) > STICKING_OUT && angle(a, b, b, c) < POINT;
+    const bar = apart(b, c) < THIN && Math.min(apart(a, b), apart(c, d)) > STICKING_OUT && angle(a, b, c, d) < 0.3;
+    if (!spike && !bar) continue;
+    // Back to where the shortest of both sides starts
+    const [back, from] = spike ? [c, b] : [d, c];
+    const l = Math.min(apart(a, b), apart(back, from));
+    const cut = (p, q) => {
+      const k = 1 - l / apart(p, q);
+      return [Math.round(p[0] + (q[0] - p[0]) * k), Math.round(p[1] + (q[1] - p[1]) * k)];
+    };
+    const ends = [cut(a, b), cut(back, from)].filter((p) => ![a, back].some((q) => apart(p, q) < 2));
+    const gone = new Set(spike ? [b] : [b, c]);
+    pts = pts.flatMap((p) => (p === b ? ends : gone.has(p) ? [] : [p]));
+    i = -1;
+  }
+  let area = 0;
+  let around = 0;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    area += (p[0] * q[1] - q[0] * p[1]) / 2;
+    around += apart(p, q);
+  });
+  return pts.length < 3 || (2 * Math.abs(area)) / around < THIN ? null : [...pts, pts[0]];
 }
 
 /**

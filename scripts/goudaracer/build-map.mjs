@@ -22,7 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { PLACE_KINDS, placeKind, locatePlaces, pointInRing, ringArea } from './places.mjs';
 import { BUILDING_CORRECTIONS } from './corrections.mjs';
 import { F_BRIDGE, F_TUNNEL, F_PASSAGE, fitStructures, sortTunnels, waterMap, waterUnder } from './structures.mjs';
-import { dropStubs, evenSides, tidyPieces, tidyStreams, unhook } from './tidy.mjs';
+import { dropStubs, evenSides, joinDoubles, tidyPieces, tidyStreams, unhook, withoutThinParts } from './tidy.mjs';
 
 const [input, output = 'public/goudaracer/gouda-map.json'] = process.argv.slice(2);
 if (!input) {
@@ -299,6 +299,7 @@ const keptShapes = []; // same order as buildings
 const courtyards = [];
 const solar = [];
 let overhead = 0;
+let walls = 0;
 for (const shape of buildingShapes) {
   const { tags, rings } = shape;
   // layer=-1 means underground, except with location=surface (the Bloemendaal shopping centre)
@@ -310,6 +311,11 @@ for (const shape of buildingShapes) {
   }
   const pts = simplifyRing(rings[0], 2.5);
   if (pts.length < 4) continue;
+  const solid = withoutThinParts(pts);
+  if (!solid) {
+    walls++;
+    continue;
+  }
   const levels = Math.max(1, Math.min(12, Math.round(parseFloat(tags['building:levels']) || (buildingStyle(tags) === 4 ? 1 : 2))));
   const deck = overRoad(rings[0], roofRoadSegments);
   if (deck) console.log(`Car park on the roof: ${tags.name || tags['ref:bag']}`);
@@ -318,9 +324,10 @@ for (const shape of buildingShapes) {
     if (inner.length >= 4) courtyards.push([buildings.length, ...deltaEncode(inner.slice(0, -1))]);
   }
   for (const panels of shape.solar || []) solar.push([buildings.length, ...deltaEncode(panels)]);
-  buildings.push([(deck ? ROOF_DECK : buildingStyle(tags)) * 16 + levels, ...deltaEncode(pts.slice(0, -1))]);
+  buildings.push([(deck ? ROOF_DECK : buildingStyle(tags)) * 16 + levels, ...deltaEncode(solid.slice(0, -1))]);
   keptShapes.push(shape);
 }
+console.log(`Buildings that are only a wall: ${walls} left out`);
 
 // ---------- Places: special buildings with an emblem on the roof ----------
 
@@ -537,14 +544,14 @@ const rules = {
   hasTags: (id) => ['highway', 'crossing'].some((tag) => nodes.get(id).tags?.[tag]),
   isFixed: (road) => !!road.deck || !!(road.flags & (F_BRIDGE | F_TUNNEL))
 };
-const fitted = dropStubs(tidyPieces(fitStructures(roadList, {
+const fitted = joinDoubles(dropStubs(tidyPieces(fitStructures(roadList, {
   at,
   addNode: (x, y) => {
     nodes.set(--newNode, { xy: [x, y] });
     return newNode;
   },
   rails, outlines: bridgeOutlines, waterNear
-}), rules), rules);
+}), rules), rules), rules, F_ONEWAY);
 unhook(fitted, rules);
 evenSides(fitted, { at, isStreet: (road) => ROAD_KINDS.indexOf(road.kind) <= ROAD_KINDS.indexOf('busway') });
 const roads = [];
