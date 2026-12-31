@@ -1,7 +1,8 @@
 /**
  * Reading in the library: at every reading table is a shelf with a few old children's books. A book lies open on the
- * table, two pages next to each other on a wide screen, and you turn its pages. readAloud.js can read it to you: the
- * word it is at lights up, and you can tap a word to start there.
+ * table, two pages next to each other on a wide screen, and you turn its pages. It can be read to you, from a recording
+ * (recordedVoice.js) or else by the voice of the device (readAloud.js): the word it is at lights up, and you can tap a
+ * word to start there.
  *
  * The texts and drawings are in public/goudaracer/books.json and books/, made by scripts/goudaracer/build-books.mjs;
  * they only load when you want to read. Pages are divided to fit the screen, so your place in a book is a word, not
@@ -9,6 +10,7 @@
  */
 
 import { ReadAloud, sentencesOf } from './readAloud.js';
+import { RecordedVoice, recordedBooks } from './recordedVoice.js';
 
 const BOOKS_URL = `${import.meta.env.BASE_URL}goudaracer/books.json`;
 const PICTURES = `${import.meta.env.BASE_URL}goudaracer/books/`;
@@ -61,14 +63,17 @@ export class Reading {
     this.marks = new Map(); // book id -> the word where you were
     this.book = null;
     this.open = false;
-    this.voice = new ReadAloud({
+    const events = {
       word: (i) => this.showWord(i),
       sentence: (from, to) => {
         this.sentence = [from, to];
       },
       finished: () => this.quiet(),
       trouble: (kind) => this.trouble(kind)
-    });
+    };
+    this.device = new ReadAloud(events);
+    this.recording = new RecordedVoice(events);
+    this.voice = this.device; // the one that reads this book
     window.addEventListener('resize', () => {
       clearTimeout(this.resizing);
       this.resizing = setTimeout(() => this.open && this.book && this.layOut(), 150);
@@ -95,8 +100,10 @@ export class Reading {
     this.root.innerHTML = '<button class="top-btn" data-do="stop" aria-label="Opstaan">✕</button><div class="shelf-title">📖 Even zoeken…</div>';
     this.root.onclick = (e) => e.target.closest('[data-do=stop]') && this.stop();
     let books;
+    let recorded;
     try {
-      books = (await loadBooks()).filter((b) => b.shelf === shelf);
+      [books, recorded] = await Promise.all([loadBooks(), recordedBooks()]);
+      books = books.filter((b) => b.shelf === shelf);
     } catch (err) {
       console.warn('Library:', err);
       if (this.shelf !== shelf) return;
@@ -113,7 +120,7 @@ export class Reading {
     this.root.onclick = (e) => {
       if (e.target.closest('[data-do=stop]')) this.stop();
       const id = e.target.closest('[data-book]')?.dataset.book;
-      if (id) this.openBook(books.find((b) => b.id === id));
+      if (id) this.openBook(books.find((b) => b.id === id), recorded.includes(id));
     };
   }
 
@@ -140,8 +147,12 @@ export class Reading {
 
   // ---------- The open book ----------
 
-  openBook(book) {
+  openBook(book, recorded = false) {
     this.book = book;
+    const { speed } = this.voice;
+    this.voice = recorded ? this.recording : this.device;
+    this.voice.speed = speed;
+    if (recorded) this.recording.open(book.id);
     Object.assign(this, blocksOf(book), { spokenWord: null, sentence: null, swiped: false });
     this.sentences = sentencesOf(this.words);
     this.at = this.marks.get(book.id) || 0;
@@ -272,7 +283,7 @@ export class Reading {
     const { title, author, artist, year } = this.book;
     const n = this.words.length;
     pages.unshift({
-      html: `<div class="title-page"><h1>${escape(title)}</h1><div class="ornament">❦</div><p>${escape(author)}</p><small>${year}</small>${artist ? `<small>met tekeningen van ${escape(artist)}</small>` : ''}</div>`,
+      html: `<div class="title-page"><h1>${escape(title)}</h1><div class="ornament">❦</div><p>${escape(author)}</p><small>${year}</small>${artist ? `<small>met tekeningen van ${escape(artist)}</small>` : ''}${this.voice === this.recording ? '<small>voorgelezen door een computerstem</small>' : ''}</div>`,
       from: 0, to: 0, title: true
     });
     pages.push({ html: '<div class="title-page"><div class="ornament">❦</div><h1>Einde</h1></div>', from: n, to: n, title: true });
@@ -426,9 +437,10 @@ export class Reading {
     this.root.querySelector('.book-note')?.remove();
     const note = document.createElement('div');
     note.className = 'book-note';
-    note.textContent = kind === 'no-voice'
-      ? '🔇 Dit apparaat heeft geen Nederlandse voorleesstem. Vraag een volwassene om er een te downloaden, bij de instellingen voor gesproken tekst.'
-      : '🔇 De voorleesstem doet het even niet. Probeer het nog eens.';
+    note.textContent = {
+      'no-voice': '🔇 Dit apparaat heeft geen Nederlandse voorleesstem. Vraag een volwassene om er een te downloaden, bij de instellingen voor gesproken tekst.',
+      'no-recording': '🔇 Het voorlezen kan even niet geladen worden. Kijk of je internet hebt en probeer het nog eens.'
+    }[kind] || '🔇 De voorleesstem doet het even niet. Probeer het nog eens.';
     this.root.append(note);
     setTimeout(() => note.remove(), 7000);
   }

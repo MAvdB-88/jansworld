@@ -63,8 +63,11 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
 - The books in GoudaRacer's library (`public/goudaracer/books.json`, drawings in `books/`) are made by
   `scripts/goudaracer/build-books.mjs`. Only add texts and drawings whose writer, translator and illustrator all died
   more than 70 years ago.
-- The library reads aloud with the device's own Dutch voice (`readAloud.js`, `speechSynthesis`). `--mute-audio` may not
-  silence that voice: test it with a mock `speechSynthesis`.
+- The library reads aloud from recordings in `public/goudaracer/voice/` (`recordedVoice.js`): a computer voice, made by
+  `scripts/goudaracer/voice/record.py`. Record a book again when its text in `books.json` changes: the times go by word
+  number. The site does not support range requests, so a recording is cut in parts that are fetched whole.
+  A book without a recording is read by the device's own Dutch voice (`readAloud.js`, `speechSynthesis`). `--mute-audio`
+  may not silence that voice: test it with a mock `speechSynthesis`.
 - The statistics screen "Mijn voortgang" (`src/stats/`) opens from the landing page and from both games, through
   `showStats.js`. Jan's World is counted by `src/AliensTally.js` (`scene.tally`), saved by `functions/jansworld/api/stats.js`
   and shown by `aliensStats.js`; its times come from the leaderboard.
