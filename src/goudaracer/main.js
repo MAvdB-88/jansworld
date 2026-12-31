@@ -21,6 +21,7 @@ import { ViewRotation } from './view.js';
 import { PLACES, MISSIONS, loadProgress, isUnlocked, hasLicenseMissions, starsFor, ownsBike } from './missions.js';
 import { CloudSave } from './cloudSave.js';
 import { ProgressKeeper } from './progressKeeper.js';
+import { Resume, pose, revive } from './resume.js';
 import { loginUrl, reloadWhenPlayerChanged } from '../account.js';
 import { Dragons, KINDS, dragonCount, timesCaught } from './dragons.js';
 import { Treasure } from './treasure.js';
@@ -1438,13 +1439,17 @@ function rideOn() {
 function navigate(place) {
   rideOn();
   stopGuiding();
+  headFor(place);
+  sound.chime();
+  toast(player.onFoot ? '🚁 Loop maar achter mij aan!' : '🚁 Rij maar achter mij aan!', 2.5);
+}
+
+function headFor(place) {
   const p = place.garage ? { x: place.x, y: place.y } : doorstep(map, place, player.onFoot ? 'bike' : travel());
   navigating = place;
   target = { ...p, emoji: place.emoji, name: place.name };
   buddy.guide(target);
   $('mission-label').textContent = freeLabel();
-  sound.chime();
-  toast(player.onFoot ? '🚁 Loop maar achter mij aan!' : '🚁 Rij maar achter mij aan!', 2.5);
 }
 
 function stopNavigating() {
@@ -1519,9 +1524,10 @@ function freeRide(from = null) {
   start(null, CARS.includes(ride) ? 'car' : ride.id, from);
 }
 
-function start(m, vehicleType, fromPlace = null) {
+/** quiet: without the sound and the tips of a new ride */
+function start(m, vehicleType, fromPlace = null, quiet = false) {
   hideDialog();
-  sound.unlockAudio();
+  if (!quiet) sound.unlockAudio();
   mission = m;
   sprint = null;
   rival = null;
@@ -1598,6 +1604,10 @@ function start(m, vehicleType, fromPlace = null) {
   routeTimer = 3;
   mode = 'play';
   $('hud').classList.remove('hidden');
+  if (!quiet) tellAtStart(m);
+}
+
+function tellAtStart(m) {
   if (!progress.hintShown) {
     toast('Zet je vinger op het scherm en schuif waar je heen wilt!', 5);
     progress.hintShown = true;
@@ -1621,6 +1631,13 @@ function start(m, vehicleType, fromPlace = null) {
 
 /** Starts riding with a friend; the one who joined starts a little behind, so you don't overlap */
 function rideTogether() {
+  if (mode === 'paused' && together.code === cameBackTo) {
+    cameBackTo = null;
+    $('hud').classList.remove('hidden');
+    rideOn();
+    $('mission-label').textContent = freeLabel();
+    return;
+  }
   freeRide();
   if (together.isHost || player.spec.boat) return;
   const x = player.x - Math.cos(player.angle) * 9;
@@ -1645,7 +1662,11 @@ function toPoliceStation() {
 
 /** You are in this vehicle now, at this place, with fresh traffic and people around you */
 function putInVehicle(type, x, y, angle) {
-  player = newPlayer(type, x, y, angle);
+  putIn(newPlayer(type, x, y, angle));
+}
+
+function putIn(vehicle) {
+  player = vehicle;
   parked = null;
   anchored = null;
   flyHome = null;
@@ -1669,8 +1690,8 @@ function putInVehicle(type, x, y, angle) {
  * A race from one landmark to another, without the yellow line: against the rival, or (withFriend) against
  * a friend on another device. Then the host starts at the landmark and the one who joined beside them.
  */
-function startSprint(sp, withFriend = false) {
-  start(null, sp.vehicle, LANDMARKS[sp.from]);
+function startSprint(sp, withFriend = false, quiet = false) {
+  start(null, sp.vehicle, LANDMARKS[sp.from], quiet);
   sprint = sp;
   duo = withFriend;
   const to = LANDMARKS[sp.to];
@@ -2708,6 +2729,110 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ---------- Going on after the page was loaded again (resume.js) ----------
+
+let cameBackTo = null; // the code of the race room you were in before that
+
+/** The insides you can go on in. Not the athletics track: there you go on at the gate */
+const insides = () => ({
+  shop: shop.interior, garage: garageHall, gamma: gamma.store, yacht: yachtInside,
+  ...Object.fromEntries(buildings.filter((b) => b.interior !== athletics).map((b) => [b.place.name, b.interior]))
+});
+
+/** The game as plain data: whatever comeBack() needs to go on with it */
+function snapshot() {
+  if (mode === 'loading') return undefined;
+  if (mode !== 'play' && mode !== 'paused') return null;
+  const lifted = flight.lifted ? flight.start : null; // the drone puts you back where it picked you up
+  return {
+    player: { ...pose(player), ...lifted }, flight: { state: flight.state, z: player.z },
+    parked: pose(parked), anchored: pose(anchored), sailing: sailing && { walker: pose(sailing.walker) },
+    inside: Object.entries(insides()).find(([, i]) => i === inside)?.[0],
+    navigating, toGarage: !!toGarage, room: together.code,
+    mission: mission?.id, list: mission?.shop && shop.interior.list, par, penalty, elapsed,
+    // A race against a friend goes on without you
+    sprint: duo ? null : sprint?.id, frozen: countdown > 0 ? 0 : Math.max(0, frozen),
+    rival: rival && countdown <= 0 ? { ...pose(rival.v), time: rivalTime, playerLeft, leading } : null
+  };
+}
+
+/** Makes a paused game of what snapshot() kept */
+function comeBack(s) {
+  const m = MISSIONS.find(({ id }) => id === s.mission) || null;
+  const sp = SPRINTS.find(({ id }) => id === s.sprint);
+  if (sp) startSprint(sp, false, true);
+  else start(m, m ? m.vehicle : 'walk', null, true);
+  if (!sp || s.rival) takePlace(s, m); // else the countdown of the sprint was still running: that starts again
+  if (sp && s.rival) rejoinSprint(sp, s);
+  mode = 'paused';
+}
+
+/** Where you were, in what, and what you were doing there */
+function takePlace(s, m) {
+  const yacht = revive(s.anchored, renderer);
+  const me = revive(s.player, renderer, yacht);
+  if (!me) return; // you start at the beginning
+  putIn(me);
+  anchored = yacht;
+  parked = revive(s.parked, renderer);
+  if (parked) parked.empty = true;
+  if (s.sailing) sailing = { walker: revive(s.sailing.walker, renderer) };
+  player.passenger = !!m?.passenger;
+  flight.resume(s.flight.state, s.flight.z);
+  if (flight.state === 'street') makeRoom();
+  if (player.spec.floats) player.sail(renderer);
+  wasAfloat = player.afloat; // no splash
+  buddy.reset(player, takesBuddy());
+  ({ elapsed, penalty } = s);
+  if (m) {
+    ({ par } = s);
+    bellRung = elapsed + penalty > par;
+    if (m.shop && s.list) shop.interior.list = s.list;
+    routeLine = null; // from where you are now, as soon as you go on
+    routeTimer = 0;
+  } else if (s.toGarage) guideToGarage();
+  else if (s.navigating && buddy.active) headFor(s.navigating);
+  goBackInside(s.inside);
+  if (!mission && !sprint) $('mission-label').textContent = freeLabel();
+}
+
+/** The town may have changed since: not in a wall */
+function makeRoom() {
+  if (!player.blocked(renderer, player.x, player.y, player.angle)) return;
+  const out = player.findFree(renderer, player.x, player.y, player.angle, 4);
+  if (out) {
+    player.x += out.x;
+    player.y += out.y;
+  } else if (!player.onFoot && !player.afloat) backToRoad();
+}
+
+/** In through the door again */
+function goBackInside(name) {
+  if (name === 'garage') {
+    garage = garages.at(player);
+    if (!garage) return;
+    garageHall.name = garage.name;
+  }
+  if (!name || (name === 'yacht' && player.type !== 'yacht')) return;
+  inside = insides()[name] || null;
+  if (name === 'gamma') gamma.enter(parked);
+  else inside?.enter();
+}
+
+/** The sprint against the rival, who goes on from where they were too */
+function rejoinSprint(sp, s) {
+  const { x, y, angle, time: finished } = s.rival;
+  const points = map.route(x, y, target.x, target.y, sp.vehicle)?.points;
+  rival = new Rival(map, renderer, lights, player.type, x, y, angle, points?.length >= 4 ? points : new Float32Array([x, y, target.x, target.y]), progress.rivalSkill);
+  rivalTime = finished;
+  rival.finished = finished !== null;
+  ({ playerLeft, leading } = s.rival);
+  countdown = 0;
+  ({ frozen } = s);
+}
+
+const resume = new Resume(() => cloud.playerName, snapshot);
+
 // ---------- Start ----------
 
 async function init() {
@@ -2797,14 +2922,26 @@ async function init() {
   for (let i = 0; i < 40; i++) traffic.trySpawn(player.x, player.y, 15, 200);
   people.fill(player.x, player.y);
   $('loading').classList.add('hidden');
+  const kept = resume.load();
   if (progress.license && !progress.licenseShown) showLicense();
-  else showMenu();
-  // Opened from a link a friend sent: join their race
-  const raceCode = new URLSearchParams(location.search).get('race');
+  else {
+    try {
+      if (kept) comeBack(kept);
+    } catch (err) {
+      console.warn('GoudaRacer: could not go on where you were', err);
+      mode = 'menu';
+    }
+    showMenu();
+  }
+  // Opened from a link a friend sent: join their race. Or back to the race room you were in
+  const linkCode = new URLSearchParams(location.search).get('race');
+  if (!linkCode && mode === 'paused' && kept.room) cameBackTo = kept.room;
+  const raceCode = linkCode || cameBackTo;
   if (raceCode) {
     history.replaceState(null, '', location.pathname);
     together.joinFromLink(raceCode);
   }
+  resume.watch();
   keeper.watch();
   keeper.sync(); // brings in what was earned on another device
   requestAnimationFrame(frame);

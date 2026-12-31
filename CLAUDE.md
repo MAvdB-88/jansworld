@@ -55,6 +55,9 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   model is `public/goudaracer/face_landmarker.task`. The camera only works over https or on localhost.
 - The books in GoudaRacer's library (`public/goudaracer/books.json`) are made by
   `scripts/goudaracer/build-books.mjs`. Only add texts whose writer and translator both died more than 70 years ago.
+- After a refresh GoudaRacer goes on where the player was (`src/goudaracer/resume.js`). Something new that the player can be in
+  the middle of (a mission, a vehicle that needs more than its place, a building) must also be in `snapshot()` and
+  `comeBack()` in `src/goudaracer/main.js`.
 - Keep GoudaRacer code in `src/goudaracer/`, prefix its `localStorage` keys with `goudaracer.` and put its API
   endpoints under `functions/jansworld/api/goudaracer/`.
 - Logging in and out happens only on the landing page, for all games together. All games share one origin, so
