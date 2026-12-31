@@ -48,6 +48,7 @@ import { drawWind, drawWindDial, windAngle } from './wind.js';
 import { Quiz } from './quiz.js';
 import { DrumLesson } from './drums.js';
 import { DramaClub } from './theatre.js';
+import { Reading } from './reading.js';
 import { Gamma } from './gamma.js';
 import { SUPERMARKET, Supermarket } from './supermarket.js';
 import { Buddy, doorstep, staysHome, setStaysHome } from './buddy.js';
@@ -1167,6 +1168,7 @@ const lessonDeps = {
 const quiz = new Quiz({ ...lessonDeps, sound: { right: sound.correct, wrong: sound.bump, win: sound.fanfare } });
 const drums = new DrumLesson($('drums'), { ...lessonDeps, hideDialog });
 const theatre = new DramaClub($('theatre'), { ...lessonDeps, hideDialog });
+const reading = new Reading({ ...lessonDeps, turn: () => sound.swish() });
 
 /** In the supermarket: the mission ends when you have paid */
 const shopEvents = {
@@ -1186,7 +1188,7 @@ function tellAboutShop() {
   toast('🛒 Hier is de supermarkt!<small>Loop naar de deur en druk op NAAR BINNEN.</small>', 4);
 }
 
-/** What happens inside a building with lessons; startLesson: when you sit down in your own class */
+/** What happens inside a building with lessons; startLesson(room): when you sit down in your own class, or at a reading table */
 const insideEvents = (place, startLesson) => ({
   chased: (room) => {
     sound.angry();
@@ -1204,10 +1206,10 @@ const insideEvents = (place, startLesson) => ({
     sound.chime();
     toast(place.mine, 4);
   },
-  lesson: () => {
+  lesson: (room) => {
     mode = 'paused';
     // After a moment, so the finger that walked here does not press an answer
-    setTimeout(() => mode === 'paused' && inside && startLesson(), 300);
+    setTimeout(() => mode === 'paused' && inside && startLesson(room), 300);
   },
   stairs: () => sound.door(),
   kick: () => sound.boing(),
@@ -2730,8 +2732,8 @@ async function init() {
     },
     {
       place: CHOCOLATE, door: new FrontDoor(map, CHOCOLATE), bell: sound.door,
-      interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, () => theatre.choose())),
-      hello: 'Dit is de bieb. Neem de trap naar boven, naar toneelclub Mirakel!'
+      interior: new Interior(CHOCOLATE_PLAN, insideEvents(CHOCOLATE, (r) => (r.shelf ? reading.choose(r.shelf, r.name) : theatre.choose()))),
+      hello: 'Lees een boek aan een leestafel 📖, of neem de trap naar toneelclub Mirakel!'
     },
     {
       place: TRACK, door: new FrontDoor(map, TRACK), interior: athletics, bell: sound.cheer,

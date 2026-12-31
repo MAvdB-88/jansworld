@@ -35,6 +35,13 @@ function furnish(room, seed) {
   room.desks = [];
   if (room.kind === 'library') {
     for (const x of [1.2, 4.2, 7.2]) for (const y of [4.2, 6.9]) room.things.push({ x: room.x + x, y: room.y + y, w: 2.2, h: 0.8, shelf: true });
+    if (room.shelf) {
+      // A reading table with books on it, and your spot in front of it
+      room.down = -1;
+      room.table = { x: room.x + 4.35, y: room.y + 0.6, w: 2.8, h: 1.1 };
+      room.things.push(room.table);
+      room.chair = { x: room.x + 5.75, y: room.y + 2.5 };
+    }
     return;
   }
   if (room.kind === 'gym') {
@@ -94,7 +101,7 @@ function furnish(room, seed) {
 
 export class Interior {
   /**
-   * plan: the floor plan; events: caught(room), chased(room), escaped(), welcome(room), lesson(), exit(),
+   * plan: the floor plan; events: caught(room), chased(room), escaped(), welcome(room), lesson(room), exit(),
    * stairs(floor), kick()
    */
   constructor(plan, events) {
@@ -326,7 +333,7 @@ export class Interior {
       this.me.y = room.chair.y;
       this.me.angle = (room.down * Math.PI) / 2;
       this.me.speed = 0;
-      this.events.lesson();
+      this.events.lesson(room);
     }
   }
 
@@ -759,7 +766,23 @@ export class Interior {
       ctx.strokeStyle = INK;
       ctx.strokeRect(x, y, w, h);
     };
-    for (const o of r.things) shelf(o.x, o.y, o.w, o.h);
+    for (const o of r.things) if (o.shelf) shelf(o.x, o.y, o.w, o.h);
+    if (r.table) {
+      const { table: t, chair } = r;
+      const glow = 0.5 + Math.sin(this.time * 4) * 0.25;
+      ctx.beginPath();
+      ctx.arc(chair.x, chair.y, 0.6 + glow * 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,196,0,${glow})`;
+      ctx.fill();
+      roundRect(ctx, t.x, t.y, t.w, t.h, 0.2);
+      ctx.fillStyle = '#b98650';
+      ctx.fill();
+      ctx.lineWidth = 0.1;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+      ['📕', '📖', '📗'].forEach((book, i) => text(ctx, book, t.x + 0.55 + i * 0.85, t.y + 0.58, 0.8));
+      this.drawArrow(ctx, r);
+    }
     text(ctx, r.motto || '📚 Lezen is leuk!', r.x + r.w / 2, r.y + r.h - 0.9, 0.75, INK);
   }
 
