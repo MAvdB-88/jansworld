@@ -203,8 +203,8 @@ function groundFloor() {
   // Making chocolate
   f.hang(making, 5, 5.6, painting(5.6, (ctx) => {
     ctx.fillStyle = '#f3e6c4';
-    ctx.fillRect(-1, -1, 2, 2);
-    ['🏠', '🥖', '🍫', '👨‍🍳', '🍞'].forEach((t, i) => text(ctx, t, -0.42 + i * 0.21, 0.02, 0.13));
+    ctx.fillRect(-2.8, -1, 5.6, 2);
+    ['🏠', '🥖', '🍫', '👨‍🍳', '🍞'].forEach((t, i) => text(ctx, t, -2.1 + i * 1.05, 0.02, 0.55));
   }, '#5a3318'));
   f.hang(making, 32, 3, poster(2.6, '#ffe08a', '🍫', 'STEENLAND 1899'));
   f.add(

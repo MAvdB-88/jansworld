@@ -35,13 +35,13 @@ import { GarageStops } from './garageStops.js';
 import { GarageHall } from './garageHall.js';
 import { Flight, LIFT_METRES } from './flight.js';
 import { Person } from './person.js';
-import { Interior } from './interior.js';
 import { SCHOOL } from './school.js';
 import { schoolPlan } from './indoors/schoolPlan.js';
 import { Building } from './indoors/building.js';
-import { SPINNERIJ, SPINNERIJ_PLAN } from './spinnerij.js';
+import { SPINNERIJ } from './spinnerij.js';
 import { CHOCOLATE } from './chocolate.js';
 import { chocolatePlan } from './indoors/chocolatePlan.js';
+import { spinnerijPlan } from './indoors/spinnerijPlan.js';
 import { POOL, SwimmingPool, poolEvents } from './pool.js';
 import { TRACK, TrackOnMap, Athletics } from './athletics.js';
 import { FrontDoor } from './frontDoor.js';
@@ -3124,7 +3124,7 @@ async function init() {
     },
     {
       place: SPINNERIJ, door: new FrontDoor(map, SPINNERIJ), bell: sound.door,
-      interior: new Interior(SPINNERIJ_PLAN, insideEvents(SPINNERIJ, () => drums.choose())),
+      interior: new Building(spinnerijPlan, buildingEvents(SPINNERIJ, () => drums.choose())),
       hello: 'Het drumlokaal is boven. Loop niet bij de andere muzieklessen naar binnen!'
     },
     {
