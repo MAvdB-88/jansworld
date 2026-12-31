@@ -7,6 +7,7 @@ import { loadMap, F } from './map.js';
 import { MapRenderer, TERRAIN } from './render.js';
 import { MapTiles } from './tiles.js';
 import { Below } from './below.js';
+import { TooNarrow } from './tooNarrow.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Theft } from './theft.js';
@@ -138,6 +139,7 @@ let map;
 let renderer;
 let tiles;
 let below;
+let tooNarrow;
 let lights;
 let traffic;
 let theft; // steals the Lamborghini when you leave it alone
@@ -2544,6 +2546,8 @@ function update(dt) {
   tellAboutWind(dt);
   updateGarage();
   if (!mission && !sprint && toastTimer <= 0) gamma.tell(player);
+  const narrow = onStreet() && tooNarrow.update(dt, player);
+  if (narrow) toast(`🚲 ${narrow.name} is te smal voor ${wordsFor(player).your}!<small>Met de fiets of te voet kun je er wel ${narrow.over}.</small>`, 3.5);
 
   const found = dragons.update(dt, player);
   if (found) {
@@ -3206,6 +3210,7 @@ async function init() {
   minimap = renderer.buildMinimap(MINI_SCALE);
   tiles = new MapTiles(renderer, MAP_URL, minimap, MINI_SCALE);
   below = new Below(renderer, tiles);
+  tooNarrow = new TooNarrow(renderer);
   tally.watch(map.places);
   dragons = new Dragons(map, progress);
   treasure = new Treasure(map, progress, dragons.sprites);

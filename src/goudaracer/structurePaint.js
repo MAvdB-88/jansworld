@@ -240,14 +240,22 @@ function paintPlanks(ctx, road) {
   ctx.restore();
 }
 
-/** Red and white posts at the sides of a narrow bridge: this is not for cars. onRoad(x, y, mouth): is another road there? */
-export function paintPosts(ctx, mouths, onRoad) {
+/**
+ * Red and white posts at the start of a narrow bridge, with just room for a bike between them: this is not for cars.
+ * decks: all bridges here; onRoad(x, y, mouth): is another road there?
+ */
+export function paintPosts(ctx, mouths, decks, onRoad) {
   for (const mouth of mouths) {
     const { x, y, dx, dy, left, right, road, side, level } = mouth;
-    if (side || level < 0 || !isSlim(road) || onRoad(x - dx * 0.35, y - dy * 0.35, mouth)) continue;
-    for (const v of [-left - 0.1, right + 0.1]) {
-      const [px, py] = [x - dx * 0.35 - dy * v, y - dy * 0.35 + dx * v];
-      if (onRoad(px, py, mouth)) continue;
+    if (side || level < 0 || !isSlim(road)) continue;
+    const at = (u, v) => [x + dx * u - dy * v, y + dy * u + dx * v];
+    // A cycle path beside a road on the same bridge
+    if ([-left - 0.6, right + 0.6].some((v) => decks.some((deck) => !isSlim(deck) && pointInRings(deck.outline, ...at(1, v))))) continue;
+    // On the bridge itself when it starts at the side of a street
+    const u = onRoad(...at(-0.35, 0), mouth) ? 0.45 : -0.35;
+    for (const v of [-left + 0.7, right - 0.7]) {
+      const [px, py] = at(u, v);
+      if (u < 0 && onRoad(px, py, mouth)) continue;
       for (const [r, color, off] of [[0.36, 'rgba(20, 40, 10, 0.3)', 0.2], [0.36, INK, 0], [0.26, '#e23b2e', 0], [0.13, '#ffffff', 0]]) {
         ctx.fillStyle = color;
         ctx.beginPath();

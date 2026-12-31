@@ -212,7 +212,7 @@ export class MapRenderer {
     rails(1);
     paintDecks(ctx, on(1), mouths, pat, paintRoads);
     roadPainter.paintSeams(ctx, mouths);
-    paintPosts(ctx, mouths, (x, y, { road, end }) => {
+    paintPosts(ctx, mouths, on(1), (x, y, { road, end }) => {
       const node = road.nodes[end ? road.nodes.length - 1 : 0];
       return this.map.edgesAt(x, y).some((e) => e.road !== road && (isStreet(e.road) || !e.road.nodes.includes(node)));
     });
