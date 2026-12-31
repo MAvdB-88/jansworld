@@ -489,29 +489,32 @@ export class MapRenderer {
     return cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows ? -1 : cy * this.cols + cx;
   }
 
-  /** Is there an entrance of a bridge or tunnel near a point? */
-  nearMouth(x, y) {
+  /** Is there an entrance of a bridge or tunnel near a point? wide: one that cars can go through */
+  nearMouth(x, y, wide = false) {
     const mouths = this.bucketAt(x, y)?.mouths;
     if (!mouths) return false;
-    for (const m of mouths) if (Math.abs(m.x - x) < REACH && Math.abs(m.y - y) < REACH) return true;
+    for (const m of mouths) if (Math.abs(m.x - x) < REACH && Math.abs(m.y - y) < REACH && !(wide && isSlim(m.road))) return true;
     return false;
   }
 
   /** Is this on or near a bridge or tunnel where a truck only just fits? */
   isTight(x, y) {
-    return !!this.bucketAt(x, y)?.roads.some(({ level, width, bbox }) => level && width < TIGHT
+    return !!this.bucketAt(x, y)?.roads.some(({ level, width, bbox }) => level && width < TIGHT && !isSlim({ width })
       && x > bbox.minX - 6 && x < bbox.maxX + 6 && y > bbox.minY - 6 && y < bbox.maxY + 6);
   }
 
-  /** The level you are on after going straight from (x0, y0) to (x1, y1): another one when you go through a mouth */
-  levelAfter(level, x0, y0, x1, y1) {
-    if (!this.nearMouth(x0, y0)) return level;
+  /**
+   * The level you are on after going straight from (x0, y0) to (x1, y1): another one when you go through a mouth. The mouth of
+   * a narrow bridge or tunnel is just a piece of ground for those who are not slim (on foot or on two wheels)
+   */
+  levelAfter(level, x0, y0, x1, y1, slim = true) {
+    if (!this.nearMouth(x0, y0, !slim)) return level;
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / LOOK) || 1;
     let mouth = false;
     for (let i = 0; i <= n; i++) {
       const cell = this.cellAt(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n);
       if (cell < 0) break;
-      if (cell & CELL.MOUTH) mouth = true;
+      if (cell & CELL.MOUTH) mouth = slim || !(cell & (CELL.SLIM | CELL.SLIM_TUNNEL));
       else if (mouth) {
         level = cell & CELL.DECK ? 1 : cell & CELL.TUNNEL ? -1 : 0;
         mouth = false;
@@ -532,9 +535,9 @@ export class MapRenderer {
   }
 
   /** The level to go on with at a point, when that can be another place than before: put down there, say */
-  settleLevel(level, x, y, floats = false) {
+  settleLevel(level, x, y, floats = false, slim = true) {
     const cell = this.cellAt(x, y);
-    if (cell < 0) return 0;
+    if (cell < 0 || (!slim && !level && cell & CELL.SLIM)) return 0; // (too wide for this bridge: beside it, then)
     if (level < 0 && cell & CELL.TUNNEL) return level;
     if (!(cell & CELL.DECK)) return 0;
     if (cell & CELL.MOUTH) return Math.max(0, level);
@@ -556,8 +559,8 @@ export class MapRenderer {
     const cell = this.cellAt(x, y);
     if (cell < 0) return false;
     const wall = (cell & CELL.GROUND) === TERRAIN.BLOCKED;
-    if (wall && !(cell & (CELL.DECK | CELL.SLIM))) return false;
-    return this.nearMouth(x0, y0);
+    if (wall && !(cell & CELL.DECK)) return !!(cell & CELL.SLIM); // (along a ramp)
+    return this.nearMouth(x0, y0, true);
   }
 
   /** The terrain grid of a chunk */

@@ -16,6 +16,7 @@ const STEEL = '#dfe4ea';
 const WOOD = '#c69a66';
 const WOOD_RAILING = '#9a6a3e';
 const LAMP = 9; // metres between the lamps in a tunnel
+const GLOW = { least: 1.3, most: 3.4, strong: 0.55 }; // metres around a lamp that it lights, in a narrow and a wide tunnel
 const CANOPY = 3; // metres: a roof over a path that is no longer than this has no gates
 
 const isWooden = (road) => !!road.deck?.wood;
@@ -480,14 +481,18 @@ export function paintTunnels(ctx, tunnels, paintRoads) {
   ctx.clip();
   for (const road of tunnels) {
     const { left, right } = edgesOf(road);
+    const reach = Math.max(GLOW.least, Math.min(GLOW.most, (left + right) * 0.45));
     along(road.pts, LAMP, (x, y, dx, dy) => {
-      for (const v of [-left + 0.15, right - 0.15]) {
+      for (const side of [-1, 1]) {
+        const [v, beyond] = side < 0 ? [-left + 0.15, -left - 0.7] : [right - 0.15, right + 0.7];
+        // (No wall there: the tunnel goes on with the road beside this one)
+        if (tunnels.some((other) => other !== road && pointInRings(other.outline, x - dy * beyond, y + dx * beyond))) continue;
         const [lx, ly] = [x - dy * v, y + dx * v];
-        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 3.4);
-        glow.addColorStop(0, 'rgba(255, 224, 140, 0.55)');
+        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, reach);
+        glow.addColorStop(0, `rgba(255, 224, 140, ${(GLOW.strong * reach) / GLOW.most})`);
         glow.addColorStop(1, 'rgba(255, 224, 140, 0)');
         ctx.fillStyle = glow;
-        ctx.fillRect(lx - 3.4, ly - 3.4, 6.8, 6.8);
+        ctx.fillRect(lx - reach, ly - reach, reach * 2, reach * 2);
         ctx.fillStyle = '#fff3c4';
         ctx.fillRect(lx - 0.18, ly - 0.18, 0.36, 0.36);
       }

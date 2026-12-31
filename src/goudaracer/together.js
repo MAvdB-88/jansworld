@@ -405,7 +405,7 @@ export class Together {
         v.y += (pose.y - v.y) * k;
         v.angle = wrapAngle(v.angle + wrapAngle(pose.angle - v.angle) * k);
         // Onto a bridge or into a tunnel as they go (nobody sends their level); down from the air on what is on top
-        v.level = world.settleLevel(v.z > 0 ? world.levelAt(v.x, v.y) : world.levelAfter(v.level, x, y, v.x, v.y), v.x, v.y, v.spec.floats || v.type === 'lelievlet');
+        v.level = world.settleLevel(v.z > 0 ? world.levelAt(v.x, v.y) : world.levelAfter(v.level, x, y, v.x, v.y, !v.broad), v.x, v.y, v.spec.floats || v.type === 'lelievlet', !v.broad);
       }
       v.speed = pose.speed;
       v.z = pose.z;

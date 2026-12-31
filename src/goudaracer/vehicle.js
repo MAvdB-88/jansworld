@@ -77,7 +77,10 @@ const SPIN_SHARE = 0.4;
 const CORE = 4.2;
 const TIGHT_CORE = 1.2; // on a narrow one, which often starts right after a sharp bend
 const coreWidth = (width) => Math.min(width * 0.9, 0.5 + 0.45 * width);
-const HELD = 1.5; // seconds of trying to go forwards and backwards in one place, after which you are let through
+const ASIDE = [0.12, 0.24, 0.36, 0.48, 0.6]; // metres that the railing pushes one aside in a bend
+const HELD = 1; // seconds of trying to go forwards and backwards in one place, after which you are let through
+const HELD_LONG = 3; // seconds of only one of those, after which your sides are
+const CAUGHT = 4; // metres: running into things both ways, again and again without getting further than this, counts too
 
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -93,6 +96,7 @@ export class Vehicle {
     this.bumped = 0; // seconds since the last bump into something
     this.pressing = 0; // seconds spent pushing against something without getting anywhere
     this.backUp = 0; // seconds left of backing up on its own, to get away from a wall
+    this.goOn = 0; // ... and of driving on, when it cannot go further back
     this.slideX = 0; // sideways speed from being knocked in a crash (m/s)
     this.slideY = 0;
     this.spin = 0; // turning speed from a crash (rad/s)
@@ -101,7 +105,8 @@ export class Vehicle {
     this.z = 0; // height above the street in metres (flight.js)
     this.level = 0; // in a tunnel (-1), on the ground (0) or on a bridge (1): levels.js
     this.held = { x, y, front: 0, back: 0 }; // seconds of trying to get away from this place
-    this.squeezing = false; // ... which did not work: its corners now go through things
+    this.caught = { x, y, front: 0, back: 0 }; // seconds of running into things around this place
+    this.squeezing = 0; // ... which did not work: 1: its sides now go through things, 2: its front and back too
     this.afloat = false; // water bus: on the water
     this.under = false; // ... and under a bridge there
     this.empty = false; // parked: nobody on the bike (main.js)
@@ -219,10 +224,11 @@ export class Vehicle {
     }
     // Every point is on the level where you get when you go there from here
     const near = Math.abs(x - this.x) < 5 && Math.abs(y - this.y) < 5;
-    const level = on ?? (near ? world.levelAfter(this.level, this.x, this.y, x, y) : world.levelAt(x, y));
+    const level = on ?? (near ? world.levelAfter(this.level, this.x, this.y, x, y, !this.broad) : world.levelAt(x, y));
     const hit = this.hits(world, level, x, y, pts);
     if (!hit || !(this.squeezing || (hit === 'railing' && this.broad))) return !!hit;
-    const core = Math.min(this.squeezing || world.isTight(x, y) ? TIGHT_CORE : CORE, this.spec.length * 0.95);
+    const most = this.squeezing > 1 ? TIGHT_CORE : hit === 'wall' ? Infinity : world.isTight(x, y) ? TIGHT_CORE : CORE;
+    const core = Math.min(most, this.spec.length * 0.95);
     return !!this.hits(world, level, x, y, this.outline(x, y, a, core, coreWidth(this.spec.width)));
   }
 
@@ -234,7 +240,7 @@ export class Vehicle {
   hits(world, level, x, y, pts) {
     let hit = null;
     for (let i = 0; i < pts.length; i += 2) {
-      const l = world.levelAfter(level, x, y, pts[i], pts[i + 1]);
+      const l = world.levelAfter(level, x, y, pts[i], pts[i + 1], !this.broad);
       if (this.canBeOn(world.terrainOn(l, pts[i], pts[i + 1], !this.broad))) continue;
       if (!world.isRailing(l, pts[i], pts[i + 1], x, y)) return 'wall';
       hit = 'railing';
@@ -242,23 +248,25 @@ export class Vehicle {
     return hit;
   }
 
-  /** Nobody stays stuck between things: after trying for a while its corners go through them, until it is free again */
+  /** Nobody stays stuck between things: after trying for a while it goes through them with all but its middle, until it is free again */
   checkHeld(dt, wantSpeed, world) {
-    const { held } = this;
+    const { held, caught } = this;
     if (Math.hypot(this.x - held.x, this.y - held.y) > 1) {
       this.held = { x: this.x, y: this.y, front: 0, back: 0 };
-      if (this.squeezing) {
-        this.squeezing = false;
-        this.squeezing = this.blocked(world, this.x, this.y, this.angle);
-      }
+      const before = this.squeezing;
+      this.squeezing = 0;
+      if (before && this.blocked(world, this.x, this.y, this.angle)) this.squeezing = before;
     } else if (wantSpeed > 0) held.front += dt;
     else if (wantSpeed < 0) held.back += dt;
-    if (held.front > HELD && held.back > HELD) this.squeezing = true;
+    if (held.front > HELD && held.back > HELD) this.squeezing = 2;
+    else if (held.front > HELD_LONG || held.back > HELD_LONG) this.squeezing ||= 1;
+    if (Math.hypot(this.x - caught.x, this.y - caught.y) > CAUGHT) this.caught = { x: this.x, y: this.y, front: 0, back: 0 };
+    else if (caught.front > HELD && caught.back > HELD) this.squeezing = 2;
   }
 
   /** Moves by (dx, dy), onto a bridge or into a tunnel when it starts there */
   shift(world, dx, dy) {
-    if (world.levelAfter) this.level = world.levelAfter(this.level, this.x, this.y, this.x + dx, this.y + dy);
+    if (world.levelAfter) this.level = world.levelAfter(this.level, this.x, this.y, this.x + dx, this.y + dy, !this.broad);
     this.x += dx;
     this.y += dy;
   }
@@ -328,6 +336,18 @@ export class Vehicle {
         return 'slid';
       }
     }
+    // In a bend of a narrow bridge the railing pushes a big vehicle aside
+    if (this.broad && world.isTight?.(this.x, this.y)) {
+      for (const aside of ASIDE) {
+        for (const side of [first, -first]) {
+          const mx = dx - (side * aside * dy) / len;
+          const my = dy + (side * aside * dx) / len;
+          if (this.blocked(world, this.x + mx, this.y + my, this.angle)) continue;
+          this.shift(world, mx, my);
+          return 'slid';
+        }
+      }
+    }
     return false;
   }
 
@@ -341,11 +361,12 @@ export class Vehicle {
     this.bumped += dt;
     if (this.bounce > 0) this.bounce = Math.max(0, this.bounce - dt);
     if (this.slideX || this.slideY || this.spin) this.settleKnock(dt, world);
-    if (world.settleLevel) this.level = world.settleLevel(this.level, this.x, this.y, spec.floats || this.afloat);
+    if (world.settleLevel) this.level = world.settleLevel(this.level, this.x, this.y, spec.floats || this.afloat, !this.broad);
     if (spec.floats) this.sail(world);
     const onRoad = (world.terrainOn ? world.terrainOn(this.level, this.x, this.y) : world.terrainAt(this.x, this.y)) === TERRAIN.ROAD;
     const top = spec.maxSpeed * (this.afloat ? spec.water : onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
     if (this.backUp > 0) this.backUp -= dt;
+    if (this.goOn > 0) this.goOn -= dt;
 
     let steer = 0;
     let wantSpeed = 0;
@@ -370,7 +391,11 @@ export class Vehicle {
         if (!this.reversing && Math.abs(diff) > 2.1 && this.speed < 1) this.reversing = true;
         if (this.reversing && Math.abs(diff) < 1.3) this.reversing = false;
       }
-      if (this.reversing) {
+      if (this.reversing && this.goOn > 0) {
+        // Something is in the way behind it: turn round with a few turns forwards and backwards
+        steer = Math.sign(diff);
+        wantSpeed = spec.reverse * Math.max(0.6, ctrl.throttle);
+      } else if (this.reversing) {
         steer = -Math.sign(diff);
         wantSpeed = -spec.reverse * ctrl.throttle;
       } else {
@@ -430,10 +455,17 @@ export class Vehicle {
     // Pressing on against a wall while steering away from it: start backing up for a moment
     const wantsAway = (touch && Math.abs(wrapAngle(ctrl.targetAngle - this.angle)) > 0.35) || (!touch && ctrl.gas && ctrl.steer);
     const pushing = !moved || (moved === 'slid' && Math.abs(this.speed) < 1.5);
-    if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && pushing && wantsAway) {
+    if (pushing && wantSpeed) this.caught[wantSpeed > 0 ? 'front' : 'back'] += dt;
+    if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && this.goOn <= 0 && pushing && wantsAway) {
       this.pressing += dt;
       if (this.pressing > 0.35) {
         this.backUp = this.pivots ? 0.6 : 0.9;
+        this.pressing = 0;
+      }
+    } else if (wantSpeed < 0 && touch && !ctrl.reverse && this.backUp <= 0 && pushing) {
+      this.pressing += dt;
+      if (this.pressing > 0.35) {
+        this.goOn = 0.9;
         this.pressing = 0;
       }
     } else if (moved === 'free' && Math.abs(this.speed) > 1) {
