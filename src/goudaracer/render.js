@@ -22,6 +22,10 @@ export const TILE_PX = CHUNK * PPM;
 const TERRAIN_PPM = 2; // terrain cells per metre
 const MAX_TERRAIN = 400;
 const WALL_CELLS = 1.1; // metres: the walls along a ramp are wide enough here to have no holes
+// Is there more than half of a colour in a terrain cell, read as one number?
+const IS_RED = 0x80;
+const IS_GREEN = 0x8000;
+const IS_BLUE = 0x800000;
 // Trees and ducks: metres between the points where one can be, and how many of those have a tree
 const SPACING = 6;
 const DENSITY = { terrace: 0, wood: 0.8, park: 0.35, cemetery: 0.3, allotments: 0.12, residential: 0.12, grass: 0.1, wetland: 0.08, sports: 0.05, commercial: 0.03, industrial: 0.03, farmland: 0.006 };
@@ -48,10 +52,9 @@ const BESIDE = 0.35; // metres from the edge of the water
  */
 function shoresOf(area, waters, streams, box) {
   const near = { minX: box.minX - 3, minY: box.minY - 3, maxX: box.maxX + 3, maxY: box.maxY + 3 };
-  const touches = (bb) => bb.minX < near.maxX && bb.maxX > near.minX && bb.minY < near.maxY && bb.maxY > near.minY;
-  const others = waters.filter((w) => w !== area && touches(w.bbox) && touches(area.bbox));
+  const others = waters.filter((w) => w !== area && overlaps(w.bbox, near) && overlaps(area.bbox, near)).map(({ bbox, rings }) => ({ bbox, edges: edgesNear(rings, near) }));
   const inBox = (bb, x, y) => x > bb.minX && x < bb.maxX && y > bb.minY && y < bb.maxY;
-  const wet = (x, y) => others.some((w) => inBox(w.bbox, x, y) && pointInRings(w.rings, x, y)) ||
+  const wet = (x, y) => others.some((w) => inBox(w.bbox, x, y) && isWithin(w.edges, x, y)) ||
     streams.some((l) => inBox(l.bbox, x, y) && distanceTo(l.pts, x, y) < l.width / 2 - 0.2);
   const shores = [];
   const seams = [];
@@ -76,7 +79,11 @@ function shoresOf(area, waters, streams, box) {
       const [nx, ny] = [-(y1 - y0) / l, (x1 - x0) / l];
       if (!side) side = pointInRings(area.rings, (x0 + x1) / 2 + nx * 0.05, (y0 + y1) / 2 + ny * 0.05) ? -1 : 1;
       const n = others.length || streams.length ? Math.ceil(l / SHORE_STEP) : 1;
-      for (let k = 0; k < n; k++) {
+      // (Only the part of a long shore that is near the box)
+      const [t0, t1] = partIn(near, x0, y0, x1, y1);
+      const [k0, k1] = [Math.max(0, Math.floor(t0 * n)), Math.min(n, Math.ceil(t1 * n))];
+      if (k0) end();
+      for (let k = k0; k < k1; k++) {
         const [a, m, b] = [k / n, (k + 0.5) / n, (k + 1) / n];
         if (wet(x0 + (x1 - x0) * m + nx * side * BESIDE, y0 + (y1 - y0) * m + ny * side * BESIDE)) {
           if (shore.length) turns.push(shore.slice(-2));
@@ -90,10 +97,47 @@ function shoresOf(area, waters, streams, box) {
         isSeam = false;
         shore.push(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b);
       }
+      if (k1 < n) end();
     }
     end();
   }
   return { shores, seams, turns };
+}
+
+/** Do two boxes overlap, or come within pad metres of each other? */
+const overlaps = (a, b, pad = 0) => a.minX < b.maxX + pad && a.maxX > b.minX - pad && a.minY < b.maxY + pad && a.maxY > b.minY - pad;
+
+/** From where to where a line goes through a box, as parts of its length: [0, 1] is all of it */
+function partIn(box, x0, y0, x1, y1) {
+  let [from, to] = [0, 1];
+  for (const [p, d, min, max] of [[x0, x1 - x0, box.minX, box.maxX], [y0, y1 - y0, box.minY, box.maxY]]) {
+    if (!d) continue;
+    const [a, b] = [(min - p) / d, (max - p) / d];
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return [from, to];
+}
+
+/** The edges [x0, y0, x1, y1, ...] of rings that tell whether a point near a box is inside them (isWithin) */
+function edgesNear(rings, { minX, minY, maxY }) {
+  const edges = [];
+  for (const r of rings) {
+    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+      if (Math.max(r[i], r[j]) > minX - 1 && Math.max(r[i + 1], r[j + 1]) > minY - 1 && Math.min(r[i + 1], r[j + 1]) < maxY + 1) edges.push(r[i], r[i + 1], r[j], r[j + 1]);
+    }
+  }
+  return edges;
+}
+
+function isWithin(edges, x, y) {
+  let inside = false;
+  for (let i = 0; i < edges.length; i += 4) {
+    const y0 = edges[i + 1];
+    const y1 = edges[i + 3];
+    if (y0 > y !== y1 > y && x < ((edges[i + 2] - edges[i]) * (y - y0)) / (y1 - y0) + edges[i]) inside = !inside;
+  }
+  return inside;
 }
 
 /** Metres from a point to a line */
@@ -576,18 +620,22 @@ export class MapRenderer {
     return cells;
   }
 
-  /** Paints something in terrain cells instead of pixels; fn(ctx) paints it. Returns its red, green, blue values */
-  paintCells(o, fn) {
+  /** Paints something in the terrain cells in a box; fn(ctx) paints it. Returns the colours there (IS_RED, IS_GREEN, IS_BLUE) */
+  paintCells(o, fn, { x0, y0, x1, y1 }) {
     const ctx = this.terrainCtx;
-    const size = CHUNK * TERRAIN_PPM;
+    ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    ctx.clip();
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     ctx.setTransform(TERRAIN_PPM, 0, 0, TERRAIN_PPM, -o.x * TERRAIN_PPM, -o.y * TERRAIN_PPM);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     fn(ctx);
-    return ctx.getImageData(0, 0, size, size).data;
+    ctx.restore();
+    return new Uint32Array(ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data.buffer);
   }
 
   buildTerrain(key) {
@@ -638,7 +686,7 @@ export class MapRenderer {
 
     // On the ground: red is a wall, green water and blue road
     const paved = ['plaza', 'terrace', 'parking', 'platform'];
-    let data = this.paintCells(o, (ctx) => {
+    let colors = this.paintCells(o, (ctx) => {
       for (const a of bucket.areas) {
         if (a.type === 'water' || paved.includes(a.type)) this.fillArea(ctx, a, a.type === 'water' ? GREEN : BLUE);
       }
@@ -653,23 +701,35 @@ export class MapRenderer {
       pave(ctx, passages, 0.4, BLUE);
       shape(ctx, bucket.mouths.map((mouth) => mouth.apron), BLUE);
       shape(ctx, bucket.mouths.filter((mouth) => mouth.head).map((mouth) => mouth.head), RED);
-    });
+    }, { x0: 0, y0: 0, x1: size, y1: size });
     for (let i = 0; i < cells.length; i++) {
-      cells[i] = data[i * 4] > 127 ? TERRAIN.BLOCKED : data[i * 4 + 2] > 127 ? TERRAIN.ROAD : data[i * 4 + 1] > 127 ? TERRAIN.WATER : TERRAIN.GROUND;
+      const color = colors[i];
+      cells[i] = color & IS_RED ? TERRAIN.BLOCKED : color & IS_BLUE ? TERRAIN.ROAD : color & IS_GREEN ? TERRAIN.WATER : TERRAIN.GROUND;
     }
 
     // Bridges, tunnels and what else is above the ground
     const decks = bucket.roads.filter((r) => r.level > 0);
     const tunnels = bucket.roads.filter((r) => r.level < 0);
     const rails = bucket.lines.filter((l) => l.type === 'rail' && l.level);
-    if (decks.length || tunnels.length || rails.length || passages.length || bucket.ramps.length) {
+    const built = [...decks, ...tunnels, ...rails, ...passages, ...bucket.ramps].map(({ bbox }) => bbox);
+    // (Only the part of the chunk where those are)
+    const cell = (v, from) => Math.max(0, Math.min(size, (v - from) * TERRAIN_PPM));
+    const box = {
+      x0: Math.floor(cell(Math.min(...built.map((b) => b.minX)), o.x)), x1: Math.ceil(cell(Math.max(...built.map((b) => b.maxX)), o.x)),
+      y0: Math.floor(cell(Math.min(...built.map((b) => b.minY)), o.y)), y1: Math.ceil(cell(Math.max(...built.map((b) => b.maxY)), o.y))
+    };
+    if (box.x1 > box.x0 && box.y1 > box.y0) {
+      const each = (fn) => {
+        for (let y = box.y0, k = 0; y < box.y1; y++) {
+          for (let i = y * size + box.x0, end = y * size + box.x1; i < end; i++, k++) cells[i] = fn(cells[i], colors[k]);
+        }
+      };
       const mark = (fn, red, green, blue) => {
-        data = this.paintCells(o, (ctx) => {
+        colors = this.paintCells(o, (ctx) => {
           ctx.globalCompositeOperation = 'lighter';
           fn(ctx);
-          ctx.globalCompositeOperation = 'source-over';
-        });
-        for (let i = 0; i < cells.length; i++) cells[i] |= (data[i * 4] > 127 ? red : 0) | (data[i * 4 + 1] > 127 ? green : 0) | (data[i * 4 + 2] > 127 ? blue : 0);
+        }, box);
+        each((cell, color) => cell | (color & IS_RED ? red : 0) | (color & IS_GREEN ? green : 0) | (color & IS_BLUE ? blue : 0));
       };
       mark((ctx) => {
         for (const r of decks) shape(ctx, r.floor, RED);
@@ -681,6 +741,7 @@ export class MapRenderer {
           tracePath(ctx, r.outline[0], true);
           ctx.clip();
           for (const bld of bucket.buildings) {
+            if (!overlaps(bld.bbox, r.bbox)) continue;
             traceRings(ctx, bld.rings);
             ctx.fillStyle = BLUE;
             ctx.fill('evenodd');
@@ -701,27 +762,25 @@ export class MapRenderer {
       }, CELL.SLIM, CELL.SLIM_TUNNEL, CELL.MOUTH);
       // Red: under a bridge you can only go where a road or water goes, the rest is wall. Green: the walls of ramps,
       // blue: a ramp to a narrow tunnel is narrow too
-      data = this.paintCells(o, (ctx) => {
+      colors = this.paintCells(o, (ctx) => {
         for (const r of decks) shape(ctx, r.outline, RED);
         for (const l of rails) shape(ctx, l.outline, RED);
-        pave(ctx, ground, 2, '#000');
+        pave(ctx, ground.filter((r) => built.some((b) => overlaps(r.bbox, b, 1))), 2, '#000');
         ctx.globalCompositeOperation = 'lighter';
         walls(ctx, GREEN);
         for (const ramp of bucket.ramps) if (ramp.slim) shape(ctx, [strip(ramp.pts, ramp.left, ramp.right)], BLUE);
-        ctx.globalCompositeOperation = 'source-over';
-      });
-      for (let i = 0; i < cells.length; i++) {
-        const [under, wall, ramp] = [data[i * 4] > 127, data[i * 4 + 1] > 127, data[i * 4 + 2] > 127];
-        const side = under && (cells[i] & CELL.GROUND) === TERRAIN.GROUND;
-        if (side) cells[i] |= TERRAIN.BLOCKED;
-        if (!(cells[i] & CELL.DECK)) {
+      }, box);
+      each((cell, color) => {
+        const side = color & IS_RED && (cell & CELL.GROUND) === TERRAIN.GROUND;
+        if (side) cell |= TERRAIN.BLOCKED;
+        if (!(cell & CELL.DECK)) {
           // (the railing of a bridge is a low wall)
-          if ((cells[i] & CELL.GROUND) === TERRAIN.BLOCKED ? wall || (side && !(cells[i] & CELL.ROOF)) : ramp) cells[i] |= CELL.SLIM;
-          else if (!(cells[i] & CELL.ROOF)) cells[i] &= ~CELL.SLIM; // before a narrow passage there is room
+          if ((cell & CELL.GROUND) === TERRAIN.BLOCKED ? color & IS_GREEN || (side && !(cell & CELL.ROOF)) : color & IS_BLUE) cell |= CELL.SLIM;
+          else if (!(cell & CELL.ROOF)) cell &= ~CELL.SLIM; // before a narrow passage there is room
         }
         // A mouth is where both levels are
-        if (!(cells[i] & (CELL.DECK | CELL.TUNNEL))) cells[i] &= ~CELL.MOUTH;
-      }
+        return cell & (CELL.DECK | CELL.TUNNEL) ? cell : cell & ~CELL.MOUTH;
+      });
     }
     return cells;
   }

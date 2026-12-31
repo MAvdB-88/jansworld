@@ -73,8 +73,12 @@ export function stripsOf(look, road, plain, isLot) {
   entry.strips = [];
   if (plain(road)) return entry.strips;
   const outline = (other) => {
-    const { polygon } = look.band(other, LAYER.OUTER);
-    return { road: other, polygon, box: bounds(polygon, STRIP_ON), way: Math.sign(areaOf(polygon)) };
+    const known = look.entry(other);
+    if (!known.outline) {
+      const { polygon } = look.band(other, LAYER.OUTER);
+      known.outline = { road: other, polygon, box: bounds(polygon, STRIP_ON), way: Math.sign(areaOf(polygon)) };
+    }
+    return known.outline;
   };
   const near = [...roadsBeside(look, road)].filter((other) => !plain(other)).map(outline);
   if (!near.length) return entry.strips;
@@ -171,18 +175,23 @@ function narrowIn(run, openBefore, openAfter) {
 
 /** Looks from a point on the edge of a road for the next road: how far it is (gap). 0 when a road lies over that point */
 function beside(p, near) {
+  const { x, y, nx, ny } = p;
   let covered = false;
   for (const { road, polygon, box, way } of near) {
-    if (!isIn(box, p.x, p.y)) continue;
-    for (let i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
-      const [ex, ey] = [polygon[i] - polygon[j], polygon[i + 1] - polygon[j + 1]];
-      const k = p.nx * ey - p.ny * ex;
+    if (!isIn(box, x, y)) continue;
+    // Which side of the line in which we look is each point on? Only an edge from one side to the other crosses it
+    const n = polygon.length;
+    let side = 0;
+    let before = (polygon[n - 2] - x) * ny - (polygon[n - 1] - y) * nx;
+    for (let i = 0, j = n - 2; i < n; j = i, i += 2, before = side) {
+      side = (polygon[i] - x) * ny - (polygon[i + 1] - y) * nx;
+      if ((before > 0 && side > 0) || (before < 0 && side < 0)) continue;
+      const ex = polygon[i] - polygon[j];
+      const ey = polygon[i + 1] - polygon[j + 1];
+      const k = nx * ey - ny * ex;
       if (Math.abs(k) < 1e-9) continue;
-      const [wx, wy] = [polygon[j] - p.x, polygon[j + 1] - p.y];
-      const gap = (wx * ey - wy * ex) / k;
+      const gap = ((polygon[j] - x) * ey - (polygon[j + 1] - y) * ex) / k;
       if (gap < 0 || gap >= p.gap) continue;
-      const u = (wx * p.ny - wy * p.nx) / k;
-      if (u < 0 || u > 1) continue;
       // Leaving that road again: it lies over this point
       covered = k * way > 0;
       p.gap = gap;

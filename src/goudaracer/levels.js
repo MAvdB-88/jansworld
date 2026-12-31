@@ -84,10 +84,10 @@ const boxOf = (polygons, pad = 0) => {
   return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
 };
 
-/** Makes the box of a road or railway big enough for its bridge and the shadow of that */
+/** Makes the box of a road or railway big enough for its bridge or tunnel, and the shadow of that */
 function growBox(item) {
   const a = item.bbox;
-  const b = boxOf(item.outline, 1.5);
+  const b = boxOf([...item.outline, ...(item.floor || [])], 1.5);
   item.bbox = { minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) };
 }
 
@@ -157,7 +157,6 @@ export class Levels {
     const { left, right } = edgesOf(road);
     const edge = level > 0 ? PARAPET : 0;
     road.outline = [strip(pts, left, right)];
-    growBox(road);
     road.top = [strip(pts, left - edge, right - edge)];
     road.floor = [...road.top];
     road.ends = [false, false];
@@ -182,6 +181,7 @@ export class Levels {
     for (let i = 1; i < nodes.length - 1; i++) {
       for (const other of new Set(this.map.roadsAtNode.get(nodes[i]))) if (!other.level) this.addSideMouth(road, i, other);
     }
+    growBox(road);
   }
 
   addMouth(road, end, { left, right }, others) {
@@ -316,10 +316,8 @@ export class Levels {
     }
     if (pts.length < 4) return;
     // (The ramp goes the other way than the mouth: left and right change places)
-    this.ramps.push({
-      pts: Float32Array.from(pts), left: Math.max(halfWidth(r, -step), mouth.right - 0.3), right: Math.max(halfWidth(r, step), mouth.left - 0.3),
-      slim: isSlim(mouth.road), road: r, mouth, bbox: boxOf([pts], 6)
-    });
+    const [toLeft, toRight] = [Math.max(halfWidth(r, -step), mouth.right - 0.3), Math.max(halfWidth(r, step), mouth.left - 0.3)];
+    this.ramps.push({ pts: Float32Array.from(pts), left: toLeft, right: toRight, slim: isSlim(mouth.road), road: r, mouth, bbox: boxOf([pts], Math.max(toLeft, toRight) + 2) });
   }
 }
 
