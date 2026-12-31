@@ -2,7 +2,8 @@
  * Coloured dragons to collect, hidden all over Gouda. Every player finds them in the same places (SPOTS,
  * as latitude and longitude, so rebuilding the map does not move them). A dragon's colour says what it is
  * worth; the ones on small paths and cycle paths are worth more. Dragons also come from stars: every star
- * earned in a mission or sprint is worth one dragon. Dragons pay for the cars in the garage.
+ * earned in a mission or sprint is worth one dragon, and so is every car the shark truck eats. Dragons pay for
+ * the cars in the garage.
  *
  * Found dragons are kept in progress.dragons as ids like "red-7": the colour is in the id, so the worth
  * of a saved dragon is known without the map.

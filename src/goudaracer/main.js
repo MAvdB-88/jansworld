@@ -1039,9 +1039,12 @@ function tellAboutYacht() {
 const biteEvents = {
   eaten: (n) => {
     sound.chomp();
-    if (n === 1) toast('🦈 Hap! Die auto is op!<small>De bestuurder sprong er net op tijd uit. Rij maar op de volgende af!</small>', 4);
+    progress.quizDragons = (progress.quizDragons || 0) + 1; // every car is worth a dragon
+    keeper.keep();
+    if (n === 1) toast('🦈 Hap! Die auto is op! +1 🐉<small>De bestuurder sprong er net op tijd uit. Voor elke auto die je opeet krijg je een draak!</small>', 4);
   },
   burp: (n) => {
+    storeProgress(); // in the cloud only now and then, not for every car
     setTimeout(sound.burp, 700);
     toast(`😋 Boeeer! Al ${n} auto's opgegeten!`, 2.5);
   }
