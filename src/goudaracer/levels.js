@@ -35,6 +35,7 @@ export const REACH = 14; // metres around a mouth where it matters to a vehicle
 const FLARE = 0.5; // metres that a bridge or tunnel is wider at its mouth, on each side: nobody gets caught on the corner
 const OUTSIDE = 1; // metres of a mouth before the bridge or tunnel ...
 const INSIDE = 0.7; // ... and in it. After that you are on the other level
+const MORE = 0.7; // ... and before it, to be sure
 
 /** Metres from the middle of a road to the outer edge of its cycle lane and pavement; side: -1 left, 1 right */
 export const halfWidth = (road, side) => road.width / 2 +
@@ -196,8 +197,8 @@ export class Levels {
     };
     const deep = Math.min(1.5, length);
     road.floor.push(across(mouth, size(-OUTSIDE), size(0)), across(mouth, size(0), size(deep)));
-    // (a little wider than the floor, so all of its width outside is a mouth)
-    const [out, edgeOf, inside] = [-OUTSIDE - 0.1, 0, INSIDE].map((u) => ({ u, left: size(u).left + 0.3, right: size(u).right + 0.3 }));
+    // (more than a cell further out than the floor, and wider, so everything outside is a mouth. What is not floor does not count)
+    const [out, edgeOf, inside] = [-OUTSIDE - MORE, 0, INSIDE].map((u) => ({ u, left: size(u).left + 0.3, right: size(u).right + 0.3 }));
     mouth.zone = [across(mouth, out, edgeOf), across(mouth, edgeOf, inside)];
     // No railing of another bridge in front of it
     mouth.front = across(mouth, { u: -OUTSIDE, left: left - edge, right: right - edge }, { u: 0, left: left - edge, right: right - edge });
@@ -229,8 +230,9 @@ export class Levels {
           left: halfWidth(other, 1), right: halfWidth(other, -1), level: road.level, road, side: true
         };
         const size = { left: mouth.left + 0.3, right: mouth.right + 0.3 };
+        const zone = { left: size.left + 0.3, right: size.right + 0.3 };
         mouth.apron = across(mouth, { ...size, u: -OUTSIDE }, { ...size, u: INSIDE });
-        mouth.zone = [mouth.apron];
+        mouth.zone = [across(mouth, { ...zone, u: -OUTSIDE - MORE }, { ...zone, u: INSIDE })];
         road.floor.push(mouth.apron);
         road.top.push(mouth.apron);
         this.push(mouth);
