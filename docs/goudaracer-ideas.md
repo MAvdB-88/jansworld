@@ -25,6 +25,8 @@ GoudaRacer. Ticked items are in the game.
   the road, get out and take it back. (Ideas: other thieves, a reward for helping the police.)
 - [x] **A car with powers**: the guitar car, whose rock music blows other cars out of the way, and the transformer, a robot with
   lasers that set trees on fire (they grow back). (Idea: the fire brigade comes to put it out.)
+- [x] **On duty**: missions for the fire brigade (race to a burning house and put it out with the water cannon) and for the
+  police (box in a getaway car and arrest the crook). (Ideas: an ambulance, rescuing a cat from a tree, a colleague who helps to box in, on duty with a friend.)
 - [x] **Go inside buildings**: the Sint Aloysiusschool, with angry teachers and a quiz in your own class, and the
   Garenspinnerij, with music lessons and a drum kit to play. (More buildings: a floor plan like `spinnerij.js` for `interior.js`.)
 - [x] **Build a rocket**: find the parts in the Gamma, put them together, and tap as fast as you can to launch it. The
