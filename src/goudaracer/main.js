@@ -1673,13 +1673,17 @@ function startDuty(d) {
   const spot = garageSpot({ x, y }); // with room for a fire engine
   putInVehicle(d.type, spot.x, spot.y, Math.atan2(spot.dy, spot.dx));
   buddy.reset(player, false);
+  takeDuty(d);
+  duty.next(player);
+  routeLine = duty.route;
+  faceRoute();
+}
+
+function takeDuty(d) {
   mission = d;
   duty = new (d.team === 'fire' ? FireDuty : PoliceDuty)(d, {
     map, world: renderer, traffic, routes, sound, toast, done: finishDuty, failed: failDuty
   });
-  duty.next(player);
-  routeLine = duty.route;
-  faceRoute();
   $('mission-label').textContent = missionLabel(d);
   $('timer').classList.remove('hidden', 'late');
 }
@@ -2899,7 +2903,7 @@ function snapshot() {
     parked: pose(parked), anchored: pose(anchored), sailing: sailing && { walker: pose(sailing.walker) },
     inside: Object.entries(insides()).find(([, i]) => i === inside)?.[0],
     navigating, toGarage: !!toGarage, room: together.code,
-    mission: mission?.id, list: mission?.shop && shop.interior.list, par, penalty, elapsed,
+    mission: mission?.id, duty: duty?.kept, list: mission?.shop && shop.interior.list, par, penalty, elapsed,
     // A race against a friend goes on without you
     sprint: duo ? null : sprint?.id, frozen: countdown > 0 ? 0 : Math.max(0, frozen),
     rival: rival && countdown <= 0 ? { ...pose(rival.v), time: rivalTime, playerLeft, leading } : null
@@ -2909,11 +2913,20 @@ function snapshot() {
 /** Makes a paused game of what snapshot() kept */
 function comeBack(s) {
   const m = MISSIONS.find(({ id }) => id === s.mission) || null;
+  const d = DUTIES.find(({ id }) => id === s.mission);
   const sp = SPRINTS.find(({ id }) => id === s.sprint);
+  if (s.mission && !m && !d) throw new Error(`No mission ${s.mission}`);
   if (sp) startSprint(sp, false, true);
   else start(m, m ? m.vehicle : 'walk', null, true);
   if (!sp || s.rival) takePlace(s, m); // else the countdown of the sprint was still running: that starts again
   if (sp && s.rival) rejoinSprint(sp, s);
+  if (d) {
+    takeDuty(d);
+    duty.goOn(s.duty);
+    ({ target } = duty);
+    buddy.reset(player, false);
+    routeTimer = 0;
+  }
   mode = 'paused';
 }
 
