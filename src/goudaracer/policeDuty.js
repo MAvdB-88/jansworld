@@ -222,13 +222,14 @@ export class PoliceDuty extends Duty {
   }
 
   startArrest(player) {
-    const { sound } = this.game;
+    const { sound, toast } = this.game;
     this.stopClock();
     this.arrest = 0.001;
     this.siren = false;
     this.from = { x: player.x, y: player.y };
     this.cry = { text: 'Oké, ik geef me over!', t: 0 };
     sound.whistle();
+    toast('👮 Handen omhoog, politie!', 2);
   }
 
   step(dt, player) {

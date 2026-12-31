@@ -9,7 +9,7 @@ import { MapTiles } from './tiles.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Theft } from './theft.js';
-import { Vehicle, onTwoWheels } from './vehicle.js';
+import { Vehicle, onTwoWheels, wrapAngle } from './vehicle.js';
 import { collide, touching } from './crash.js';
 import { Rules, offenceMessage } from './rules.js';
 import { SpeedCameras } from './cameras.js';
@@ -1669,13 +1669,19 @@ function startDuty(d) {
   });
   duty.next(player);
   routeLine = duty.route;
-  // Face along the route
-  const ahead = new Path(routeLine).at(12);
-  const angle = Math.atan2(ahead.y - player.y, ahead.x - player.x);
-  if (Math.cos(angle - player.angle) < 0) player.angle += Math.PI; // the other way along the street: it fits there too
-  rotation.snap(player);
+  faceRoute();
   $('mission-label').textContent = missionLabel(d);
   $('timer').classList.remove('hidden', 'late');
+}
+
+/** Standing along the street: the way round that the yellow line goes. (It fits there both ways) */
+function faceRoute() {
+  if (routeLine) {
+    const ahead = new Path(routeLine).at(12);
+    const angle = Math.atan2(ahead.y - player.y, ahead.x - player.x);
+    if (Math.cos(angle - player.angle) < 0) player.angle = wrapAngle(player.angle + Math.PI);
+  }
+  rotation.snap(player);
 }
 
 /** Everything of the mission that changes while you play */
@@ -2066,6 +2072,7 @@ function pause() {
     <h2>Pauze</h2>
     <button class="btn primary" id="resume">Verder ▶</button>
     ${duo ? '' : '<button class="btn small" id="restart">Opnieuw beginnen</button>'}
+    ${duty ? '<button class="btn small" id="to-road">🆘 Zet me terug op de weg</button>' : ''}
     ${flight.winged && !inside ? `<button class="btn small" id="flight">🛫 Vliegafstand kopen (nog ${Math.ceil(flightLeft(progress))} m)</button>` : ''}
     ${player.type === 'yacht' ? '<button class="btn small" id="to-helicopter">🚁 Vlieg met de helikopter naar een garage</button>' : ''}
     ${mission || sprint || inside || onBoat() || !progress.license ? '' : `<button class="btn small" id="to-garage">${toGarage ? '🔧 Stop met de weg wijzen' : '🔧 Wijs de weg naar een garage'}</button>`}
@@ -2075,6 +2082,11 @@ function pause() {
     resume: () => {
       hideDialog();
       mode = 'play';
+    },
+    'to-road': () => {
+      backToRoad();
+      faceRoute();
+      rideOn();
     },
     'to-helicopter': () => {
       rideOn();

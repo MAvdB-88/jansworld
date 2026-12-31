@@ -5,6 +5,7 @@
  */
 
 import { Duty, driveTime } from './duty.js';
+import { Path } from './sprints.js';
 import { pointInRings, traceRings, ROOF_DECK } from './style.js';
 import { CANNON_AT } from './firetruck.js';
 
@@ -80,7 +81,7 @@ export class FireDuty extends Duty {
   }
 
   /** A house along a street, at the right distance; every time another one */
-  findFire({ x, y }) {
+  findFire({ x, y, angle }) {
     const { map } = this.game;
     const { flames, near, far } = this.call;
     let spare = null;
@@ -101,8 +102,11 @@ export class FireDuty extends Duty {
       const route = map.route(x, y, hit.x, hit.y, 'police-car');
       if (!route) continue;
       const found = { building, flames: spots, out: 0, street: { x: hit.x, y: hit.y, name: hit.edge.road.name }, route };
-      if (route.length < d * 2.2) return found;
-      spare ||= found;
+      // From the second fire on straight ahead: turning a fire engine in a narrow street is hard
+      const first = new Path(route.points).at(12);
+      const ahead = !this.round || (first.x - x) * Math.cos(angle) + (first.y - y) * Math.sin(angle) > 0;
+      if (ahead && route.length < d * 2.2) return found;
+      if (ahead || !spare) spare = found;
       if (i > 3000) break;
     }
     return spare;
