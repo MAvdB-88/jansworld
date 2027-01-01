@@ -2,7 +2,8 @@
  * A canvas over the whole screen for a small game of its own (building and launching the rocket), above the HUD
  * and under the dialogs. The scene that is on it draws itself and hears about fingers, in CSS pixels:
  * draw(ctx, width, height, dt), and if it wants down(x, y, id, touch), move(x, y, id), up(x, y, id), key() for the
- * space bar and close() for the ✕ (which is only there when the scene has a close).
+ * space bar and close() for the ✕ (which is only there when the scene has a close). So a scene must not use these names
+ * for anything else: a move(dt) would get the place of a finger as its seconds.
  */
 
 export class Stage {

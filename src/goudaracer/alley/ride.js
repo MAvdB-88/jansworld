@@ -30,6 +30,7 @@ export class Ride extends Scene {
     this.fast = fast;
     this.track = null;
     this.at = 4;
+    this.clock = 0; // seconds since you got in
     this.v = 0;
     this.h = 0; // over the rails
     this.vh = 0;
@@ -92,13 +93,15 @@ export class Ride extends Scene {
   step(dt) {
     dt = Math.min(dt, 0.06);
     if (!this.track) return;
+    if (!this.cam) this.follow(0, this.track.at(this.at)); // also when the first frame takes no time at all
     const n = Math.ceil(dt / 0.012);
-    for (let i = 0; i < n; i++) this.move(dt / n);
+    for (let i = 0; i < n; i++) this.advance(dt / n);
   }
 
-  move(dt) {
+  /** dt: seconds. Not called move: that is what the stage calls when a finger moves (stage.js) */
+  advance(dt) {
     const { track } = this;
-    this.clock = (this.clock || 0) + dt;
+    this.clock += dt;
     const here = track.at(this.at);
     const round = track.loops.some((l) => this.at > l.s - 0.5 && this.at < l.end + 0.5);
     // How fast: down is fast, up is slow, and it stops at the vault
