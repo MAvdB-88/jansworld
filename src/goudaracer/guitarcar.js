@@ -67,7 +67,7 @@ export class RockWaves {
       const side = -rx * s + ry * c;
       const reach = range + (ahead > 0 ? Math.abs(player.speed) * 0.6 : 0);
       const d = Math.hypot(rx, ry);
-      if (d > reach || Math.abs(side) > range || (this.blown.get(car) || 0) > this.clock) continue;
+      if (d > reach || Math.abs(side) > range || (this.blown.get(car) || 0) > this.clock || !this.traffic.world.meets(player, car)) continue;
       this.blown.set(car, this.clock + AGAIN);
       const to = side < 0 ? -1 : 1;
       const v = force * (car.type === 'bus' ? 0.6 : 1) * (1 - 0.4 * (d / reach));

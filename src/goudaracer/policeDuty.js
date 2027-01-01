@@ -81,12 +81,13 @@ class Crook extends Rival {
       v.update(dt, { brake: true }, this.world);
       return;
     }
-    this.progress = this.path.project(v.x, v.y, this.progress);
+    this.follow();
     if (this.remaining < NEW_ROUTE && !this.next && !this.asking) this.plan(player);
     if (this.remaining < 9 && this.next) {
       this.path = new Path(this.next);
       this.next = null;
       this.progress = this.path.project(v.x, v.y, 0);
+      this.known = null;
       this.checkProgress = this.progress;
     }
     const c = Math.cos(v.angle);
@@ -101,7 +102,8 @@ class Crook extends Rival {
     let speed = Math.min(top * (this.pushed ? PUSHED : dist > 130 ? 0.6 : dist > 80 ? 0.8 : 1), this.bendSpeed());
     const aim = this.path.at(this.progress + 4 + Math.abs(v.speed) * 0.45);
     const room = (v.spec.width + player.spec.length) / 2;
-    const inTheWay = along > 0 && Math.abs(side) < room + 0.4;
+    const meet = this.world.meets(v, player); // not when one of you is on a bridge and the other under it
+    const inTheWay = meet && along > 0 && Math.abs(side) < room + 0.4;
     if (inTheWay && along > 9 && along < 26) {
       // Tries to slip past, on the side with the most room
       const dir = side > 0 ? -1 : 1;
@@ -130,7 +132,7 @@ class Crook extends Rival {
     if (this.stuck < 2.5) return;
     if (this.progress - this.checkProgress < 3 && speed > 1 && dist > 9) {
       this.unstuckTries++;
-      if (this.unstuckTries >= 3 && dist > 25) this.skipAhead(12);
+      if (this.unstuckTries >= 3 && dist > 25) this.skipAhead();
       else this.backUp = 1;
     } else this.unstuckTries = 0;
     this.stuck = 0;
@@ -188,7 +190,7 @@ export class PoliceDuty extends Duty {
       const d = 280 + Math.random() * (320 + i);
       const px = x + Math.cos(a) * d;
       const py = y + Math.sin(a) * d;
-      const hit = map.inBounds(px, py, 200) && map.nearestEdge(px, py, 50, (e) => e.road.trafficWeight > 0 && e.road.name && e.road.limit <= 50 && e.len > 15);
+      const hit = map.inBounds(px, py, 200) && map.nearestEdge(px, py, 50, (e) => e.road.trafficWeight > 0 && e.road.name && e.road.limit <= 50 && e.len > 15 && !e.road.level);
       if (!hit) continue;
       const route = map.route(x, y, hit.x, hit.y, 'police-car');
       if (!route || (route.length > d * 2.2 && i < 60)) continue;
@@ -201,15 +203,16 @@ export class PoliceDuty extends Duty {
 
   get keptCall() {
     const { crook, box, boxed, arrested } = this;
-    const { x, y, angle } = crook.v;
-    return { x, y, angle, to: crook.path.at(crook.path.length), fleeing: crook.fleeing, box, boxed, arrested };
+    const { x, y, level, angle } = crook.v;
+    return { x, y, level, angle, to: crook.path.at(crook.path.length), fleeing: crook.fleeing, box, boxed, arrested };
   }
 
   /** The crook flees on to where they were going. An arrest that was going on starts again */
-  goOnCall({ x, y, angle, to, fleeing, box, boxed, arrested }) {
+  goOnCall({ x, y, level = 0, angle, to, fleeing, box, boxed, arrested }) {
     const { map } = this.game;
-    const points = map.route(x, y, to.x, to.y, 'police-car')?.points;
+    const points = map.route(x, y, to.x, to.y, 'police-car', level)?.points;
     this.crook = new Crook(this.game, this.call, x, y, angle, points?.length >= 6 ? this.trim(points) : Float32Array.of(x, y, to.x, to.y));
+    this.crook.v.level = level;
     Object.assign(this.crook, { fleeing, caught: boxed || arrested });
     Object.assign(this, { box, boxed, arrested });
     if (boxed && !arrested) this.siren = true;
@@ -254,7 +257,8 @@ export class PoliceDuty extends Duty {
     if (this.cry && (this.cry.t += dt) > 2.5) this.cry = null;
     if (!crook) return;
     crook.flee(dt, player);
-    const hit = collide(player.body(world), crook.v.body(world));
+    const meet = world.meets(player, crook.v);
+    const hit = meet && collide(player.body(world), crook.v.body(world));
     const { x, y } = crook.v;
     const dist = Math.hypot(player.x - x, player.y - y);
     if (hit && hit.impact > 2.5) sound.bump();
@@ -298,7 +302,7 @@ export class PoliceDuty extends Duty {
       this.box += BUMP;
       crook.stun = Math.max(crook.stun, 0.5);
     }
-    const held = dist < CLOSE && Math.abs(crook.v.speed) < SLOW;
+    const held = meet && dist < CLOSE && Math.abs(crook.v.speed) < SLOW;
     // Pushing against it from any side works too, only slower. (Bouncing off each other a little is still pushing)
     if (hit) crook.pushed = 0.4;
     const fill = held ? dt / BOX_TIME : crook.pushed && dist < CLOSE ? dt / (PUSH_TIME + this.call.sly) : -dt / FADE_TIME;
@@ -337,11 +341,15 @@ export class PoliceDuty extends Duty {
     ctx.stroke();
   }
 
+  /** The getaway car; shown: as in traffic.js */
+  drawCar(ctx, time, shown) {
+    if (this.crook && shown(this.crook.v)) this.crook.draw(ctx, time);
+  }
+
   /** The crook, over the traffic */
   drawOver(ctx, player, time, angle) {
     const { crook } = this;
     if (!crook) return;
-    crook.draw(ctx, time);
     const { x, y } = crook.v;
     if (this.arrest) this.drawArrest(ctx, player, time);
     if (this.arrested) return;

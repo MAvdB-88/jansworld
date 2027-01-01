@@ -4,7 +4,7 @@
  * sideways with a surprised face) and carry on once it has passed. Ringing your bell makes people ahead
  * step aside too.
  *
- * Movers are anything that drives: { x, y, vx, vy, length, halfWidth } (the player, police, computer cars,
+ * Movers are anything that drives: { x, y, level, vx, vy, length, halfWidth } (the player, police, computer cars,
  * a rival racer...).
  */
 
@@ -66,7 +66,7 @@ function cycleLane(map, edge, fwd) {
 export class People {
   constructor(map, world) {
     this.map = map;
-    this.world = world; // for terrainAt: nobody jumps into a building or the water
+    this.world = world; // the MapRenderer: nobody jumps into a building or the water, or off a bridge
     this.list = [];
     this.spawnTimer = 0;
   }
@@ -101,20 +101,29 @@ export class People {
         kind, edge: hit.edge, fwd, lane, s: fwd ? hit.along : hit.edge.len - hit.along,
         speed: kind === 'walker' ? rand(1.0, 1.6) : rand(3.8, 5.2),
         shirt: pick(SHIRTS), hair: pick(HAIR), helmet: pick(SHIRTS), frame: pick(SHIRTS),
-        x: 0, y: 0, angle: 0, lx: 0, ly: 0, ox: 0, oy: 0, // place on the path, and pushed off it by a jump
+        x: 0, y: 0, level: 0, angle: 0, lx: 0, ly: 0, ox: 0, oy: 0, // place on the path, and pushed off it by a jump
         hop: null, wait: 0, scared: 0, face: '', phase: Math.random() * 10
       };
       this.place(p);
-      if (this.blocked(p.x, p.y)) continue;
+      if (this.blocked(p, p.x, p.y)) continue;
       this.list.push(p);
       return true;
     }
     return false;
   }
 
-  blocked(x, y) {
-    const t = this.world.terrainAt(x, y);
+  /** Can this person not get to (x, y) from where they are? */
+  blocked(p, x, y) {
+    const { world } = this;
+    const t = world.terrainOn(world.levelAfter(p.level, p.x, p.y, x, y), x, y);
     return t === TERRAIN.BLOCKED || t === TERRAIN.WATER;
+  }
+
+  /** How far this person can go aside in direction (nx, ny), up to far metres */
+  room(p, nx, ny, far) {
+    let d = 0;
+    while (d < far && !this.blocked(p, p.x + nx * Math.min(far, d + 0.25), p.y + ny * Math.min(far, d + 0.25))) d += 0.25;
+    return Math.min(d, far);
   }
 
   /** Position on the path from edge, direction, lane and distance travelled */
@@ -122,6 +131,7 @@ export class People {
     const q = this.map.travelPoint(p.edge, p.fwd, p.s);
     // lane is measured to the right of the edge's own direction; travelPoint's direction follows travel
     const k = p.fwd ? p.lane : -p.lane;
+    p.level = p.edge.road.level;
     p.lx = q.x - q.dy * k;
     p.ly = q.y + q.dx * k;
     p.x = p.lx + p.ox;
@@ -169,21 +179,20 @@ export class People {
     const side = (p.x - x) * nx + (p.y - y) * ny;
     let sign = side >= 0 ? 1 : -1;
     let dist = Math.max(1.2, clear - Math.abs(side));
-    let tx = p.x + nx * sign * dist;
-    let ty = p.y + ny * sign * dist;
-    if (this.blocked(tx, ty)) {
+    const here = this.room(p, nx * sign, ny * sign, dist);
+    if (here < dist) {
       // The other way, right across the vehicle's path
       const other = clear + Math.abs(side);
-      const ox = p.x - nx * sign * other;
-      const oy = p.y - ny * sign * other;
-      if (!this.blocked(ox, oy)) {
+      const there = this.room(p, -nx * sign, -ny * sign, other);
+      // No room on either side, as on a narrow bridge: against the railing where there is most
+      if (there === other || there - Math.abs(side) > here + Math.abs(side)) {
         sign = -sign;
-        dist = other;
-        tx = ox;
-        ty = oy;
+        dist = there;
+      } else {
+        dist = here;
       }
     }
-    p.hop = { t: 0, fromX: p.ox, fromY: p.oy, toX: p.ox + (tx - p.x), toY: p.oy + (ty - p.y) };
+    p.hop = { t: 0, fromX: p.ox, fromY: p.oy, toX: p.ox + nx * sign * dist, toY: p.oy + ny * sign * dist };
     p.scared = 1.4;
     p.face = pick(SCARED);
     p.wait = HOP_TIME + 0.6;
@@ -215,7 +224,9 @@ export class People {
     const side = -rx * uy + ry * ux;
     if (Math.abs(along) > m.length / 2 + 0.4 || Math.abs(side) > m.halfWidth + 0.4) return;
     const sign = side >= 0 ? 1 : -1;
-    const shift = m.halfWidth + 0.6 - Math.abs(side);
+    // (On a bridge no further than the railing)
+    const far = m.halfWidth + 0.6 - Math.abs(side);
+    const shift = p.level > 0 ? this.room(p, -uy * sign, ux * sign, far) : far;
     p.ox += -uy * sign * shift;
     p.oy += ux * sign * shift;
     p.x = p.lx + p.ox;
@@ -236,7 +247,7 @@ export class People {
       const rx = p.x - v.x;
       const ry = p.y - v.y;
       const along = rx * c + ry * s;
-      if (along < 0 || along > 18 || Math.abs(-rx * s + ry * c) > 3.5) continue;
+      if (along < 0 || along > 18 || Math.abs(-rx * s + ry * c) > 3.5 || !this.world.meets(v, p)) continue;
       this.jump(p, v.x, v.y, c, s, v.spec.width / 2 + MARGIN + 0.8);
     }
   }
@@ -245,7 +256,7 @@ export class People {
   greet(v) {
     let n = 0;
     for (const p of this.list) {
-      if (p.hop || Math.hypot(p.x - v.x, p.y - v.y) > 9) continue;
+      if (p.hop || Math.hypot(p.x - v.x, p.y - v.y) > 9 || !this.world.meets(v, p)) continue;
       p.wait = 1.5;
       p.scared = 1.6;
       p.face = pick(GREETING);
@@ -275,7 +286,7 @@ export class People {
         near = near || Math.hypot(m.x - p.x, m.y - p.y) < m.length / 2 + 6;
         if (p.hop) continue;
         const clear = this.danger(p, m);
-        if (clear) {
+        if (clear && this.world.meets(m, p)) {
           const v = Math.hypot(m.vx, m.vy);
           this.jump(p, m.x, m.y, m.vx / v, m.vy / v, clear);
         }
@@ -312,16 +323,16 @@ export class People {
       }
       this.place(p);
       for (const m of movers) {
-        if (Math.abs(m.x - p.x) < 9 && Math.abs(m.y - p.y) < 9) this.pushOut(p, m);
+        if (Math.abs(m.x - p.x) < 9 && Math.abs(m.y - p.y) < 9 && this.world.meets(m, p)) this.pushOut(p, m);
       }
     }
     if (this.list.some((p) => p.dead)) this.list = this.list.filter((p) => !p.dead);
   }
 
-  /** angle: how far the map is turned, to keep the surprised faces upright */
-  draw(ctx, view, time, angle) {
+  /** angle: how far the map is turned, to keep the surprised faces upright; shown: as in traffic.js */
+  draw(ctx, view, time, angle, shown = () => true) {
     for (const p of this.list) {
-      if (p.x < view.minX - 3 || p.x > view.maxX + 3 || p.y < view.minY - 3 || p.y > view.maxY + 3) continue;
+      if (p.x < view.minX - 3 || p.x > view.maxX + 3 || p.y < view.minY - 3 || p.y > view.maxY + 3 || !shown(p)) continue;
       const air = p.hop ? Math.sin(Math.min(1, p.hop.t) * Math.PI) : 0;
       ctx.save();
       ctx.translate(p.x, p.y);

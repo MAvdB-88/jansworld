@@ -6,6 +6,8 @@
 import { loadMap, F } from './map.js';
 import { MapRenderer, TERRAIN } from './render.js';
 import { MapTiles } from './tiles.js';
+import { Below } from './below.js';
+import { TooNarrow } from './tooNarrow.js';
 import { TrafficLights } from './lights.js';
 import { Traffic } from './traffic.js';
 import { Theft } from './theft.js';
@@ -136,6 +138,8 @@ const together = new Together({
 let map;
 let renderer;
 let tiles;
+let below;
+let tooNarrow;
 let lights;
 let traffic;
 let theft; // steals the Lamborghini when you leave it alone
@@ -273,7 +277,7 @@ const yourFirst = (v) => wordsFor(v).your.replace('j', 'J');
 
 /** The nearest spot on a street for this vehicle, and which way the street goes there */
 function streetSpot(x, y, vehicle, accept = () => true, reach = 250) {
-  const ok = (e) => (vehicle === 'car' ? e.road.carOK : e.road.bikeOK) && !['steps', 'footway', 'path', 'track'].includes(e.road.kind) && accept(e.road);
+  const ok = (e) => (vehicle === 'car' ? e.road.carOK : e.road.bikeOK) && !e.road.level && !['steps', 'footway', 'path', 'track'].includes(e.road.kind) && accept(e.road);
   const hit = map.nearestEdge(x, y, reach, ok);
   if (!hit) return { x, y, dx: 1, dy: 0, none: true };
   // Keep right, as in the Netherlands
@@ -759,7 +763,7 @@ const travel = () => {
 
 const STEP_IN = 3.2; // metres from the side of your vehicle
 
-const withinStep = (v) => Math.hypot(v.x - player.x, v.y - player.y) < STEP_IN + v.spec.length / 2;
+const withinStep = (v) => Math.hypot(v.x - player.x, v.y - player.y) < STEP_IN + v.spec.length / 2 && renderer.meets(player, v);
 
 /** Is your parked vehicle within reach? */
 const canStepIn = () => !!parked && (parked.inReach ? parked.inReach(player) : withinStep(parked));
@@ -809,6 +813,7 @@ function stepOut() {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const person = new Person(x, y, angle);
+  person.level = player.level;
   const beside = spec.width / 2 + 0.9;
   const ends = spec.length / 2 + 0.9;
   // The driver's side first
@@ -819,7 +824,7 @@ function stepOut() {
     toast(player.afloat ? '🌊 Vaar eerst naar de kant!<small>Dan kun je uitstappen.</small>' : '🚫 Hier is geen plek om uit te stappen!', 2);
     return;
   }
-  [person.x, person.y] = spot;
+  person.shift(renderer, spot[0] - x, spot[1] - y);
   person.angle = Math.atan2(person.y - y, person.x - x);
   parked = player;
   parked.speed = 0;
@@ -887,13 +892,13 @@ function updateTheft(dt) {
 
 /** Back in your own Lamborghini; what you came with goes to the garage */
 function takeBack() {
-  const { x, y, angle } = theft.takeBack(player);
+  const { x, y, level, angle } = theft.takeBack(player);
   const left = parked;
   parked = null;
   chooseRide(progress, LAMBORGHINI.id);
   tally.count('takenback');
   storeProgress();
-  takeOver(new Vehicle(LAMBORGHINI.type, x, y, angle));
+  takeOver(Object.assign(new Vehicle(LAMBORGHINI.type, x, y, angle), { level }));
   player.passenger = !!mission?.passenger;
   if (mission) $('mission-label').textContent = missionLabel(mission);
   sound.fanfare();
@@ -1463,7 +1468,7 @@ const parkedBody = (v) => ({ ...v.body(renderer), mass: 1e9, move: () => false, 
 
 /** Puts the player on the nearest road, for when you landed somewhere without a way out */
 function backToRoad() {
-  const hit = map.nearestEdge(player.x, player.y, 600, (e) => e.road.carOK);
+  const hit = map.nearestEdge(player.x, player.y, 600, (e) => e.road.carOK && !e.road.level);
   if (!hit) return;
   player = new Vehicle(player.type, hit.x, hit.y, Math.atan2(hit.dy, hit.dx));
   player.passenger = !!mission?.passenger;
@@ -1519,6 +1524,10 @@ function flightEvent(name) {
     case 'nospot':
       sound.beep();
       toast('🚫 Hier kan je maatje je niet neerzetten!<small>Zoek een plek op het land.</small>', 2);
+      break;
+    case 'nosky':
+      sound.beep();
+      toast('🚫 Hier kun je niet opstijgen!<small>Ga eerst onder het dak vandaan.</small>', 2);
       break;
     case 'noroom':
       sound.beep();
@@ -1901,8 +1910,7 @@ function rideTogether() {
   const x = player.x - Math.cos(player.angle) * 9;
   const y = player.y - Math.sin(player.angle) * 9;
   if (!player.blocked(renderer, x, y, player.angle)) {
-    player.x = x;
-    player.y = y;
+    player.shift(renderer, x - player.x, y - player.y);
     cam.x = x;
     cam.y = y;
   }
@@ -1981,8 +1989,7 @@ function startSprint(sp, withFriend = false, quiet = false) {
   }
   if (duo) {
     if (!together.isHost) {
-      player.x = rx;
-      player.y = ry;
+      player.shift(renderer, rx - player.x, ry - player.y);
       cam.x = rx;
       cam.y = ry;
     }
@@ -2036,7 +2043,7 @@ function updateSprint(dt) {
   if (leftTimer <= 0 && !leftBusy) {
     leftTimer = 1;
     leftBusy = true;
-    routes.request(player.x, player.y, target.x, target.y, sprint.vehicle).then((route) => {
+    routes.request(player.x, player.y, target.x, target.y, sprint.vehicle, player.level).then((route) => {
       leftBusy = false;
       if (route && sprint) playerLeft = route.length;
     });
@@ -2389,33 +2396,35 @@ const onStreet = () => player.z < 2 && !player.afloat && !player.spec.hovers;
 
 function playerObstacles() {
   const list = [];
-  if (onStreet()) list.push({ x: player.x, y: player.y, angle: player.angle, length: player.spec.length, halfWidth: player.spec.width / 2 + 0.3 });
-  for (const v of standing()) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
-  for (const u of police.units) list.push({ x: u.x, y: u.y, length: u.spec.length, halfWidth: u.spec.width / 2 });
-  if (mode === 'play') for (const v of together.onStreet) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
-  for (const v of duty?.vehicles || []) list.push({ x: v.x, y: v.y, angle: v.angle, length: v.spec.length, halfWidth: v.spec.width / 2 });
-  if (rival) list.push({ x: rival.v.x, y: rival.v.y, angle: rival.v.angle, length: rival.v.spec.length, halfWidth: rival.v.spec.width / 2 });
+  const add = ({ x, y, level, angle, spec }, room = 0) => list.push({ x, y, level, angle, length: spec.length, halfWidth: spec.width / 2 + room });
+  if (onStreet()) add(player, 0.3);
+  for (const v of standing()) add(v);
+  for (const u of police.units) add({ ...u, angle: undefined }); // cars wait for the police, whichever way they face
+  if (mode === 'play') for (const v of together.onStreet) add(v);
+  for (const v of duty?.vehicles || []) add(v);
+  if (rival) add(rival.v);
   return list;
 }
 
 /** Everything that drives, for the people to jump away from */
 function movers() {
   const list = [];
-  const add = (x, y, angle, speed, slideX, slideY, length, width) => list.push({
-    x, y, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
+  const add = ({ x, y, level }, angle, speed, slideX, slideY, length, width) => list.push({
+    x, y, level, vx: Math.cos(angle) * speed + slideX, vy: Math.sin(angle) * speed + slideY, length, halfWidth: width / 2
   });
-  for (const v of standing()) add(v.x, v.y, v.angle, 0, 0, 0, v.spec.length, v.spec.width);
-  if (onStreet() && !player.onFoot) add(player.x, player.y, player.angle, player.speed, player.slideX, player.slideY, player.spec.length, player.spec.width);
-  for (const u of police.units) add(u.x, u.y, u.angle, u.speed, u.slideX, u.slideY, u.spec.length, u.spec.width);
-  for (const v of duty?.vehicles || []) add(v.x, v.y, v.angle, v.speed, v.slideX, v.slideY, v.spec.length, v.spec.width);
-  if (rival) add(rival.v.x, rival.v.y, rival.v.angle, rival.v.speed, rival.v.slideX, rival.v.slideY, rival.v.spec.length, rival.v.spec.width);
-  for (const c of traffic.cars) add(c.x, c.y, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
+  const drives = (v) => add(v, v.angle, v.speed, v.slideX, v.slideY, v.spec.length, v.spec.width);
+  for (const v of standing()) add(v, v.angle, 0, 0, 0, v.spec.length, v.spec.width);
+  if (onStreet() && !player.onFoot) drives(player);
+  police.units.forEach(drives);
+  (duty?.vehicles || []).forEach(drives);
+  if (rival) drives(rival.v);
+  for (const c of traffic.cars) add(c, c.ba, c.speed, c.kvx, c.kvy, c.length, c.width);
   return list;
 }
 
 function collideWithTraffic(v) {
   for (const car of traffic.cars) {
-    if (Math.abs(car.x - v.x) > 11 || Math.abs(car.y - v.y) > 11) continue;
+    if (Math.abs(car.x - v.x) > 11 || Math.abs(car.y - v.y) > 11 || !renderer.meets(v, car)) continue;
     // The monster truck drives right over cars and vans (not buses); slowly, it pushes them aside
     if (v.spec.crushes && car.type !== 'bus' && Math.abs(v.speed) > 3) {
       if (touching(v.body(renderer), traffic.body(car)) && traffic.squash(car)) {
@@ -2480,16 +2489,16 @@ function update(dt) {
   // The other player does not see your traffic: it goes aside for them
   for (const v of together.onStreet) {
     for (const car of traffic.cars) {
-      if (Math.abs(car.x - v.x) > 12 || Math.abs(car.y - v.y) > 12) continue;
+      if (Math.abs(car.x - v.x) > 12 || Math.abs(car.y - v.y) > 12 || !renderer.meets(v, car)) continue;
       collide({ ...v.body(renderer), move: () => false, push: () => {} }, traffic.body(car));
     }
   }
-  for (const v of standing()) collide(player.body(renderer), parkedBody(v));
+  for (const v of standing()) if (renderer.meets(player, v)) collide(player.body(renderer), parkedBody(v));
   for (const yacht of [parked, anchored]) yacht?.settle?.(dt); // a soft hull wobbles on
   if (flyHome && !flyHome.update(dt)) flyHome = null;
   // The police weave through traffic (no collisions with computer cars), so a queue never stops them
   for (const u of onStreet() ? police.units : []) {
-    const hit = collide(player.body(renderer), u.body(renderer));
+    const hit = renderer.meets(player, u) && collide(player.body(renderer), u.body(renderer));
     if (hit && hit.impact > 2.5) sound.bump();
   }
   traffic.update(dt, player, playerObstacles());
@@ -2537,6 +2546,8 @@ function update(dt) {
   tellAboutWind(dt);
   updateGarage();
   if (!mission && !sprint && toastTimer <= 0) gamma.tell(player);
+  const narrow = onStreet() && tooNarrow.update(dt, player);
+  if (narrow) toast(`🚲 ${narrow.name} is te smal voor ${wordsFor(player).your}!<small>Met de fiets of te voet kun je er wel ${narrow.over}.</small>`, 3.5);
 
   const found = dragons.update(dt, player);
   if (found) {
@@ -2577,7 +2588,7 @@ function update(dt) {
       routeTimer = 2;
       routeBusy = true;
       const request = ++routeRequest;
-      routes.request(player.x, player.y, target.x, target.y, mission ? mission.vehicle : player.onFoot ? 'bike' : travel()).then((route) => {
+      routes.request(player.x, player.y, target.x, target.y, mission ? mission.vehicle : player.onFoot ? 'bike' : travel(), player.level).then((route) => {
         if (request !== routeRequest) return;
         routeBusy = false;
         if (route && mode === 'play') routeLine = route.points;
@@ -2842,7 +2853,26 @@ function draw(dt) {
   ctx.imageSmoothingEnabled = true;
   // Where the player will be in a few seconds, so the map there can be prepared in advance
   const ahead = { x: player.x + Math.cos(player.angle) * player.speed * 5, y: player.y + Math.sin(player.angle) * player.speed * 5 };
+  const playing = mode === 'play' || mode === 'paused';
+  const onStreet = flight.state === 'street';
+  /** Everyone in town for whom shown({ x, y, level }) is true (below.js); inside: in a tunnel, or under what is over the road */
+  const actors = (shown, inside) => {
+    if (inside && playing) drawRouteOnRoad(view);
+    lights.draw(ctx, map, view, shown);
+    people.draw(ctx, view, time, rotation.angle, shown);
+    traffic.draw(ctx, view, time, shown);
+    theft.draw(ctx, time, rotation.angle, shown);
+    dragons.draw(ctx, view, time, rotation.angle, shown);
+    if (rival && (playing || mode === 'done') && shown(rival.v)) rival.draw(ctx, time, rotation.angle);
+    police.draw(ctx, time, shown);
+    if (playing) together.draw(ctx, time, rotation.angle, flight, shown);
+    for (const v of [anchored, parked]) if (v && shown(v)) v.draw(ctx, time);
+    if (carShare.car && shown(carShare.car)) carShare.draw(ctx, time, rotation.angle);
+    duty?.drawCar?.(ctx, time, shown);
+  };
+  below.prepare(player, ahead);
   tiles.draw(ctx, view, ahead);
+  below.drawUnder(ctx, view, actors);
   trackOnMap.draw(ctx, view);
   lasers.drawTrees(ctx, view, time, rotation.angle);
   emblems.draw(ctx, view, time, dt, rotation.angle, player);
@@ -2851,29 +2881,20 @@ function draw(dt) {
   jetty.draw(ctx, view, time, rotation.angle, !sailing, !sailing && !mission && !sprint);
   if (sailing) drawWind(ctx, view, time, (x, y) => renderer.terrainAt(x, y) === TERRAIN.WATER);
   if (!mission && !sprint) garages.draw(ctx, view, time, rotation.angle);
-  const playing = mode === 'play' || mode === 'paused';
   if (playing) drawRouteOnRoad(view);
   drawTarget();
-  lights.draw(ctx, map, view);
   cameras.draw(ctx, view, rotation.angle);
   duty?.drawUnder(ctx, view, time, rotation.angle);
-  people.draw(ctx, view, time, rotation.angle);
-  traffic.draw(ctx, view, time);
-  theft.draw(ctx, time, rotation.angle);
-  dragons.draw(ctx, view, time, rotation.angle);
   treasure.draw(ctx, view, time, rotation.angle);
-  if (rival && (mode === 'play' || mode === 'paused' || mode === 'done')) rival.draw(ctx, time, rotation.angle);
-  police.draw(ctx, time);
-  if (playing) together.draw(ctx, time, rotation.angle, flight);
-  anchored?.draw(ctx, time);
-  parked?.draw(ctx, time);
-  carShare.draw(ctx, time, rotation.angle);
+  below.drawRest(ctx, view, dt, onStreet && !player.afloat && !sailing ? player : null, actors);
   flight.drawUnder(ctx);
   rockWaves.draw(ctx, rotation.angle);
   lasers.drawBeams(ctx);
   dragonFire.draw(ctx);
   bites.draw(ctx, time);
+  if (below.veiled) ctx.globalAlpha = 0.6;
   player.draw(ctx, time);
+  ctx.globalAlpha = 1;
   duty?.drawOver(ctx, player, time, rotation.angle);
   flyHome?.draw(ctx, time, flight.lift(flyHome.v.x, flyHome.v.y, flyHome.v.z));
   bites.drawDrivers(ctx, time, rotation.angle);
@@ -3129,10 +3150,8 @@ function takePlace(s, m) {
 function makeRoom() {
   if (!player.blocked(renderer, player.x, player.y, player.angle)) return;
   const out = player.findFree(renderer, player.x, player.y, player.angle, 4);
-  if (out) {
-    player.x += out.x;
-    player.y += out.y;
-  } else if (!player.onFoot && !player.afloat) backToRoad();
+  if (out) player.shift(renderer, out.x, out.y);
+  else if (!player.onFoot && !player.afloat) backToRoad();
 }
 
 /** In through the door again */
@@ -3151,9 +3170,10 @@ function goBackInside(name) {
 
 /** The sprint against the rival, who goes on from where they were too */
 function rejoinSprint(sp, s) {
-  const { x, y, angle, time: finished } = s.rival;
-  const points = map.route(x, y, target.x, target.y, sp.vehicle)?.points;
+  const { x, y, level = 0, angle, time: finished } = s.rival;
+  const points = map.route(x, y, target.x, target.y, sp.vehicle, level)?.points;
   rival = new Rival(map, renderer, lights, player.type, x, y, angle, points?.length >= 4 ? points : new Float32Array([x, y, target.x, target.y]), progress.rivalSkill);
+  rival.v.level = level;
   rivalTime = finished;
   rival.finished = finished !== null;
   ({ playerLeft, leading } = s.rival);
@@ -3189,6 +3209,8 @@ async function init() {
   police = new Police(map, renderer, routes);
   minimap = renderer.buildMinimap(MINI_SCALE);
   tiles = new MapTiles(renderer, MAP_URL, minimap, MINI_SCALE);
+  below = new Below(renderer, tiles);
+  tooNarrow = new TooNarrow(renderer);
   tally.watch(map.places);
   dragons = new Dragons(map, progress);
   treasure = new Treasure(map, progress, dragons.sprites);
@@ -3291,7 +3313,7 @@ async function init() {
 // For testing from the browser console
 window.goudaracer = {
   get state() {
-    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, traffic, theft, carShare, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, magic, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
+    return { mode, player, parked, anchored, flyHome, yachtInside, sailing, jetty, inside, buildings, athletics, quiz, drums, theatre, reading, cam, map, renderer, tiles, below, traffic, theft, carShare, rockWaves, lasers, dragonFire, bites, police, lights, cameras, rules, target, routeLine, routes, dragons, treasure, emblems, progress, tally, people, magic, sprint, rival, together, flight, buddy, navigating, gamma, garages, garage, garageHall, toGarage, shop, mission, duty, par, elapsed };
   }
 };
 

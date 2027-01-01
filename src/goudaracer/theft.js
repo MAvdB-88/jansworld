@@ -47,11 +47,11 @@ export class Theft {
     return this.wants(parked) && Math.hypot(parked.x - player.x, parked.y - player.y) > FAR;
   }
 
-  steal({ x, y, angle }) {
+  steal({ x, y, level, angle }) {
     this.reset();
     this.progress.stolen = true;
     this.news = true;
-    this.from = { x, y, angle };
+    this.from = { x, y, level, angle };
   }
 
   /** Keeps the thief driving around near you; abroad: whether the thief shows up at all on this ride */
@@ -76,7 +76,7 @@ export class Theft {
     this.wait = 0.3;
     const { from } = this;
     this.from = null;
-    this.car = (from && this.traffic.driveOff(TYPE, from.x, from.y, from.angle)) || this.traffic.trySpawn(player.x, player.y, 110, 220, TYPE) || null;
+    this.car = (from && this.traffic.driveOff(TYPE, from.x, from.y, from.angle, from.level)) || this.traffic.trySpawn(player.x, player.y, 110, 220, TYPE) || null;
   }
 
   distance(player) {
@@ -103,18 +103,18 @@ export class Theft {
 
   /** You take it back; returns where it stands. The thief runs for it, away from you */
   takeBack(player) {
-    const { x, y, angle } = this.car;
+    const { x, y, level, angle } = this.car;
     const away = Math.atan2(y - player.y, x - player.x);
     this.traffic.cars = this.traffic.cars.filter((c) => c !== this.car);
     this.reset();
     this.progress.stolen = false;
-    this.runner = { x: x + Math.cos(away) * 1.6, y: y + Math.sin(away) * 1.6, angle: away, t: 0 };
-    return { x, y, angle };
+    this.runner = { x: x + Math.cos(away) * 1.6, y: y + Math.sin(away) * 1.6, level, angle: away, t: 0 };
+    return { x, y, level, angle };
   }
 
-  /** The thief's face over the car, and the thief on foot. angle: how far the map is turned */
-  draw(ctx, time, angle) {
-    if (this.car) {
+  /** The thief's face over the car, and the thief on foot. angle: how far the map is turned; shown: as in traffic.js */
+  draw(ctx, time, angle, shown = () => true) {
+    if (this.car && shown(this.car)) {
       ctx.save();
       ctx.translate(this.car.x, this.car.y);
       ctx.rotate(-angle);
@@ -124,7 +124,7 @@ export class Theft {
       ctx.fillText('🕵️', 0, -3.4 - Math.abs(Math.sin(time * 4)) * 0.5);
       ctx.restore();
     }
-    if (this.runner) {
+    if (this.runner && shown(this.runner)) {
       const { x, y, angle: way, t } = this.runner;
       ctx.save();
       ctx.globalAlpha = Math.min(1, RUNNING - t);

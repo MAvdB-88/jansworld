@@ -55,7 +55,7 @@ export class SharkBites {
       const rx = car.x - truck.x;
       const ry = car.y - truck.y;
       const ahead = rx * c + ry * s;
-      if (ahead < 0 || ahead > nose + SEES + car.length || Math.abs(-rx * s + ry * c) > 6) continue;
+      if (ahead < 0 || ahead > nose + SEES + car.length || Math.abs(-rx * s + ry * c) > 6 || !this.traffic.world.meets(truck, car)) continue;
       // The part of the car that is closest to its mouth
       const mx = truck.x + c * (nose + 0.7);
       const my = truck.y + s * (nose + 0.7);

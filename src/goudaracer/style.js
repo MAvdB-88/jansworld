@@ -18,8 +18,7 @@ export const GROUND_COLOR = '#8fd15a';
 export const AREA_COLOR = {
   residential: '#9bd865', commercial: '#eadfca', industrial: '#ddd5c8', farmland: '#b6e36c', allotments: '#86cc56',
   cemetery: '#7fc65a', grass: '#8fd15a', wetland: '#79c78a', park: '#7ccc4f', wood: '#5cb54a', sports: '#c5dc8e',
-  pitch: '#62c64c', playground: '#f3d27a', terrace: '#cf8264', water: '#43a9f0', parking: '#a2abb6', plaza: '#f2e2bd', platform: '#d1cbc0',
-  bridge: '#b3aca3'
+  pitch: '#62c64c', playground: '#f3d27a', terrace: '#cf8264', water: '#43a9f0', parking: '#a2abb6', plaza: '#f2e2bd', platform: '#d1cbc0'
 };
 export const GREEN_AREAS = new Set(['residential', 'farmland', 'allotments', 'cemetery', 'grass', 'wetland', 'park', 'wood', 'sports', 'pitch']);
 

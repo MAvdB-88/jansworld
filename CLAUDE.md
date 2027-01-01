@@ -35,13 +35,25 @@ The site hosts more than one game, all under the path `/jansworld/` (Vite `base`
   emblem from `src/goudaracer/emblems.js`: a new kind needs a tag in the query of `fetch-osm.mjs`, a rule in
   `places.mjs` and a picture in `emblems.js`.
   Shapes that OpenStreetMap lacks (the Groenhovenbad's hall and slide) are in `corrections.mjs`, drawn by hand.
+  `structures.mjs` makes bridges and tunnels to measure for the game (where they start, how wide they are), and `tidy.mjs` takes
+  out what looks untidy (roads of less than a metre, hooks at junctions, roads that are there twice, thin bars on buildings).
+  Something wrong in the map? Improve these, so it is right in the whole town; never change `gouda-map.json` by hand.
   The house numbers for the drone buddy (`addresses.json`) are made by `node scripts/goudaracer/build-addresses.mjs`,
   after `build-map.mjs`; the game only loads them when the address screen opens.
   Route finding runs in a Web Worker (`src/goudaracer/routeWorker.js`): use `RouteService.request` for routes that
   are found again and again, so the game never stutters; `map.route` (main thread) only for one-off routes.
   The map pictures (tiles) are also painted in a Web Worker (`src/goudaracer/tileWorker.js`, managed by `tiles.js`):
-  `render.js`, `style.js`, `map.js`, `roadShape.js` and `oneway.js` run there too, so they may not use `document` or
-  `window` (make canvases with `createCanvas`).
+  `render.js`, `style.js`, `map.js`, `levels.js`, `oneway.js`, `structurePaint.js` and everything called `road*.js` run there
+  too, so they may not use `document` or `window` (make canvases with `createCanvas`).
+- GoudaRacer has three levels: in a tunnel (-1), on the ground (0) and on a bridge (1), see `src/goudaracer/levels.js`. You go from
+  one to another only at the ends of a bridge or tunnel. So everything on the street has a `level`: move it with `shift` (or
+  `renderer.levelAfter`), and ask `renderer.meets(a, b)` before one thing bumps into another, stops for it or catches it. What draws
+  things on the street gets `shown`, which tells whether you can see them there (`actors` in `main.js`, `below.js`).
+  A bridge, tunnel or gate is wide enough for every vehicle, or it is narrow (under 2.6 m) and only for whoever is narrower than
+  1.4 m; there is nothing in between, so nothing gets stuck halfway.
+- How GoudaRacer's roads look: `roadShape.js` (from one width to another), `roadLook.js` (the outlines: ends, corners, junctions),
+  `roadGaps.js` (paves the slivers of ground between roads), `roadPaint.js` (surface and markings) and `structurePaint.js`
+  (bridges, railings, tunnels). They are rules for the whole town: after a change, look at many junctions, not only at one.
 - GoudaRacer's "Samen racen" (two players join with a 4-digit code) uses race rooms: a Durable Object in the
   Worker `workers/goudaracer-race/`, reached through `functions/jansworld/api/goudaracer/race/` and the
   binding `RACE_ROOMS`, which is set on the Pages project (production and preview) in Cloudflare, not in

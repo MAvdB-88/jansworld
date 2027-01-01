@@ -395,13 +395,17 @@ export class Together {
       let v = old?.v;
       if (v?.type !== pose.vehicle || Math.hypot(v.x - pose.x, v.y - pose.y) > 8) {
         v = new Vehicle(pose.vehicle, pose.x, pose.y, pose.angle);
+        v.level = world.levelAt(v.x, v.y);
       } else {
         const k = 1 - Math.exp(-12 * dt);
+        const { x, y } = v;
         v.x += Math.cos(pose.angle) * pose.speed * dt;
         v.y += Math.sin(pose.angle) * pose.speed * dt;
         v.x += (pose.x - v.x) * k;
         v.y += (pose.y - v.y) * k;
         v.angle = wrapAngle(v.angle + wrapAngle(pose.angle - v.angle) * k);
+        // Onto a bridge or into a tunnel as they go (nobody sends their level); down from the air on what is on top
+        v.level = world.settleLevel(v.z > 0 ? world.levelAt(v.x, v.y) : world.levelAfter(v.level, x, y, v.x, v.y, !v.broad), v.x, v.y, v.spec.floats || v.type === 'lelievlet', !v.broad);
       }
       v.speed = pose.speed;
       v.z = pose.z;
@@ -422,7 +426,7 @@ export class Together {
     let impact = 0;
     for (const { v } of this.shown.values()) {
       if (player.z >= 2 || v.z >= 2 || !!player.afloat !== v.afloat) continue;
-      if (Math.abs(v.x - player.x) > 12 || Math.abs(v.y - player.y) > 12) continue;
+      if (Math.abs(v.x - player.x) > 12 || Math.abs(v.y - player.y) > 12 || !world.meets(player, v)) continue;
       const knock = (push) => (dvx, dvy, spin) => {
         if (this.hitPause > 0) return;
         const k = Math.min(1, MAX_KNOCK / (Math.hypot(dvx, dvy) || 1));
@@ -440,13 +444,13 @@ export class Together {
     return impact;
   }
 
-  /** The other players' bikes and cars with their names; ctx is in world metres, flight knows the roofs */
-  draw(ctx, time, viewAngle, flight) {
+  /** The other players' bikes and cars with their names; ctx is in world metres, flight knows the roofs; now: as shown in traffic.js */
+  draw(ctx, time, viewAngle, flight, now = () => true) {
     const client = this.client;
     if (!client) return;
     for (const p of client.others) {
       const shown = this.shown.get(p.id);
-      if (!shown) continue;
+      if (!shown || !now(shown.v)) continue;
       const { x, y, angle } = shown.v;
       const pose = { ...shown.pose, x, y, angle };
       // In the air: flying, or lifted by a drone. A monster truck's wings spread as it climbs above the roofs

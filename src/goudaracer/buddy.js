@@ -39,7 +39,7 @@ function reachableEdges(map, vehicle) {
   const nodes = new Set([edge.a, edge.b]);
   for (const node of nodes) { // the set grows while going through it
     for (const next of map.adj.get(node)) {
-      if (!map.canTravel(next.edge, next.fwd, vehicle)) continue;
+      if (next.edge.leaves || !map.canTravel(next.edge, next.fwd, vehicle)) continue;
       edges.add(next.edge);
       nodes.add(next.fwd ? next.edge.b : next.edge.a);
     }
@@ -184,7 +184,7 @@ export class Buddy {
       this.routeTimer = REROUTE;
       this.routeBusy = true;
       const request = ++this.request;
-      this.routes.request(player.x, player.y, this.goal.x, this.goal.y, player.isBike || player.onFoot ? 'bike' : 'car').then((route) => {
+      this.routes.request(player.x, player.y, this.goal.x, this.goal.y, player.isBike || player.onFoot ? 'bike' : 'car', player.level).then((route) => {
         if (request !== this.request) return;
         this.routeBusy = false;
         this.path = route && route.points.length >= 4 ? new Path(route.points) : null;

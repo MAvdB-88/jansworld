@@ -53,32 +53,35 @@ export class CarShare {
     this.nothingAt = this.car ? null : { x: player.x, y: player.y };
   }
 
-  /** The nearest place to park on foot: found by walking in all directions, so never across a canal */
-  findSpot({ x, y }) {
-    const open = (px, py) => {
-      const t = this.world.terrainAt(px, py);
+  /** The nearest place to park on foot: found by walking in all directions, so never across a canal or off a bridge */
+  findSpot({ x, y, level: start = 0 }) {
+    const { world } = this;
+    const open = (level, px, py) => {
+      const t = world.terrainOn(level, px, py);
       return t !== TERRAIN.BLOCKED && t !== TERRAIN.WATER;
     };
-    const seen = new Set(['0,0']);
-    let ring = [[0, 0]];
+    const seen = new Set([`0,0,${start}`]);
+    let ring = [[0, 0, start]];
     let field = null; // for when there is no street
     for (let walked = 0; walked <= MAX_WALK && ring.length; walked += STEP) {
       const next = [];
-      for (const [i, j] of ring) {
+      for (const [i, j, level] of ring) {
         const cx = x + i * STEP;
         const cy = y + j * STEP;
         // One in three points is close enough together to look for a street
-        if ((i + j * 2) % 3 === 0 && Math.hypot(cx - x, cy - y) >= NEAR) {
+        if (!level && (i + j * 2) % 3 === 0 && Math.hypot(cx - x, cy - y) >= NEAR) {
           const car = this.parkAt(cx, cy);
           if (car && distance(car, { x, y }) >= NEAR) return car;
           field ||= this.standAt(cx, cy);
         }
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const key = `${i + di},${j + dj}`;
+          const [tx, ty] = [cx + di * STEP, cy + dj * STEP];
+          const to = world.levelAfter(level, cx, cy, tx, ty);
+          const key = `${i + di},${j + dj},${to}`;
           if (seen.has(key)) continue;
-          if (!open(cx + (di * STEP) / 2, cy + (dj * STEP) / 2) || !open(cx + di * STEP, cy + dj * STEP)) continue;
+          if (!open(level, (cx + tx) / 2, (cy + ty) / 2) || !open(to, tx, ty)) continue;
           seen.add(key);
-          next.push([i + di, j + dj]);
+          next.push([i + di, j + dj, to]);
         }
       }
       ring = next;
@@ -91,7 +94,7 @@ export class CarShare {
     const car = new Vehicle(TYPE, x, y, 0);
     for (let k = 0; k < 4; k++) {
       const angle = (k * Math.PI) / 4;
-      if (car.blocked(this.world, x, y, angle)) continue;
+      if (car.blocked(this.world, x, y, angle) || this.world.isUnder(0, x, y)) continue;
       if (this.map.edgesAt(x, y).some((e) => e.road.carOK)) return null;
       return Object.assign(car, { angle, empty: true });
     }
@@ -101,7 +104,7 @@ export class CarShare {
   /** A car along the street at this point, or null: beside the road if there is room, else at its edge */
   parkAt(x, y) {
     const { map, world } = this;
-    const hit = map.nearestEdge(x, y, 7, ({ road }) => road.carOK && !(road.flags & F.BRIDGE) && !NO_PARKING.includes(road.kind));
+    const hit = map.nearestEdge(x, y, 7, ({ road }) => road.carOK && !road.level && !(road.flags & F.PASSAGE) && !NO_PARKING.includes(road.kind));
     if (!hit) return null;
     const { road } = hit.edge;
     const { dx, dy } = hit;
@@ -112,7 +115,7 @@ export class CarShare {
     for (const out of [1.1, -0.9]) {
       const off = side * (road.width / 2 + out);
       const car = new Vehicle(TYPE, hit.x - dy * off, hit.y + dx * off, angle);
-      if (car.blocked(world, car.x, car.y, angle)) continue;
+      if (car.blocked(world, car.x, car.y, angle) || world.isUnder(0, car.x, car.y)) continue;
       if (this.traffic.cars.some((c) => distance(c, car) < 7)) continue;
       // Not on another street, such as at a junction
       const onOther = [-2.5, 0, 2.5].some((u) => map.edgesAt(car.x + dx * u, car.y + dy * u)

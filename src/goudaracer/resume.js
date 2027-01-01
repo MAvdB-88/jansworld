@@ -60,19 +60,20 @@ const isPose = (p) => !!p && !!SPECS[p.type] && [p.x, p.y, p.angle].every(Number
 /** A vehicle, or you on foot, as plain data */
 export function pose(v) {
   if (!v) return null;
-  const { type, x, y, angle, afloat, robot, jetski, helicopter } = v;
-  return { type, x, y, angle, afloat, robot, jetski, helicopter };
+  const { type, x, y, level, angle, afloat, robot, jetski, helicopter } = v;
+  return { type, x, y, level, angle, afloat, robot, jetski, helicopter };
 }
 
 /** ... and back; world: the MapRenderer; yacht: the one that a jet ski belongs to */
 export function revive(p, world, yacht = null) {
   if (!isPose(p)) return null;
   const { type, x, y, angle } = p;
-  if (type === 'walker') return new Person(x, y, angle);
+  const level = p.level || 0;
+  if (type === 'walker') return Object.assign(new Person(x, y, angle), { level });
   if (type === 'yacht') return Object.assign(new Yacht(world, x, y, angle), { jetski: p.jetski !== false, helicopter: p.helicopter !== false });
   if (type === 'lelievlet') return new Lelievlet(x, y, angle);
   // These two are nothing without the yacht that waits for them
   if (type === 'jetski') return yacht && new JetSki(x, y, angle, yacht);
   if (type === 'helicopter') return yacht && Object.assign(new Helicopter(x, y, angle), { z: 22 });
-  return Object.assign(new Vehicle(type, x, y, angle), { afloat: !!p.afloat, robot: !!p.robot, morph: p.robot ? 1 : 0 });
+  return Object.assign(new Vehicle(type, x, y, angle), { level, afloat: !!p.afloat, robot: !!p.robot, morph: p.robot ? 1 : 0 });
 }

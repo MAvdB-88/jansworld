@@ -12,6 +12,7 @@ import { Vehicle, wrapAngle } from './vehicle.js';
 
 export const RIVAL_NAME = 'Sem';
 const RIVAL_COLOR = '#18a558';
+const HOPS = [12, 18, 26, 36, 48, 64]; // metres along the route, to the first place that is free
 const SKILL_MIN = 0.82;
 const SKILL_MAX = 1.18;
 export const SKILL_START = 0.92; // a little easy at first
@@ -116,6 +117,7 @@ export class Rival {
     this.v = new Vehicle(type, x, y, angle);
     this.path = new Path(points);
     this.progress = this.path.project(x, y, 0);
+    this.known = null; // { s, level }: how far along the route the level of the route is known
     this.skill = skill || SKILL_START;
     this.mood = 0.97 + Math.random() * 0.06; // a little different every race
     this.factor = this.skill * this.mood;
@@ -157,7 +159,7 @@ export class Rival {
       const d = (stop.x - v.x) * stop.dx + (stop.y - v.y) * stop.dy;
       if (d < 0.5 || d > 38) continue;
       const side = -(v.x - stop.x) * stop.dy + (v.y - stop.y) * stop.dx;
-      if (side < stop.from - 1 || side > stop.to + 1) continue;
+      if (side < stop.from - 1 || side > stop.to + 1 || !this.world.meets(v, stop)) continue;
       const state = this.lights.state(stop);
       if (state === 'red' || (state === 'yellow' && d > Math.abs(v.speed) * 1.2)) {
         limit = Math.min(limit, Math.sqrt(2 * 5 * Math.max(0, d - 2.5)));
@@ -170,8 +172,27 @@ export class Rival {
   roadLimit() {
     if (this.v.isBike) return Infinity;
     let limit = 0;
-    for (const e of this.map.edgesAt(this.v.x, this.v.y)) if (e.road.carOK) limit = Math.max(limit, e.road.limit);
+    for (const e of this.map.edgesAt(this.v.x, this.v.y, this.v.level)) if (e.road.carOK) limit = Math.max(limit, e.road.limit);
     return limit ? (limit + 5) / 3.6 : Infinity;
+  }
+
+  /** Where Sem is along the route, and on which level the route is there (on a bridge or in a tunnel) */
+  follow() {
+    const { v } = this;
+    this.progress = this.path.project(v.x, v.y, this.progress);
+    this.known = this.walk(this.known || { s: this.progress, level: v.level }, this.progress);
+  }
+
+  /** From a known point on the route on to distance `to` */
+  walk({ s, level }, to) {
+    let p = this.path.at(s);
+    while (s < to) {
+      s = Math.min(to, s + 1);
+      const q = this.path.at(s);
+      level = this.world.levelAfter(level, p.x, p.y, q.x, q.y, !this.v.broad);
+      p = q;
+    }
+    return { s, level };
   }
 
   /**
@@ -185,7 +206,7 @@ export class Rival {
       v.update(dt, { brake: true }, this.world);
       return;
     }
-    this.progress = this.path.project(v.x, v.y, this.progress);
+    this.follow();
     if (this.remaining < 6) {
       this.finished = true;
       return;
@@ -208,7 +229,7 @@ export class Rival {
       const along = rx * c + ry * s;
       const side = -rx * s + ry * c;
       const room = (v.spec.width + other.spec.width) / 2 + 0.8;
-      if (along > 0 && along < 12 && Math.abs(side) < room) {
+      if (along > 0 && along < 12 && Math.abs(side) < room && this.world.meets(v, other)) {
         // Aim beside the player, on the side Sem is already on
         const dir = side > 0 ? -1 : 1;
         aim.x = other.x - s * dir * room * 1.3 + c * 3;
@@ -238,7 +259,7 @@ export class Rival {
       const moved = this.progress - this.checkProgress;
       if (moved < 3 && speed > 1) {
         this.unstuckTries++;
-        if (this.unstuckTries >= 3) this.skipAhead(12);
+        if (this.unstuckTries >= 3) this.skipAhead();
         else this.backUp = 1;
       } else {
         this.unstuckTries = 0;
@@ -248,18 +269,20 @@ export class Rival {
     }
   }
 
-  skipAhead(d) {
-    const v = this.v;
-    const s = this.progress + d;
-    const p = this.path.at(s);
-    const a = this.path.heading(s);
-    if (v.blocked(this.world, p.x, p.y, a)) return;
-    v.x = p.x;
-    v.y = p.y;
-    v.angle = a;
-    v.speed = 2;
-    this.progress = s;
-    this.unstuckTries = 0;
+  /** On to the first free place further along the route */
+  skipAhead() {
+    const { v, path } = this;
+    for (const d of HOPS) {
+      const there = this.walk(this.known, Math.min(path.length, this.progress + d));
+      const { x, y } = path.at(there.s);
+      const angle = path.heading(there.s);
+      if (v.blocked(this.world, x, y, angle, there.level)) continue;
+      Object.assign(v, { x, y, angle, level: there.level, speed: 2 });
+      this.known = there;
+      this.progress = there.s;
+      this.unstuckTries = 0;
+      return;
+    }
   }
 
   /** angle: how far the map is turned, to keep the name tag upright */

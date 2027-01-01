@@ -4,6 +4,7 @@
  */
 
 import { TERRAIN } from './render.js';
+import { SLIM_VEHICLE } from './levels.js';
 import { circleRow } from './crash.js';
 import { drawWings } from './wings.js';
 import { drawWaterBus } from './waterbus.js';
@@ -72,6 +73,14 @@ const SLIDE_GRIP = 9;
 const SPIN_DAMP = 4;
 /** Only part of a crash's spin reaches a vehicle someone steers, so you keep control */
 const SPIN_SHARE = 0.4;
+/** On and near bridges and tunnels a big vehicle may stick out over the railing, all but its middle (m): no truck gets stuck there */
+const CORE = 4.2;
+const TIGHT_CORE = 1.2; // on a narrow one, which often starts right after a sharp bend
+const coreWidth = (width) => Math.min(width * 0.9, 0.5 + 0.45 * width);
+const ASIDE = [0.12, 0.24, 0.36, 0.48, 0.6]; // metres that the railing pushes one aside in a bend
+const HELD = 1; // seconds of trying to go forwards and backwards in one place, after which you are let through
+const HELD_LONG = 3; // seconds of only one of those, after which your sides are
+const CAUGHT = 4; // metres: running into things both ways, again and again without getting further than this, counts too
 
 export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -87,12 +96,17 @@ export class Vehicle {
     this.bumped = 0; // seconds since the last bump into something
     this.pressing = 0; // seconds spent pushing against something without getting anywhere
     this.backUp = 0; // seconds left of backing up on its own, to get away from a wall
+    this.goOn = 0; // ... and of driving on, when it cannot go further back
     this.slideX = 0; // sideways speed from being knocked in a crash (m/s)
     this.slideY = 0;
     this.spin = 0; // turning speed from a crash (rad/s)
     this.lean = 0; // motorbike: leaning into a bend, -1 (left) to 1 (right)
     this.bounce = 0; // monster truck: bouncing up after driving over a car (seconds left)
     this.z = 0; // height above the street in metres (flight.js)
+    this.level = 0; // in a tunnel (-1), on the ground (0) or on a bridge (1): levels.js
+    this.held = { x, y, front: 0, back: 0 }; // seconds of trying to get away from this place
+    this.caught = { x, y, front: 0, back: 0 }; // seconds of running into things around this place
+    this.squeezing = 0; // ... which did not work: 1: its sides now go through things, 2: its front and back too
     this.afloat = false; // water bus: on the water
     this.under = false; // ... and under a bridge there
     this.empty = false; // parked: nobody on the bike (main.js)
@@ -113,8 +127,7 @@ export class Vehicle {
       vy: Math.sin(this.angle) * this.speed + this.slideY,
       move: (dx, dy) => {
         if (this.blocked(world, this.x + dx, this.y + dy, this.angle)) return false;
-        this.x += dx;
-        this.y += dy;
+        this.shift(world, dx, dy);
         return true;
       },
       push: (dvx, dvy, spin) => this.knock(dvx, dvy, spin)
@@ -142,8 +155,7 @@ export class Vehicle {
         this.slideX = 0;
         this.slideY = 0;
       } else {
-        this.x += dx;
-        this.y += dy;
+        this.shift(world, dx, dy);
         const k = Math.max(0, v - SLIDE_GRIP * dt) / v;
         this.slideX *= k;
         this.slideY *= k;
@@ -185,34 +197,85 @@ export class Vehicle {
   }
 
   /** Points around the outline, used for collision tests */
-  outline(x, y, a) {
-    const { length, width } = this.spec;
+  outline(x, y, a, length = this.spec.length * 0.95, width = this.spec.width * 0.9) {
     const c = Math.cos(a);
     const s = Math.sin(a);
     const pts = [];
     for (const [u, v] of [[0.5, 0], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, -0.5], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
-      const lu = u * length * 0.95;
-      const lv = v * width * 0.9;
+      const lu = u * length;
+      const lv = v * width;
       pts.push(x + c * lu - s * lv, y + s * lu + c * lv);
     }
     return pts;
   }
 
-  blocked(world, x, y, a) {
-    const pts = this.outline(x, y, a);
-    for (let i = 0; i < pts.length; i += 2) {
-      const t = world.terrainAt(pts[i], pts[i + 1]);
-      if (t === TERRAIN.WATER && !this.spec.floats) return true;
-      if (t === TERRAIN.BLOCKED && !(this.afloat && world.bridgeAt?.(pts[i], pts[i + 1]))) return true;
-    }
-    return false;
+  /** Is it too wide for a footbridge? */
+  get broad() {
+    return this.spec.width >= SLIM_VEHICLE;
   }
 
-  /** Water bus: on the water, and still on it when passing under a bridge */
+  /** Is something in the way there? on: the level it is on there, when it does not go there from here */
+  blocked(world, x, y, a, on = null) {
+    const pts = this.outline(x, y, a);
+    if (!world.levelAfter) {
+      // On a roof or in the air (flight.js)
+      for (let i = 0; i < pts.length; i += 2) if (!this.canBeOn(world.terrainAt(pts[i], pts[i + 1]))) return true;
+      return false;
+    }
+    // Every point is on the level where you get when you go there from here
+    const near = Math.abs(x - this.x) < 5 && Math.abs(y - this.y) < 5;
+    const level = on ?? (near ? world.levelAfter(this.level, this.x, this.y, x, y, !this.broad) : world.levelAt(x, y));
+    const hit = this.hits(world, level, x, y, pts);
+    if (!hit || !(this.squeezing || (hit === 'railing' && this.broad))) return !!hit;
+    const most = this.squeezing > 1 ? TIGHT_CORE : hit === 'wall' ? Infinity : world.isTight(x, y) ? TIGHT_CORE : CORE;
+    const core = Math.min(most, this.spec.length * 0.95);
+    return !!this.hits(world, level, x, y, this.outline(x, y, a, core, coreWidth(this.spec.width)));
+  }
+
+  canBeOn(terrain) {
+    return terrain !== TERRAIN.BLOCKED && (terrain !== TERRAIN.WATER || !!this.spec.floats);
+  }
+
+  /** What these points run into: 'wall', 'railing' (of a bridge or tunnel, or the water beside it) or null */
+  hits(world, level, x, y, pts) {
+    let hit = null;
+    for (let i = 0; i < pts.length; i += 2) {
+      const l = world.levelAfter(level, x, y, pts[i], pts[i + 1], !this.broad);
+      if (this.canBeOn(world.terrainOn(l, pts[i], pts[i + 1], !this.broad))) continue;
+      if (!world.isRailing(l, pts[i], pts[i + 1], x, y)) return 'wall';
+      hit = 'railing';
+    }
+    return hit;
+  }
+
+  /** Nobody stays stuck between things: after trying for a while it goes through them with all but its middle, until it is free again */
+  checkHeld(dt, wantSpeed, world) {
+    const { held, caught } = this;
+    if (Math.hypot(this.x - held.x, this.y - held.y) > 1) {
+      this.held = { x: this.x, y: this.y, front: 0, back: 0 };
+      const before = this.squeezing;
+      this.squeezing = 0;
+      if (before && this.blocked(world, this.x, this.y, this.angle)) this.squeezing = before;
+    } else if (wantSpeed > 0) held.front += dt;
+    else if (wantSpeed < 0) held.back += dt;
+    if (held.front > HELD && held.back > HELD) this.squeezing = 2;
+    else if (held.front > HELD_LONG || held.back > HELD_LONG) this.squeezing ||= 1;
+    if (Math.hypot(this.x - caught.x, this.y - caught.y) > CAUGHT) this.caught = { x: this.x, y: this.y, front: 0, back: 0 };
+    else if (caught.front > HELD && caught.back > HELD) this.squeezing = 2;
+  }
+
+  /** Moves by (dx, dy), onto a bridge or into a tunnel when it starts there */
+  shift(world, dx, dy) {
+    if (world.levelAfter) this.level = world.levelAfter(this.level, this.x, this.y, this.x + dx, this.y + dy, !this.broad);
+    this.x += dx;
+    this.y += dy;
+  }
+
+  /** Water bus: on the water; under: under a bridge there */
   sail(world) {
-    const wet = world.terrainAt(this.x, this.y) === TERRAIN.WATER;
-    this.under = !wet && this.afloat && !!world.bridgeAt?.(this.x, this.y);
-    this.afloat = wet || this.under;
+    if (!world.terrainOn) return;
+    this.afloat = this.level === 0 && world.terrainOn(0, this.x, this.y) === TERRAIN.WATER;
+    this.under = this.afloat && world.isUnder(0, this.x, this.y);
   }
 
   /** Smallest nudge (up to maxDist metres) that puts the vehicle at angle a somewhere free, or null */
@@ -238,8 +301,7 @@ export class Vehicle {
     }
     const nudge = this.findFree(world, this.x, this.y, a, 0.36);
     if (nudge) {
-      this.x += nudge.x;
-      this.y += nudge.y;
+      this.shift(world, nudge.x, nudge.y);
       this.angle = a;
     }
   }
@@ -251,8 +313,7 @@ export class Vehicle {
   tryMove(world, dx, dy, dt) {
     const len = Math.hypot(dx, dy);
     if (!this.blocked(world, this.x + dx, this.y + dy, this.angle)) {
-      this.x += dx;
-      this.y += dy;
+      this.shift(world, dx, dy);
       return 'free';
     }
     if (len < 1e-4) return false;
@@ -266,14 +327,25 @@ export class Vehicle {
         const mx = Math.cos(dir + off) * step;
         const my = Math.sin(dir + off) * step;
         if (this.blocked(world, this.x + mx, this.y + my, this.angle)) continue;
-        this.x += mx;
-        this.y += my;
+        this.shift(world, mx, my);
         // Slow down the more head-on the hit, and swing round to run along the wall
         this.speed *= 1 - Math.min(0.9, (deg / 90) * 3 * dt);
         // (backwards too: the heading turns by the same angle as the direction of travel)
         const swing = off * Math.min(1, 4 * dt);
         if (!this.blocked(world, this.x, this.y, this.angle + swing)) this.angle = wrapAngle(this.angle + swing);
         return 'slid';
+      }
+    }
+    // In a bend of a narrow bridge the railing pushes a big vehicle aside
+    if (this.broad && world.isTight?.(this.x, this.y)) {
+      for (const aside of ASIDE) {
+        for (const side of [first, -first]) {
+          const mx = dx - (side * aside * dy) / len;
+          const my = dy + (side * aside * dx) / len;
+          if (this.blocked(world, this.x + mx, this.y + my, this.angle)) continue;
+          this.shift(world, mx, my);
+          return 'slid';
+        }
       }
     }
     return false;
@@ -289,10 +361,12 @@ export class Vehicle {
     this.bumped += dt;
     if (this.bounce > 0) this.bounce = Math.max(0, this.bounce - dt);
     if (this.slideX || this.slideY || this.spin) this.settleKnock(dt, world);
+    if (world.settleLevel) this.level = world.settleLevel(this.level, this.x, this.y, spec.floats || this.afloat, !this.broad);
     if (spec.floats) this.sail(world);
-    const onRoad = world.terrainAt(this.x, this.y) === TERRAIN.ROAD;
+    const onRoad = (world.terrainOn ? world.terrainOn(this.level, this.x, this.y) : world.terrainAt(this.x, this.y)) === TERRAIN.ROAD;
     const top = spec.maxSpeed * (this.afloat ? spec.water : onRoad ? 1 : spec.offroad) * (ctrl.speedFactor ?? 1);
     if (this.backUp > 0) this.backUp -= dt;
+    if (this.goOn > 0) this.goOn -= dt;
 
     let steer = 0;
     let wantSpeed = 0;
@@ -317,7 +391,11 @@ export class Vehicle {
         if (!this.reversing && Math.abs(diff) > 2.1 && this.speed < 1) this.reversing = true;
         if (this.reversing && Math.abs(diff) < 1.3) this.reversing = false;
       }
-      if (this.reversing) {
+      if (this.reversing && this.goOn > 0) {
+        // Something is in the way behind it: turn round with a few turns forwards and backwards
+        steer = Math.sign(diff);
+        wantSpeed = spec.reverse * Math.max(0.6, ctrl.throttle);
+      } else if (this.reversing) {
         steer = -Math.sign(diff);
         wantSpeed = -spec.reverse * ctrl.throttle;
       } else {
@@ -331,6 +409,7 @@ export class Vehicle {
       else if (ctrl.back) wantSpeed = this.speed > 0.5 ? 0 : -spec.reverse;
       else wantSpeed = null; // coast
     }
+    this.checkHeld(dt, wantSpeed, world);
 
     // Speed
     if (ctrl.brake || (wantSpeed === 0 && ctrl.back)) {
@@ -354,13 +433,11 @@ export class Vehicle {
       // Somehow inside a wall (it should not happen, but never leave anyone stuck): get out the shortest way
       const out = this.findFree(world, this.x, this.y, this.angle, 3);
       if (out) {
-        this.x += out.x;
-        this.y += out.y;
+        this.shift(world, out.x, out.y);
       } else {
         // Nothing free nearby: let it drive through until it is out
         this.angle = wrapAngle(this.angle + turn);
-        this.x += Math.cos(this.angle) * this.speed * dt;
-        this.y += Math.sin(this.angle) * this.speed * dt;
+        this.shift(world, Math.cos(this.angle) * this.speed * dt, Math.sin(this.angle) * this.speed * dt);
         return;
       }
     }
@@ -378,10 +455,17 @@ export class Vehicle {
     // Pressing on against a wall while steering away from it: start backing up for a moment
     const wantsAway = (touch && Math.abs(wrapAngle(ctrl.targetAngle - this.angle)) > 0.35) || (!touch && ctrl.gas && ctrl.steer);
     const pushing = !moved || (moved === 'slid' && Math.abs(this.speed) < 1.5);
-    if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && pushing && wantsAway) {
+    if (pushing && wantSpeed) this.caught[wantSpeed > 0 ? 'front' : 'back'] += dt;
+    if (wantSpeed > 0 && !ctrl.reverse && this.backUp <= 0 && this.goOn <= 0 && pushing && wantsAway) {
       this.pressing += dt;
       if (this.pressing > 0.35) {
         this.backUp = this.pivots ? 0.6 : 0.9;
+        this.pressing = 0;
+      }
+    } else if (wantSpeed < 0 && touch && !ctrl.reverse && this.backUp <= 0 && pushing) {
+      this.pressing += dt;
+      if (this.pressing > 0.35) {
+        this.goOn = 0.9;
         this.pressing = 0;
       }
     } else if (moved === 'free' && Math.abs(this.speed) > 1) {

@@ -59,7 +59,7 @@ export class Rules {
   walk(player) {
     this.reset();
     this.limit = null;
-    const named = this.map.edgesAt(player.x, player.y).find((e) => e.road.name);
+    const named = this.map.edgesAt(player.x, player.y, player.level).find((e) => e.road.name);
     if (named) this.street = named.road.name;
   }
 
@@ -77,7 +77,7 @@ export class Rules {
     if (this.prev) {
       for (const stop of this.map.stops) {
         if (Math.abs(stop.x - player.x) > 20 || Math.abs(stop.y - player.y) > 20) continue;
-        if (player.isBike ? !stop.road.bikeOK : !stop.road.carOK) continue;
+        if ((player.isBike ? !stop.road.bikeOK : !stop.road.carOK) || stop.level !== player.level) continue;
         const before = (this.prev.x - stop.x) * stop.dx + (this.prev.y - stop.y) * stop.dy;
         const after = (player.x - stop.x) * stop.dx + (player.y - stop.y) * stop.dy;
         if (!(before < -0.3 && after >= -0.3)) continue;
@@ -85,8 +85,8 @@ export class Rules {
         if (side < stop.from - 0.5 || side > stop.to + 0.5) continue;
         if (this.lights.state(stop) === 'red') report('red');
       }
-      // Speed cameras only see cars; going too fast past one means a photo and the police
-      const camera = player.isBike ? null : this.cameras.passed(this.prev, player.x, player.y);
+      // Speed cameras only see cars (and never one on a bridge or in a tunnel); going too fast past one means a photo and the police
+      const camera = player.isBike || player.level ? null : this.cameras.passed(this.prev, player.x, player.y);
       const kmh = Math.round(Math.abs(player.speed) * 3.6);
       if (camera && this.cameras.tooFast(camera, kmh)) {
         this.cameras.shoot(camera);
@@ -98,7 +98,7 @@ export class Rules {
     this.prev = { x: player.x, y: player.y };
 
     // What kind of road are we on?
-    const edges = this.map.edgesAt(player.x, player.y);
+    const edges = this.map.edgesAt(player.x, player.y, player.level);
     const named = edges.find((e) => e.road.name);
     if (named) this.street = named.road.name;
     const carEdges = edges.filter((e) => e.road.carOK);
@@ -107,7 +107,7 @@ export class Rules {
     // Wrong way in a one-way street (driving forwards; backing up a little is fine)
     const mode = player.isBike ? 'bike' : 'car';
     const wrong = player.speed > 1.5 &&
-      goingWrongWay(this.map, player.x, player.y, Math.cos(player.angle), Math.sin(player.angle), mode);
+      goingWrongWay(this.map, player.x, player.y, Math.cos(player.angle), Math.sin(player.angle), mode, player.level);
     this.wrongWay = wrong ? this.wrongWay + dt : Math.max(0, this.wrongWay - dt * 2);
     if (this.wrongWay > WRONG_WAY_TIME) report('wrongway');
 

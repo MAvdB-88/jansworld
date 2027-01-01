@@ -117,6 +117,10 @@ export class Flight {
       return true;
     }
     if (!this.canTakeOff) return this.state === 'landing' || this.state === 'fall';
+    if (this.covered) {
+      this.onEvent('nosky');
+      return true;
+    }
     if (this.state !== 'landing') this.puff('dust', 7);
     this.state = 'air';
     this.calling = false;
@@ -155,6 +159,8 @@ export class Flight {
     const v = this.v;
     if (!this.lifted) this.recharge = Math.max(0, this.recharge - dt);
     if (this.calling) ctrl = { brake: true };
+    // Down from the air you get on what is on top there: a bridge, not the water under it
+    if (this.state !== 'street') v.level = this.ground.levelAt(v.x, v.y);
     if (this.state === 'street' || this.state === 'hover') v.update(dt, ctrl, this.ground);
     else if (this.lifted) this.updateLift(dt, ctrl);
     else if (this.state === 'loose') this.updateLoose(dt, ctrl);
@@ -281,6 +287,7 @@ export class Flight {
       this.onEvent('splash');
       return;
     }
+    v.level = this.ground.levelAt(v.x, v.y);
     const stuck = v.blocked(this.ground, v.x, v.y, v.angle);
     this.settle(stuck && !v.blocked(this.looseWorld, v.x, v.y, v.angle) ? 'loose' : 'street', 0);
     if (fell) this.puff('stars', 1);
@@ -310,7 +317,12 @@ export class Flight {
   /** Nothing overhead that the vehicle would be lifted into? */
   get hasRoom() {
     const v = this.v;
-    return !v.blocked(this.liftWorld, v.x, v.y, v.angle);
+    return !this.covered && !v.blocked(this.liftWorld, v.x, v.y, v.angle);
+  }
+
+  /** In a tunnel, or under a bridge or a house? */
+  get covered() {
+    return this.state === 'street' && this.ground.isUnder(this.v.level, this.v.x, this.v.y);
   }
 
   /** The drone has arrived and holds the vehicle */
@@ -327,7 +339,7 @@ export class Flight {
     this.state = 'lift';
     this.liftLeft = LIFT_METRES;
     this.liftWarned = false;
-    this.start = { x: v.x, y: v.y };
+    this.start = { x: v.x, y: v.y, level: v.level };
     this.onEvent('lift');
   }
 
@@ -386,7 +398,7 @@ export class Flight {
         const x = v.x + Math.cos(a) * r;
         const y = v.y + Math.sin(a) * r;
         if (onRoad && this.ground.terrainAt(x, y) !== TERRAIN.ROAD) continue;
-        if (!v.blocked(this.ground, x, y, v.angle)) return { x, y };
+        if (!v.blocked(this.ground, x, y, v.angle, this.ground.levelAt(x, y))) return { x, y };
       }
     }
     return null;
@@ -442,6 +454,7 @@ export class Flight {
     const wet = this.floating;
     v.update(dt, wet ? { ...ctrl, speedFactor: 0.4 } : ctrl, this.looseWorld);
     if (wet && Math.random() < dt * 5) this.puff('ripple', 1);
+    v.level = this.ground.levelAt(v.x, v.y);
     if (!v.blocked(this.ground, v.x, v.y, v.angle)) this.state = 'street';
   }
 
